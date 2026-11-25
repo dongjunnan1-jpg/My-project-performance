@@ -9863,7 +9863,8 @@ function updateFilterOptions() {
 }
 
 // 刷新 #sortFilter 的区间选项文字（追加各区间题数），并保持/修复当前选中值
-function renderRatioRangeOptions(counts){
+//   total = 「全部区间」应显示的总题数（= 当前列表在选「全部区间」时的题数）
+function renderRatioRangeOptions(counts, total){
   // [FIX 20260930 v2] 合并下拉：区间选项直接写进 #sortFilter，替换原有 4 个 range option（带题数）
   var sel = document.getElementById('sortFilter');
   if(!sel) return;
@@ -9888,6 +9889,14 @@ function renderRatioRangeOptions(counts){
   try{
     var panel = document.getElementById('sfMultiPanel');
     if(panel){
+      /* [FEATURE 2026-11-26] 「全部区间」也要标题数，与 4 个区间口径一致：
+         都取「除正确率区间以外的全部筛选」下的题数。全部区间 = 该集合总数，
+         因此它等于列表在选「全部区间」时的题数（含正确率缺失、不落任何区间的题）。 */
+      var allOpt = panel.querySelector('.sf-opt[data-group="range"][data-value="all"]');
+      if(allOpt){
+        var tot = (typeof total === 'number' && total >= 0) ? total : 0;
+        allOpt.textContent = '全部区间 (' + tot + '题)';
+      }
       for(var k=0;k<RATIO_RANGE_DEFS.length;k++){
         var opt = panel.querySelector('.sf-opt[data-group="range"][data-value="'+RATIO_RANGE_DEFS[k].value+'"]');
         if(opt){
@@ -9925,7 +9934,7 @@ function refreshRatioRangeOptions(){
   filterState.ratioRange = 'all';        // 只排除「正确率区间」这一维，其余筛选全部保留
   var base = getFiltered(true);          // true = 只统计集合，跳过无用的排序
   filterState.ratioRange = savedRange;
-  renderRatioRangeOptions(countRatioRanges(base));
+  renderRatioRangeOptions(countRatioRanges(base), base.length);
 }
 function sourceMatchesProvince(source, province){
   var s = String(source || '');
