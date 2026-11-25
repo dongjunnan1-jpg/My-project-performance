@@ -1023,7 +1023,7 @@ body:not(.essay-zone) .ratio-input { -moz-appearance: textfield !important; }
 #controls .search-row .search-box {
   -webkit-appearance: none; appearance: none;
   height: 46px !important; min-height: 46px !important;
-  padding: 0 12px 0 32px !important;
+  padding: 0 38px 0 32px !important;
   font-size: 12px !important; font-weight: 500 !important;
   color: var(--deep) !important; background-color: #fff !important;
   border: 1px solid #d8c3c7 !important; border-radius: 8px !important;
@@ -1065,7 +1065,7 @@ body:not(.essay-zone) .ratio-input { -moz-appearance: textfield !important; }
 @media (min-width: 769px) {
   #controls .search-row .search-box {
     height: 52px !important; min-height: 52px !important;
-    font-size: 13px !important; padding: 0 14px 0 34px !important;
+    font-size: 13px !important; padding: 0 44px 0 34px !important;
     background-position: 10px center;
   }
   #controls .controls-grid .btn {
@@ -1423,34 +1423,61 @@ body.skin-dark .sf-group-title { color: var(--text-muted, #a0aec0); }
 /* 搜索框 + 匹配导航（计数 / 上一个 / 下一个） */
 .search-row { display:flex; align-items:center; gap:8px; flex:1; min-width:220px; }
 .search-row .search-box { flex:1; }
+
+/* [UI 2026-11-26f] 搜索框外层：只为给「清除」按钮做定位基准 */
+.search-input-wrap { position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
+.search-input-wrap .search-box { flex: 1 1 auto; min-width: 0; }
+.search-clear {
+  position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; padding: 0; margin: 0;
+  display: none; align-items: center; justify-content: center;
+  font-size: 12px; line-height: 1; font-weight: 700;
+  color: var(--deep); background: rgba(0,0,0,0.07);
+  border: none; border-radius: 50%; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.search-clear:hover { background: rgba(0,0,0,0.14); }
+.search-clear:active { transform: translateY(-50%) scale(0.9); }
+body.skin-dark .search-clear { color: #e2e8f0; background: rgba(255,255,255,0.14); }
+body.skin-dark .search-clear:hover { background: rgba(255,255,255,0.24); }
+/* 空值 → placeholder 可见 → 按钮隐藏；一旦有内容 → 按钮出现。纯 CSS，不需要 JS 同步状态 */
+.search-box:not(:placeholder-shown) + .search-clear { display: inline-flex; }
 .search-nav { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; }
 .search-nav-counter { font-size:13px; color:var(--secondary); font-variant-numeric:tabular-nums; white-space:nowrap; text-align:center; }
 body.skin-dark .search-nav-counter { color:#a0aec0; }
 
 /* 搜索匹配浮动导航：固定在视口右侧中部，定位到题目后无需回顶部即可切换匹配项 */
 /* 位置避开：右上角 #sidebarToggle、右下角 #backToTop、右侧皮肤按钮 */
+/* [UI 2026-11-26f] 按用户要求改小并支持拖动：28px 按钮 + 10px 计数，整块约 38×104；
+   拖动后停在原地（位置存 localStorage），双击计数复位回右侧中部。 */
 .search-float-nav {
   position: fixed;
-  right: 12px;
+  right: 10px;
   top: 50%;
   transform: translateY(-50%);
   z-index: 998;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 6px;
+  gap: 4px;
+  padding: 5px 4px;
   background: var(--card);
-  border: 2px solid var(--light);
-  border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+  border: 1.5px solid var(--light);
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(0,0,0,0.14);
   -webkit-tap-highlight-color: transparent;
+  touch-action: none;            /* 拖动时不要触发页面滚动 / 缩放 */
+  cursor: grab;
+  user-select: none; -webkit-user-select: none;
 }
+/* 拖动过：改为按 left/top 定位，不再贴右边、不再垂直居中 */
+.search-float-nav.is-pinned { right: auto; transform: none; }
+.search-float-nav.dragging { cursor: grabbing; box-shadow: 0 8px 22px rgba(0,0,0,0.22); z-index: 1000; }
 .search-float-btn {
-  width: 40px; height: 40px; padding: 0;
+  width: 28px; height: 28px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 18px; line-height: 1; cursor: pointer;
-  border: 2px solid var(--light); border-radius: 8px;
+  font-size: 14px; line-height: 1; cursor: pointer;
+  border: 1.5px solid var(--light); border-radius: 7px;
   background: var(--card); color: var(--deep);
   transition: background .15s, border-color .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
@@ -1459,9 +1486,10 @@ body.skin-dark .search-nav-counter { color:#a0aec0; }
 .search-float-btn:active:not(:disabled) { transform: scale(0.94); }
 .search-float-btn:disabled { opacity: 0.4; cursor: default; }
 .search-float-counter {
-  font-size: 12px; color: var(--secondary);
+  font-size: 10px; line-height: 1.1; color: var(--secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap; text-align: center;
+  cursor: grab;                 /* 双击可复位 */
 }
 body.skin-dark .search-float-nav { background:#2d3748; border-color:#4a5568; }
 body.skin-dark .search-float-btn { background:#2d3748; color:#e2e8f0; border-color:#4a5568; }
@@ -3046,18 +3074,20 @@ body.skin-dark .new-chat-detail-note-title { color:#fbbf24; }
         gap: 10px;
     }
     .search-nav-counter { font-size: 14px; }
-    /* 手机端浮动导航：右侧中部，按钮加大到 44px 便于点击，避开右下角置顶按钮 */
+    /* 手机端浮动导航：改小（32px 按钮）便于让开题目与按钮，靠拖动避开遮挡 */
     .search-float-nav {
-        right: 8px;
-        gap: 8px;
-        padding: 8px 6px;
+        right: 6px;
+        gap: 5px;
+        padding: 5px 4px;
     }
     .search-float-btn {
-        width: 44px;
-        height: 44px;
-        font-size: 20px;
+        width: 32px;
+        height: 32px;
+        font-size: 15px;
     }
-    .search-float-counter { font-size: 13px; }
+    .search-float-counter { font-size: 10px; }
+    /* 手机端清除按钮：触摸目标稍大一点，仍在框内 */
+    .search-clear { right: 10px; width: 22px; height: 22px; font-size: 13px; }
     .controls-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3753,7 +3783,11 @@ body.skin-dark .en-pagination button.active {
     <!-- 控制栏 -->
     <div class="controls" id="controls" style="display:none;">
         <div class="search-row">
-            <input type="text" class="search-box" id="searchBox" placeholder="搜索题目...">
+            <!-- [UI 2026-11-26f] 搜索框内右侧加「清除」按钮：有内容才出现（纯 CSS 控制，不会和输入状态不同步） -->
+            <div class="search-input-wrap">
+                <input type="text" class="search-box" id="searchBox" placeholder="搜索题目...">
+                <button type="button" class="search-clear" id="searchClearBtn" aria-label="清除搜索内容" title="清除搜索内容">✕</button>
+            </div>
             <span class="search-nav" id="searchNav" style="display:none;">
                 <span class="search-nav-counter" id="searchNavCounter">搜索结果：0 / 0</span>
             </span>
@@ -15244,6 +15278,8 @@ function updateSearchNavUI(){
   if(nav) nav.style.display = 'inline-flex';
   // 浮动导航：有关键词且有结果时才显示（无结果时不显示，避免遮挡）
   if(floatNav) floatNav.style.display = total > 0 ? 'flex' : 'none';
+  /* [UI 2026-11-26f] 显示后按记住的位置摆放（隐藏时 offsetHeight=0，没法算边界，所以放在这里） */
+  if(floatNav && total > 0 && typeof window.__searchFloatSync === 'function') window.__searchFloatSync();
   var counter = document.getElementById('searchNavCounter');
   var floatCounter = document.getElementById('searchFloatCounter');
   var floatPrev = document.getElementById('searchFloatPrev');
@@ -27725,6 +27761,143 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
 
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+})();
+</script>
+<script>
+/* [UI 2026-11-26f] 搜索区两件事
+   ① 搜索框右侧「清除」按钮 —— 显隐交给 CSS(:not(:placeholder-shown))，这里只接行为
+   ② 搜索浮动导航 —— 改小、可拖动、位置记忆、双击计数复位
+   本块必须放在 #searchBox / #searchFloatNav 之后：这两个元素位于主脚本之后的 HTML 里。 */
+(function(){
+  var box = document.getElementById('searchBox');
+  var clearBtn = document.getElementById('searchClearBtn');
+
+  /* CSS 靠 :placeholder-shown 判断空值，占位符一旦为空串这条规则就失效（按钮会恒显），兜一层 */
+  if(box && !box.getAttribute('placeholder')) box.setAttribute('placeholder', '搜索题目...');
+
+  if(box && clearBtn){
+    clearBtn.addEventListener('click', function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      if(!box.value) return;
+      box.value = '';
+      /* 复用输入框自己的「空值」分支：清 filterState、释放搜索文本缓存、重渲染、清高亮、隐藏导航 */
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      try{ box.focus({ preventScroll: true }); }catch(err){ box.focus(); }
+    });
+  }
+
+  var nav = document.getElementById('searchFloatNav');
+  if(!nav) return;
+
+  var KEY = 'qz_search_float_pos_v1';
+  var EDGE = 6;              /* 离视口边缘的最小距离 */
+  var DRAG_THRESHOLD = 5;    /* 位移超过 5px 才算拖动，否则当点击 */
+
+  function readPos(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return null;
+      var o = JSON.parse(raw);
+      if(!o || typeof o.left !== 'number' || typeof o.top !== 'number') return null;
+      if(!isFinite(o.left) || !isFinite(o.top)) return null;
+      return o;
+    }catch(e){ return null; }
+  }
+  function writePos(left, top){
+    try{ localStorage.setItem(KEY, JSON.stringify({ left: Math.round(left), top: Math.round(top) })); }catch(e){}
+  }
+  function clearPos(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+  function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
+
+  function pin(left, top, save){
+    var w = nav.offsetWidth || 36, h = nav.offsetHeight || 100;
+    var maxLeft = Math.max(EDGE, window.innerWidth - w - EDGE);
+    var maxTop  = Math.max(EDGE, window.innerHeight - h - EDGE);
+    left = clamp(left, EDGE, maxLeft);
+    top  = clamp(top, EDGE, maxTop);
+    nav.classList.add('is-pinned');
+    nav.style.left = Math.round(left) + 'px';
+    nav.style.top  = Math.round(top) + 'px';
+    if(save) writePos(left, top);
+  }
+  function unpin(){
+    nav.classList.remove('is-pinned');
+    nav.style.left = '';
+    nav.style.top = '';
+  }
+  function sync(){
+    var p = readPos();
+    if(!p) return;
+    if(!nav.offsetWidth) return;          /* 隐藏时量不到尺寸，等可见那次再摆 */
+    pin(p.left, p.top, false);
+  }
+  window.__searchFloatSync = sync;
+  window.__searchFloatReset = function(){ clearPos(); unpin(); };
+
+  /* ---------------- 拖动 ---------------- */
+  var st = null, moved = false, suppressClick = false;
+
+  nav.addEventListener('pointerdown', function(e){
+    if(e.button !== undefined && e.button !== 0) return;
+    var r = nav.getBoundingClientRect();
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, left: r.left, top: r.top };
+    moved = false;
+    /* 注意：这里**不能** setPointerCapture —— 一旦在 pointerdown 就捕获，
+       pointerup 的 target 会变成 nav，浏览器把 click 派发到「共同祖先」= nav，
+       按钮自己的 onclick 就不触发了（点了没反应）。捕获推迟到真的开始拖动那一刻。 */
+  });
+  nav.addEventListener('pointermove', function(e){
+    if(!st || e.pointerId !== st.id) return;
+    var dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if(!moved){
+      if(Math.abs(dx) < DRAG_THRESHOLD && Math.abs(dy) < DRAG_THRESHOLD) return;
+      moved = true;
+      nav.classList.add('dragging');
+      try{ nav.setPointerCapture(e.pointerId); }catch(err){}
+    }
+    pin(st.left + dx, st.top + dy, false);
+    e.preventDefault();
+  });
+  function endDrag(e){
+    if(!st || (e && e.pointerId !== undefined && e.pointerId !== st.id)) return;
+    var wasMoved = moved;
+    st = null;
+    moved = false;
+    nav.classList.remove('dragging');
+    try{ if(e && e.pointerId !== undefined) nav.releasePointerCapture(e.pointerId); }catch(err){}
+    if(wasMoved){
+      var r = nav.getBoundingClientRect();
+      pin(r.left, r.top, true);        /* 落点再夹一次并记忆 */
+      suppressClick = true;            /* 拖完不要顺手跳一个匹配项 */
+      setTimeout(function(){ suppressClick = false; }, 400);
+    }
+  }
+  nav.addEventListener('pointerup', endDrag);
+  nav.addEventListener('pointercancel', endDrag);
+  /* 捕获阶段拦掉拖动结束那一次 click，否则会误触发上一个/下一个 */
+  nav.addEventListener('click', function(e){
+    if(suppressClick){ e.preventDefault(); e.stopPropagation(); suppressClick = false; }
+  }, true);
+
+  /* 双击计数复位（计数本身没有点击功能，拿来当「归位」最安全；双击按钮会跳两次，不做） */
+  var counter = document.getElementById('searchFloatCounter');
+  if(counter){
+    counter.title = '双击复位到右侧';
+    counter.addEventListener('dblclick', function(e){
+      e.preventDefault(); e.stopPropagation();
+      window.__searchFloatReset();
+    });
+  }
+
+  /* 视口变化：夹回可视区（只有拖动过的才需要，未拖动时靠 right:10px 自适应） */
+  window.addEventListener('resize', function(){
+    if(!nav.classList.contains('is-pinned')) return;
+    var r = nav.getBoundingClientRect();
+    pin(r.left, r.top, true);
+  });
+
+  sync();
 })();
 </script>
 </body>
