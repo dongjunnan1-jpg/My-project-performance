@@ -15818,7 +15818,7 @@ function qfCloseOtherPanels(keepEl){
   var keyword = '';
   /* [FEATURE 2026-11-26b] 分页：来源可能上万，一次只渲染 20 条。
      「全部来源」固定在列表第一行、不参与分页，所以每页恒为 20 个真实来源。 */
-  var PAGE_SIZE = 20;
+  var SRC_PAGE_SIZE = 20;   /* 与题目分页的全局 PAGE_SIZE 无关，别混用 */
   var page = 0;
 
   function currentSource(){
@@ -15848,11 +15848,11 @@ function qfCloseOtherPanels(keepEl){
   function renderList(){
     var rows = collect();
     var cur = currentSource();
-    var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    var pages = Math.max(1, Math.ceil(rows.length / SRC_PAGE_SIZE));
     if(page > pages - 1) page = pages - 1;
     if(page < 0) page = 0;
-    var from = page * PAGE_SIZE;
-    var slice = rows.slice(from, from + PAGE_SIZE);
+    var from = page * SRC_PAGE_SIZE;
+    var slice = rows.slice(from, from + SRC_PAGE_SIZE);
 
     var html = '<div class="qf-smt">共 ' + rows.length + ' 个有题来源'
       + (pages > 1 ? '（第 ' + (page + 1) + '/' + pages + ' 页）' : '') + '</div>'
