@@ -237,6 +237,21 @@ const items = p => p.evaluate(() => {
   await sleep(500);
   check('⑦ 页面滚动后收起', await p.evaluate(() => !document.querySelector('#qfSourcePanel.open')));
 
+  /* ⑨ 外观：来源格必须和其它筛选格一样带下拉箭头（图标 + caret 两张背景图），
+     且左右 padding 要为它们留位。padding 那两条曾被 .mobile-mode 前缀的
+     九宫格基础规则压成 0 20px，导致文字贴住左侧图标。 */
+  const look = await p.evaluate(() => {
+    const cs = getComputedStyle(document.getElementById('sourceFilter'));
+    return {
+      imgs: (cs.backgroundImage.match(/url\(/g) || []).length,
+      padL: cs.paddingLeft, padR: cs.paddingRight,
+      pos: cs.backgroundPosition, size: cs.backgroundSize
+    };
+  });
+  check('⑨ 来源格有图标 + 下拉箭头两个背景图', look.imgs === 2, JSON.stringify(look));
+  check('⑨ 左右内边距为图标/箭头留位（26px / 22px）',
+    look.padL === '26px' && look.padR === '22px', look.padL + ' / ' + look.padR);
+
   check('⑧ 全程无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
 
   await b.close();

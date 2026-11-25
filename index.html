@@ -194,7 +194,7 @@ window.qzBusyHide = function(zone){
   var SVG   = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='__C__' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'>__B__</svg>";
   var CARET = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='__C__' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' stroke-opacity='0.62'><path d='M6 9l6 6 6-6'/></svg>";
   var ICONS = [
-    ['#sourceFilter',   "<path d='M12 6c-2-1.6-4.6-2.2-7-2.2v13.9c2.4 0 5 .6 7 2.1 2-1.5 4.6-2.1 7-2.1V3.8c-2.4 0-5 .6-7 2.2z'/><path d='M12 6v14'/>", 0],
+    ['#sourceFilter',   "<path d='M12 6c-2-1.6-4.6-2.2-7-2.2v13.9c2.4 0 5 .6 7 2.1 2-1.5 4.6-2.1 7-2.1V3.8c-2.4 0-5 .6-7 2.2z'/><path d='M12 6v14'/>", 1],
     ['#statusFilter',   "<path d='M4 7l1.7 1.7L8.4 5.9M4 13l1.7 1.7 2.7-2.8M4 19l1.7 1.7 2.7-2.8'/><path d='M11.5 7.2h9M11.5 13.2h9M11.5 19.2h6'/>", 1],
     ['#moduleFilter',   "<rect x='4' y='4' width='7' height='7' rx='1.6'/><rect x='13' y='4' width='7' height='7' rx='1.6'/><rect x='4' y='13' width='7' height='7' rx='1.6'/><rect x='13' y='13' width='7' height='7' rx='1.6'/>", 1],
     ['#subTypeFilter',  "<path d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z'/><circle cx='8' cy='8' r='1.4'/>", 1],
@@ -880,6 +880,11 @@ body:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
 body.mobile-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
 body.pc-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"] {
   -webkit-appearance: none !important; appearance: none !important;
+  /* [PERF 2026-11-26] 去掉双击缩放判定：移动端点击后浏览器原本要等一小段看是不是双击，
+     manipulation 明确告知只做单击/滚动，click 立即派发。排序按钮是 <button>，
+     其它格是穿透点击，两者统一，避免「有的格子一点就开、有的要等一下」的手感差异。 */
+  touch-action: manipulation !important;
+  -webkit-tap-highlight-color: transparent !important;
   height: 46px !important; min-height: 46px !important;
   font-size: 11.5px !important; font-weight: 500 !important; line-height: 1.15 !important;
   text-align: center !important; text-align-last: center !important;
@@ -909,7 +914,13 @@ body.pc-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"] {
 }
 /* [UI 2026-10-21b] 图标本身（background-image）改由 <style id="sfIconDyn"> 按当前主题色动态注入，
    见 head 中的同名脚本；下列规则只负责布局，不再写死任何颜色。 */
-body:not(.essay-zone) .filter-bar #sourceFilter { padding: 0 14px 0 26px !important; }
+/* [FIX 2026-11-26] 这里必须写全 body / body.mobile-mode / body.pc-mode 三种前缀：
+   九宫格基础规则（上面那批 height:46px 的）里带了 .mobile-mode / .pc-mode，
+   特异性比单写 body:not(.essay-zone) 高，所以原先只写 body 的那条 padding 一直被压成
+   0 20px —— 结果是左侧图标（7px~22px）与文字（20px 起）贴住，加了下拉箭头后更明显。 */
+body:not(.essay-zone) .filter-bar input#sourceFilter,
+body.mobile-mode:not(.essay-zone) .filter-bar input#sourceFilter,
+body.pc-mode:not(.essay-zone) .filter-bar input#sourceFilter { padding: 0 22px 0 26px !important; }
 
 body:not(.essay-zone) .filter-bar #sourceFilter::placeholder { color: var(--deep) !important; opacity: 1 !important; font-weight: 500 !important; }
 body:not(.essay-zone) .filter-bar #statusFilter { padding: 0 22px 0 26px !important; }
@@ -15350,7 +15361,7 @@ yearFilter.addEventListener('change', ()=>{ filterState.year=yearFilter.value; c
    居中会压住同一行的另一个格子，用户想切换面板时点不到它（实测点不动）。
    [FEATURE 2026-11-24] 抽成函数供年份 / 地区多选面板与模块 / 题型 / 细分 / 状态
    单选面板共用，保证「风格统一」不只是配色一致，宽度与最大高度也完全一致。 */
-function qfPlacePanel(sel, panel){
+function qfPlacePanel(sel, panel, hHint){
   var r = sel.getBoundingClientRect();
   var vw = window.innerWidth;
   var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
@@ -15375,7 +15386,9 @@ function qfPlacePanel(sel, panel){
   /* 下方只要放得下 200px 就别翻到上方 —— 翻上去会盖住筛选栏那一行 */
   if(spaceBelow > 200 && maxH > spaceBelow) maxH = spaceBelow;
   panel.style.maxHeight = maxH + 'px';
-  var h = Math.min(panel.scrollHeight || maxH, maxH);
+  /* hHint：调用方预先量好的高度（排序面板在页面空闲时量一次）。
+     有了它，面板第一次展开时不必在可见帧里读 scrollHeight 触发同步布局。 */
+  var h = Math.min(hHint || panel.scrollHeight || maxH, maxH);
   var top = r.bottom + 6;
   if(top + h > vh - 12) top = Math.max(12, r.top - h - 6);
   panel.style.left = Math.round(left) + 'px';
@@ -24124,8 +24137,25 @@ window.mlImport = async function(input){
      直接挂到 body 与 .qf-panel 的做法一致；CSS 里没有依赖祖先的 .sf-multi-panel 规则。 */
   if(panel.parentNode !== document.body) document.body.appendChild(panel);
 
+  /* [PERF 2026-11-26] 高度预测量：页面空闲时在隐藏状态下量一次面板高度。
+     面板内容是静态的（8 个选项写死在 HTML 里），量一次就够。
+     这样首次展开时 qfPlacePanel 不必读 scrollHeight，省掉一次同步布局；
+     手机端首次显示 position:fixed + overflow:auto 的浮层还要建合成层，
+     把它挪出「打开那一帧」可以明显改善手感。 */
+  var _h = 0;
+  function warmPanel(){
+    if(_h || panel.classList.contains('open')) return;
+    panel.style.visibility = 'hidden';
+    panel.classList.add('open');
+    _h = panel.offsetHeight || 0;
+    panel.classList.remove('open');
+    panel.style.visibility = '';
+  }
+  if(document.readyState === 'complete'){ setTimeout(warmPanel, 800); }
+  else { window.addEventListener('load', function(){ setTimeout(warmPanel, 800); }); }
+
   function placePanel(){
-    if(typeof qfPlacePanel === 'function'){ qfPlacePanel(btn, panel); return; }
+    if(typeof qfPlacePanel === 'function'){ qfPlacePanel(btn, panel, _h); return; }
     /* 兜底（qfPlacePanel 缺失时不至于不可见）：手机居中，桌面贴按钮 */
     var r = btn.getBoundingClientRect();
     var vw = window.innerWidth;
