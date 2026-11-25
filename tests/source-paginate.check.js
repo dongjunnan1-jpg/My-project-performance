@@ -48,8 +48,11 @@ function buildFixture() {
   if (pool.length < N_SRC) return null;
   const out = pool.map((q, i) => {
     const c = JSON.parse(JSON.stringify(q));
-    /* 每个来源名不同 → 45 个独立来源 */
-    c.source = '2024年来源压测第' + String(i + 1).padStart(2, '0') + '号卷《行测》第1题';
+    /* 每个来源名不同 → 45 个独立来源。
+       注意结尾不能是「第N题」：renderAll 里的 cleanSrc 会把「第\d+题$」整段剥掉，
+       45 条会合并成 1 条（我第一次就是被这条规则骗了，误以为搜索坏了）。 */
+    c.source = '2024年国家公务员录用考试《行政职业能力测验》（副省级网友回忆版）第'
+      + String(i + 1).padStart(2, '0') + '期';
     c.questionMeta = Object.assign({}, c.questionMeta, { correctRatio: 70 });
     return c;
   });
@@ -136,7 +139,7 @@ const clickPager = async (p, which) => {
   console.log('  第1页:', JSON.stringify({ opt: s.optCount, real: s.realCount, text: s.pagerText }));
   check('① 首屏只渲染 20 个来源（+「全部来源」）', s.realCount === 20 && s.optCount === 21,
     s.realCount + ' / ' + s.optCount);
-  check('① 第 1 条是 01 号来源', String(s.firstReal).indexOf('01号') > -1, s.firstReal);
+  check('① 第 1 条是 01 期来源', String(s.firstReal).indexOf('01期') > -1, s.firstReal);
 
   // ② 分页条
   check('② 分页条可见', s.pagerShown === true);
@@ -148,6 +151,27 @@ const clickPager = async (p, which) => {
   check('⑨ 列表可独立滚动（20 条超出可视高度）', s.listScrollable === true);
   check('⑨ 面板高度不超 max-height', s.maxH === null || s.panelH <= s.maxH + 1, s.panelH + ' / ' + s.maxH);
 
+  // ⑪ 长来源名完整显示（不截断、不省略、允许换行）
+  const fit = await p.evaluate(() => {
+    const o = [...document.querySelectorAll('#qfSourcePanel.open .qf-opt')].filter(x => x.getAttribute('data-v'))[0];
+    const nm = o.querySelector('.qf-name');
+    const cs = getComputedStyle(nm);
+    return {
+      text: nm.textContent,
+      lines: Math.round(nm.getBoundingClientRect().height / parseFloat(cs.lineHeight)),
+      truncated: nm.scrollWidth > nm.clientWidth + 1 || nm.scrollHeight > nm.clientHeight + 1,
+      ellipsis: cs.textOverflow, ws: cs.whiteSpace
+    };
+  });
+  console.log('  长名:', JSON.stringify(fit));
+  check('⑪ 长来源名显示为多行完整文本', fit.lines >= 2 && !fit.truncated, fit.lines + ' 行 / 截断=' + fit.truncated);
+  check('⑪ 没有省略号截断（text-overflow≠ellipsis、允许换行）',
+    fit.ellipsis !== 'ellipsis' && fit.ws !== 'nowrap', fit.ellipsis + ' / ' + fit.ws);
+
+  // ⑫ 手机搜索框字号 ≥16px（iOS 聚焦不会自动放大整页）
+  const fs = await p.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#qfSourcePanel.open .qf-search-input')).fontSize));
+  check('⑫ 手机搜索框字号 ≥16px（避免 iOS 聚焦放大导致「点不了」）', fs >= 16, fs + 'px');
+
   await p.screenshot({ path: path.join(__dirname, '..', 'docs', '20261126-来源分页-第1页.png') });
 
   // ③ 下一页
@@ -157,7 +181,7 @@ const clickPager = async (p, which) => {
   check('③ 第 2 页仍是 20 个来源', s.realCount === 20, s.realCount);
   check('③ 页码 第 2 / 3 页', s.pagerText.replace(/\s/g, '') === '第2/3页', s.pagerText);
   check('③ 第 2 页两个按钮都可用', s.prevDisabled === false && s.nextDisabled === false);
-  check('③ 第 2 页首条是 21 号来源', String(s.firstReal).indexOf('21号') > -1, s.firstReal);
+  check('③ 第 2 页首条是 21 期来源', String(s.firstReal).indexOf('21期') > -1, s.firstReal);
   check('③ 翻页后列表回到顶部', await p.evaluate(() =>
     document.querySelector('#qfSourcePanel.open .qf-slist').scrollTop === 0));
 
@@ -205,7 +229,7 @@ const clickPager = async (p, which) => {
   check('⑥ 重开后回到第 1 页', s1.pagerText.replace(/\s/g, '') === '第1/3页', s1.pagerText);
   await p.evaluate(() => {
     const el = document.querySelector('#qfSourcePanel.open .qf-search-input');
-    el.value = '30号';
+    el.value = '01期';
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await sleep(300);
@@ -222,6 +246,30 @@ const clickPager = async (p, which) => {
   const kw = await p.evaluate(() => document.querySelector('#qfSourcePanel.open .qf-search-input').value);
   check('⑦ 重开回到第 1 页', s2.pagerText.replace(/\s/g, '') === '第1/3页', s2.pagerText);
   check('⑦ 重开搜索框已清空', kw === '', JSON.stringify(kw));
+
+  // ⑬ 搜索框聚焦时，页面滚动 / 视口变化不关面板（真机键盘弹起的表现）
+  await p.evaluate(() => document.querySelector('#qfSourcePanel.open .qf-search-input').focus());
+  await sleep(200);
+  const openedBefore = await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open'));
+  await p.evaluate(() => {
+    const i = document.querySelector('#qfSourcePanel.open .qf-search-input');
+    i.focus();
+    window.dispatchEvent(new Event('scroll'));
+    window.dispatchEvent(new Event('resize'));
+  });
+  await sleep(300);
+  const openedAfter = await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open'));
+  check('⑬ 搜索框聚焦时滚动/尺寸变化不关面板', openedBefore && openedAfter,
+    openedBefore + ' → ' + openedAfter);
+
+  // ⑭ 失焦后页面滚动仍会收起（保留原有「滚页面收面板」行为）
+  await p.evaluate(() => {
+    document.querySelector('#qfSourcePanel.open .qf-search-input').blur();
+    window.dispatchEvent(new Event('scroll'));
+  });
+  await sleep(300);
+  check('⑭ 失焦后滚动仍会收起面板',
+    !(await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open'))));
 
   // ⑩ 无报错
   check('⑩ 全程无 JS 报错', errs.length === 0, errs.join(' | '));

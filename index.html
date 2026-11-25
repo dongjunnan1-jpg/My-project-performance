@@ -1226,6 +1226,12 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
   color: var(--text, #2d3748); background: var(--surface, #fff);
   border: 1px solid var(--border, #dbe7f5); border-radius: 7px; -webkit-appearance: none; }
 .qf-panel .qf-shead input:focus { outline: none; border-color: var(--main, #5b9bd5); }
+/* 手机端搜索框字号必须 ≥16px：iOS Safari 对 font-size<16px 的输入框在聚焦时会
+   自动放大整页（user-scalable=no 在 iOS 10+ 被忽略），放大后面板被顶出可视区，
+   表现就是「点搜索框没反应 / 点不了」。桌面端保持 13px。 */
+@media (max-width: 768px) {
+  .qf-panel .qf-shead input { font-size: 16px; height: 38px; line-height: 38px; }
+}
 .qf-panel .qf-smt { padding: 6px 10px 3px; font-size: 11px; color: var(--text-muted, #5a6b80); }
 .qf-panel .qf-name { flex: 1 1 auto; min-width: 0; }
 /* [FEATURE 2026-11-26b] 来源面板分页：一次只渲染 20 条，底部常驻翻页条。
@@ -1239,7 +1245,14 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
 #qfSourcePanel .qf-slist {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
 }
+/* 不用 scroll-snap：吸附会把列表顶部的「共 N 个有题来源（第 x/y 页）」滚出可视区。 */
+/* 来源名普遍 30 字以上（如「2026年上海市公务员录用考试《行测》题（网友回忆版）」），
+   必须允许换行完整显示；计数不许被长名挤掉，所以单独定死不收缩。 */
+#qfSourcePanel .qf-opt { padding: 8px 10px; font-size: 13px; align-items: center; }
+#qfSourcePanel .qf-name { line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+#qfSourcePanel .qf-cnt { flex: 0 0 auto; }
 #qfSourcePanel .qf-spager {
   flex: 0 0 auto; display: none; align-items: center; gap: 6px;
   padding: 7px 2px 1px; margin-top: 3px;
@@ -15943,6 +15956,15 @@ function qfCloseOtherPanels(keepEl){
     closePanel();
   });
 
+  /* [FIX 2026-11-26c] 搜索框聚焦期间不许被「页面滚动 / 视口变化」关掉面板。
+     真机现象：点开「全部来源」→ 点搜索框 → 键盘弹起，iOS/安卓会把聚焦的输入框
+     滚进可视区，触发 window scroll（target=document）；下面的滚动监听原本一律
+     closePanel()，于是面板刚点开就消失，用户看到的是「点不了、输入不了」。
+     桌面 Chrome 不弹键盘，所以本地跑不出来。 */
+  var typing = false;
+  searchEl.addEventListener('focus', function(){ typing = true; });
+  searchEl.addEventListener('blur', function(){ typing = false; });
+
   document.addEventListener('pointerdown', function(e){
     if(!panel.classList.contains('open')) return;
     if(panel.contains(e.target)) return;
@@ -15951,22 +15973,30 @@ function qfCloseOtherPanels(keepEl){
   }, true);
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePanel(); });
 
-  /* 与 .qf-panel 其余实例一致：宽度变了收起，只变高度重贴，页面真滚才收起 */
+  /* 与 .qf-panel 其余实例一致：宽度变了收起，只变高度重贴，页面真滚才收起。
+     例外：搜索框有焦点时（键盘弹起会连带触发 scroll / resize）只重贴，不收起。 */
   var _lastW = window.innerWidth;
   window.addEventListener('resize', function(){
     if(!panel.classList.contains('open')) return;
     var w = window.innerWidth;
     var dw = Math.abs(w - _lastW);
     _lastW = w;
-    if(dw > 2){ closePanel(); return; }
+    if(dw > 2 && !typing){ closePanel(); return; }
     placePanel();
   });
   window.addEventListener('scroll', function(e){
     if(!panel.classList.contains('open')) return;
     var t = e.target;
     if(t === panel || (t && t.nodeType === 1 && panel.contains(t))) return;
+    if(typing){ placePanel(); return; }
     closePanel();
   }, { passive: true, capture: true });
+  /* 手机键盘弹起/收起会改 visualViewport 尺寸，重贴一次保证面板不被顶出可视区 */
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', function(){
+      if(panel.classList.contains('open')) placePanel();
+    });
+  }
 
   /* 换分区 / 省份联动导致来源集合变了，面板开着就跟着重画 */
   window.__sourceSync = function(){ if(panel.classList.contains('open')) renderList(); };
