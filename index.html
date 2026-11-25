@@ -1201,6 +1201,27 @@ body.skin-dark .qf-panel .qf-head button.qf-quick.on { background: #4a7fb5;
   border-color: #4a7fb5; color: #fff; }
 body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,.16); }
 
+/* ===== [FEATURE 2026-11-26] 来源筛选改成与年份 / 地区同一套自绘面板 =====
+   原来 #sourceFilter 是 <input list>：点它是「进入编辑 + 系统 datalist 候选」，
+   和旁边的自绘面板完全两种交互，候选项里还带着 0 题的来源。
+   现在该格只当按钮（pointer-events:none，点击穿透到 .filter-bar 按坐标判定），
+   弹出的 .qf-panel 头部换成搜索框，下面是单选列表。 */
+#sourceFilter { cursor: pointer; pointer-events: none; }
+.qf-panel .qf-shead { position: sticky; top: -6px; z-index: 1;
+  padding: 2px 4px 8px; margin-bottom: 2px;
+  background: var(--surface, #fff); border-bottom: 1px solid var(--light, #eef2f7); }
+.qf-panel .qf-shead input { display: block; width: 100%; box-sizing: border-box; height: 34px;
+  padding: 0 10px; font-size: 13px; font-family: inherit; line-height: 34px;
+  color: var(--text, #2d3748); background: var(--surface, #fff);
+  border: 1px solid var(--border, #dbe7f5); border-radius: 7px; -webkit-appearance: none; }
+.qf-panel .qf-shead input:focus { outline: none; border-color: var(--main, #5b9bd5); }
+.qf-panel .qf-smt { padding: 6px 10px 3px; font-size: 11px; color: var(--text-muted, #5a6b80); }
+.qf-panel .qf-name { flex: 1 1 auto; min-width: 0; }
+body.skin-dark .qf-panel .qf-shead { background: var(--surface, #1c2333);
+  border-bottom-color: var(--border, #52627a); }
+body.skin-dark .qf-panel .qf-shead input { background: #141b28;
+  border-color: var(--border, #52627a); color: var(--text, #e6edf5); }
+
 /* ===== [FIX 20260930] 排序 + 正确率区间 多选下拉面板 ===== */
 #sortFilter { display: none !important; }   /* 原下拉隐藏，由自定义面板接管 */
 .sf-multi { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; }
@@ -3687,7 +3708,7 @@ body.skin-dark .en-pagination button.active {
     <!-- 筛选栏 -->
     <div class="filter-bar" id="filterBar">
         <select id="yearFilter"><option value="all">全部年份</option></select><select id="provinceFilter"><option value="all">全部省份</option></select>
-        <input id="sourceFilter" list="sourceOptions" type="text" placeholder="全部来源" autocomplete="off"><datalist id="sourceOptions"></datalist>
+        <input id="sourceFilter" type="text" placeholder="全部来源" autocomplete="off" readonly><datalist id="sourceOptions"></datalist>
         <select id="statusFilter">
             <option value="all">全部状态</option>
             <option value="unanswered">只显示未做</option>
@@ -9345,6 +9366,7 @@ function refreshFacetCountOptions(){
     }
   }
   window._sourceCount = data.sources;
+  try{ if(typeof window.__sourceSync === 'function') window.__sourceSync(); }catch(e){}
   try{
     /* datalist 重画只改候选项文字；用户正在来源框里打字时先别动，免得把原生候选列表关掉 */
     var srcInput = document.getElementById('sourceFilter');
@@ -9691,6 +9713,8 @@ function updateFilterOptions() {
     window._sourceCount = sourceCount;
 
     renderSourceSuggestions();
+    /* [FEATURE 2026-11-26] 来源面板开着时，来源集合被重建就跟着重画 */
+    try{ if(typeof window.__sourceSync === 'function') window.__sourceSync(); }catch(e){}
 }
 
 // 刷新 #sortFilter 的区间选项文字（追加各区间题数），并保持/修复当前选中值
@@ -15668,6 +15692,152 @@ function qfPlacePanel(sel, panel){
   /* renderAll / 面试重建 / 地区选项重建都会调用这两个入口 */
   window.__qfSync = yearSync || function(){};
   window.__qpSync = provSync || function(){};
+})();
+
+/* ===== [FEATURE 2026-11-26] 来源筛选改用自绘面板（单选 + 面板内搜索） =====
+   用户诉求：点「全部来源」不应该变成「进入编辑」，要和年份/地区一样弹面板；
+            面板里能搜索；0 题的来源不要列出来。
+   做法：#sourceFilter 留在九宫格里当按钮（CSS pointer-events:none），点击穿透到
+        .filter-bar，按坐标命中后弹 .qf-panel。头部是搜索框，下面是单选列表。
+        写回仍走 filterState.source（并同步 input.value，因为 applyFilterStateToUI
+        与几处重置逻辑都读它），筛选 / 计数 / 重绘复用原有链路。 */
+(function installSourcePicker(){
+  var input = document.getElementById('sourceFilter');
+  var bar = document.getElementById('filterBar');
+  if(!input || !bar) return;
+
+  var panel = document.createElement('div');
+  panel.className = 'qf-panel';
+  panel.id = 'qfSourcePanel';
+  panel.setAttribute('role', 'listbox');
+  panel.setAttribute('aria-label', '来源（单选，可搜索）');
+  panel.innerHTML = '<div class="qf-shead"><input type="search" class="qf-search-input"'
+    + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源"></div>'
+    + '<div class="qf-slist"></div>';
+  document.body.appendChild(panel);
+
+  var searchEl = panel.querySelector('.qf-search-input');
+  var listEl = panel.querySelector('.qf-slist');
+  var keyword = '';
+
+  function currentSource(){
+    var s = filterState && filterState.source;
+    return (s && s !== 'all') ? String(s) : '';
+  }
+
+  /* 只收「当前有题」的来源：0 题项一条都不出现；再叠加省份联动与关键词 */
+  function collect(){
+    var counts = window._sourceCount || {};
+    var all = window.sourceValues || [];
+    var kw = keyword.trim().toLowerCase();
+    var out = [];
+    for(var i = 0; i < all.length; i++){
+      var s = String(all[i]);
+      var n = counts[s] || 0;
+      if(n <= 0) continue;
+      try{
+        if(typeof sourceMatchesProvince === 'function' && !sourceMatchesProvince(s, sourceProvince)) continue;
+      }catch(e){}
+      if(kw && s.toLowerCase().indexOf(kw) < 0) continue;
+      out.push({ v: s, c: n });
+    }
+    return out;
+  }
+
+  function renderList(){
+    var rows = collect();
+    var cur = currentSource();
+    var html = '<div class="qf-smt">共 ' + rows.length + ' 个有题来源</div>'
+      + '<div class="qf-opt' + (cur ? '' : ' selected') + '" role="option"'
+      + ' aria-selected="' + (cur ? 'false' : 'true') + '" data-v="">'
+      + '<span class="qf-name">全部来源</span></div>';
+    html += rows.map(function(r){
+      return '<div class="qf-opt' + (r.v === cur ? ' selected' : '') + '" role="option"'
+        + ' aria-selected="' + (r.v === cur ? 'true' : 'false') + '"'
+        + ' data-v="' + escapeHtml(r.v) + '">'
+        + '<span class="qf-name">' + escapeHtml(r.v) + '</span>'
+        + '<span class="qf-cnt">' + r.c + '题</span></div>';
+    }).join('');
+    if(!rows.length) html += '<div class="qf-empty">没有匹配的来源</div>';
+    listEl.innerHTML = html;
+  }
+
+  function placePanel(){ if(typeof qfPlacePanel === 'function') qfPlacePanel(input, panel); }
+  function openPanel(){
+    var r = input.getBoundingClientRect();
+    if(!r.width && !r.height) return;
+    keyword = '';
+    if(searchEl.value) searchEl.value = '';
+    panel.classList.add('open');
+    renderList();
+    placePanel();
+    panel.scrollTop = 0;
+  }
+  function closePanel(){ panel.classList.remove('open'); }
+  function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
+
+  function hitInput(x, y){
+    var r = input.getBoundingClientRect();
+    if(!r.width && !r.height) return false;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  }
+
+  bar.addEventListener('click', function(e){
+    if(!hitInput(e.clientX, e.clientY)) return;
+    e.preventDefault(); e.stopPropagation();
+    togglePanel();
+  });
+  /* pointer-events:none 之后仍可能被 Tab 聚焦，回车/空格也能开 */
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); openPanel(); }
+  });
+
+  searchEl.addEventListener('input', function(){ keyword = searchEl.value || ''; renderList(); });
+  panel.addEventListener('click', function(e){ e.stopPropagation(); });
+
+  listEl.addEventListener('click', function(e){
+    var t = e.target.closest ? e.target.closest('.qf-opt') : null;
+    if(!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var v = t.getAttribute('data-v') || '';
+    filterState.source = v || 'all';
+    /* input.value 必须同步：applyFilterStateToUI 与若干重置逻辑都以它为准 */
+    input.value = v;
+    currentPage = 1;
+    try{ saveView(); }catch(e){}
+    try{ if(typeof refreshFilterCounters === 'function') refreshFilterCounters(); }catch(e){}
+    try{ renderQuestions(); }catch(e){}
+    renderList();
+    closePanel();
+  });
+
+  document.addEventListener('pointerdown', function(e){
+    if(!panel.classList.contains('open')) return;
+    if(panel.contains(e.target)) return;
+    if(hitInput(e.clientX, e.clientY)) return;
+    closePanel();
+  }, true);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePanel(); });
+
+  /* 与 .qf-panel 其余实例一致：宽度变了收起，只变高度重贴，页面真滚才收起 */
+  var _lastW = window.innerWidth;
+  window.addEventListener('resize', function(){
+    if(!panel.classList.contains('open')) return;
+    var w = window.innerWidth;
+    var dw = Math.abs(w - _lastW);
+    _lastW = w;
+    if(dw > 2){ closePanel(); return; }
+    placePanel();
+  });
+  window.addEventListener('scroll', function(e){
+    if(!panel.classList.contains('open')) return;
+    var t = e.target;
+    if(t === panel || (t && t.nodeType === 1 && panel.contains(t))) return;
+    closePanel();
+  }, { passive: true, capture: true });
+
+  /* 换分区 / 省份联动导致来源集合变了，面板开着就跟着重画 */
+  window.__sourceSync = function(){ if(panel.classList.contains('open')) renderList(); };
 })();
 
 /* ===== [FEATURE 2026-11-24] 筛选栏原生 <select> 统一改用自绘面板 =====
