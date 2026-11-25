@@ -15382,6 +15382,26 @@ function qfPlacePanel(sel, panel){
   panel.style.top  = Math.round(top) + 'px';
 }
 
+/* ===== [FIX 2026-11-26] 筛选面板互斥：同一时刻只允许一个面板展开 =====
+   现象：点开「默认顺序」后再点「全部模块」，两个面板同时挂在屏幕上，还会互相遮挡。
+   原因：四套面板（年份/地区、来源、受管单选、排序）各自独立管理 open/closed，
+        没有任何一方知道别家的面板还开着。
+   做法：在各面板创建时把自己的关闭函数登记进来；任何一方打开前先调
+        qfCloseOtherPanels(自己的面板)，把其余所有开着的面板关掉。
+        用登记函数而不是直接抹 .open 类，是因为排序面板还要同步 aria-expanded。 */
+var QF_PANEL_CLOSERS = [];
+function qfRegisterPanel(el, closeFn){
+  if(!el || typeof closeFn !== 'function') return;
+  QF_PANEL_CLOSERS.push({ el: el, close: closeFn });
+}
+function qfCloseOtherPanels(keepEl){
+  for(var i = 0; i < QF_PANEL_CLOSERS.length; i++){
+    var p = QF_PANEL_CLOSERS[i];
+    if(!p.el || p.el === keepEl) continue;
+    if(p.el.classList.contains('open')) p.close();
+  }
+}
+
 (function installMultiPickers(){
   var bar = document.getElementById('filterBar');
   if(!bar) return;
@@ -15424,6 +15444,7 @@ function qfPlacePanel(sel, panel){
     panel.setAttribute('aria-label', cfg.aria);
     panel.setAttribute('aria-multiselectable','true');
     document.body.appendChild(panel);
+    qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥：让别家在打开前能关掉我 */
 
     var silentUntil = 0;      /* 此时间点之前发生的 scroll / resize 不关闭面板（自己引起的重排） */
     /* 空态文案随分区而变（客观题是「全部省份」、面试是「全部地区」）。
@@ -15564,6 +15585,7 @@ function qfPlacePanel(sel, panel){
       var r0 = sel.getBoundingClientRect();
       if(!r0.width && !r0.height) return;                       /* 该分区没有这个控件 */
       if(r0.bottom < 0 || r0.top > window.innerHeight) return;  /* 控件不在视口就不弹 */
+      qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
       panel.classList.add('open');
       silentUntil = Date.now() + 400;      /* 打开瞬间可能伴随重排/夹取滚动，别一开就自关 */
       render();
@@ -15715,6 +15737,7 @@ function qfPlacePanel(sel, panel){
     + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源"></div>'
     + '<div class="qf-slist"></div>';
   document.body.appendChild(panel);
+  qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥 */
 
   var searchEl = panel.querySelector('.qf-search-input');
   var listEl = panel.querySelector('.qf-slist');
@@ -15766,6 +15789,7 @@ function qfPlacePanel(sel, panel){
   function openPanel(){
     var r = input.getBoundingClientRect();
     if(!r.width && !r.height) return;
+    qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
     keyword = '';
     if(searchEl.value) searchEl.value = '';
     panel.classList.add('open');
@@ -15927,6 +15951,7 @@ function qfPlacePanel(sel, panel){
       var r = sel.getBoundingClientRect();
       if(!r.width && !r.height) return;                        /* 该分区没有这个控件 */
       if(r.bottom < 0 || r.top > window.innerHeight) return;    /* 控件不在视口就不弹 */
+      qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
       render();
       panel.classList.add('open');
       o.silentUntil = Date.now() + 400;
@@ -16006,6 +16031,7 @@ function qfPlacePanel(sel, panel){
     var o = { panel: panel, silentUntil: 0 };
     INST[id] = o;
     bind(o, id);
+    qfRegisterPanel(panel, function(){ o.close(); });   /* 互斥 */
     return o;
   }
 
@@ -24064,6 +24090,7 @@ window.mlImport = async function(input){
   var labelEl = document.getElementById('sfMultiLabel');
   var sel = document.getElementById('sortFilter');
   if(!btn || !panel || !sel) return;
+  qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥：别的面板打开时关掉我 */
 
   var SORT_LABELS = { 'default':'默认顺序', 'ratioDesc':'正确率高→低', 'ratioAsc':'正确率低→高' };
   var RANGE_LABELS = { 'all':'全部区间', 'range0_40':'0-40%', 'range41_60':'41-60%', 'range61_80':'61-80%', 'range81_100':'81-100%' };
@@ -24109,6 +24136,7 @@ window.mlImport = async function(input){
     panel.style.top = Math.round(r.bottom + 6) + 'px';
   }
   function openPanel(){
+    qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
     panel.classList.add('open');
     btn.setAttribute('aria-expanded','true');
     placePanel();
