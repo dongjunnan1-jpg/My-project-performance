@@ -1217,9 +1217,14 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
 .sf-multi-btn[aria-expanded="true"] { border-color: var(--main); }
 .sf-multi-caret { font-size: 10px; opacity: .7; transition: transform .15s ease; }
 .sf-multi-btn[aria-expanded="true"] .sf-multi-caret { transform: rotate(180deg); }
+/* [FIX 2026-11-26] 排序面板改用与 .qf-panel 同一套定位：
+   原来是 position:absolute; left:0 —— 贴着「默认顺序」那一格的左边缘展开，
+   在手机上就偏到右侧、还溢出屏幕右沿（用户截图）。现在改成 fixed + JS 调
+   qfPlacePanel()：手机水平居中 340px、桌面贴格子 300px，与年份/地区/题型面板完全一致。 */
 .sf-multi-panel {
-  position: absolute; z-index: 100050; top: calc(100% + 6px); left: 0;
-  min-width: 220px; max-height: 60vh; overflow-y: auto;
+  position: fixed; z-index: 100050; top: 0; left: 0;
+  max-height: 60vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   background: var(--surface, #fff); border: 1px solid var(--border, #dbe7f5);
   border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.16);
   padding: 6px; display: none;
@@ -23917,9 +23922,48 @@ window.mlImport = async function(input){
     if(labelEl) labelEl.textContent = txt;
   }
 
-  function openPanel(){ panel.classList.add('open'); btn.setAttribute('aria-expanded','true'); }
+  /* [FIX 2026-11-26] 挪到 body 下：面板改成 position:fixed 后，只要祖先链上有
+     transform / filter，定位就会退化成相对那个祖先，居中会算歪。
+     直接挂到 body 与 .qf-panel 的做法一致；CSS 里没有依赖祖先的 .sf-multi-panel 规则。 */
+  if(panel.parentNode !== document.body) document.body.appendChild(panel);
+
+  function placePanel(){
+    if(typeof qfPlacePanel === 'function'){ qfPlacePanel(btn, panel); return; }
+    /* 兜底（qfPlacePanel 缺失时不至于不可见）：手机居中，桌面贴按钮 */
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth;
+    var pw = vw >= 900 ? Math.min(300, vw - 24) : Math.min(340, vw - 32);
+    panel.style.width = pw + 'px';
+    panel.style.left = Math.round(vw >= 900 ? Math.max(12, Math.min(r.left, vw - 12 - pw))
+                                            : (vw - pw) / 2) + 'px';
+    panel.style.top = Math.round(r.bottom + 6) + 'px';
+  }
+  function openPanel(){
+    panel.classList.add('open');
+    btn.setAttribute('aria-expanded','true');
+    placePanel();
+  }
   function closePanel(){ panel.classList.remove('open'); btn.setAttribute('aria-expanded','false'); }
   function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
+
+  /* 与 .qf-panel 一致：宽度变了（横竖屏 / 缩放）就收起；只改高度（地址栏收放 / 软键盘）
+     就重贴一次位置；页面真的滚了就收起，面板自己滚动不算。 */
+  var _lastW = window.innerWidth;
+  window.addEventListener('resize', function(){
+    if(!panel.classList.contains('open')) return;
+    var w = window.innerWidth;
+    var dw = Math.abs(w - _lastW);
+    _lastW = w;
+    if(dw > 2){ closePanel(); return; }
+    placePanel();
+  });
+  window.addEventListener('scroll', function(e){
+    if(!panel.classList.contains('open')) return;
+    var t = e.target;
+    if(t === panel) return;
+    if(t && t.nodeType === 1 && panel.contains(t)) return;
+    closePanel();
+  }, { passive: true, capture: true });
 
   btn.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); togglePanel(); });
   // 点击面板内部不关闭
