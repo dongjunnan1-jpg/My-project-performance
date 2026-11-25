@@ -1228,6 +1228,40 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
 .qf-panel .qf-shead input:focus { outline: none; border-color: var(--main, #5b9bd5); }
 .qf-panel .qf-smt { padding: 6px 10px 3px; font-size: 11px; color: var(--text-muted, #5a6b80); }
 .qf-panel .qf-name { flex: 1 1 auto; min-width: 0; }
+/* [FEATURE 2026-11-26b] 来源面板分页：一次只渲染 20 条，底部常驻翻页条。
+   目的：来源数量上万时，一次性 innerHTML 上万个 .qf-opt 会让打开面板明显卡顿。
+   结构改成三段式（头固定 / 列表滚动 / 底固定），分页条必须始终可见，
+   所以不能用 position:sticky（内容没滚到底时它还在流里、看不见）。 */
+#qfSourcePanel.open {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#qfSourcePanel .qf-shead { position: static; flex: 0 0 auto; }
+#qfSourcePanel .qf-slist {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+#qfSourcePanel .qf-spager {
+  flex: 0 0 auto; display: none; align-items: center; gap: 6px;
+  padding: 7px 2px 1px; margin-top: 3px;
+  border-top: 1px solid var(--light, #eef2f7);
+}
+#qfSourcePanel .qf-spager.on { display: flex; }
+.qf-panel .qf-pgbtn {
+  flex: 0 0 auto; min-width: 66px; height: 30px; padding: 0 8px;
+  font-size: 12px; font-family: inherit; line-height: 28px;
+  color: var(--deep); background: var(--surface, #fff);
+  border: 1px solid var(--border, #dbe7f5); border-radius: 7px; cursor: pointer;
+}
+.qf-panel .qf-pgbtn:disabled { opacity: .38; cursor: default; }
+.qf-panel .qf-pginfo {
+  flex: 1 1 auto; min-width: 0; text-align: center;
+  font-size: 11.5px; color: var(--text-muted, #5a6b80); white-space: nowrap;
+}
+body.skin-dark .qf-panel .qf-pgbtn {
+  background: var(--surface, #1c2333); color: var(--text, #e6edf5);
+  border-color: var(--border, #52627a);
+}
+body.skin-dark #qfSourcePanel .qf-spager { border-top-color: var(--border, #52627a); }
 body.skin-dark .qf-panel .qf-shead { background: var(--surface, #1c2333);
   border-bottom-color: var(--border, #52627a); }
 body.skin-dark .qf-panel .qf-shead input { background: #141b28;
@@ -15773,13 +15807,19 @@ function qfCloseOtherPanels(keepEl){
   panel.setAttribute('aria-label', '来源（单选，可搜索）');
   panel.innerHTML = '<div class="qf-shead"><input type="search" class="qf-search-input"'
     + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源"></div>'
-    + '<div class="qf-slist"></div>';
+    + '<div class="qf-slist"></div>'
+    + '<div class="qf-spager" role="group" aria-label="来源翻页"></div>';
   document.body.appendChild(panel);
   qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥 */
 
   var searchEl = panel.querySelector('.qf-search-input');
   var listEl = panel.querySelector('.qf-slist');
+  var pagerEl = panel.querySelector('.qf-spager');
   var keyword = '';
+  /* [FEATURE 2026-11-26b] 分页：来源可能上万，一次只渲染 20 条。
+     「全部来源」固定在列表第一行、不参与分页，所以每页恒为 20 个真实来源。 */
+  var PAGE_SIZE = 20;
+  var page = 0;
 
   function currentSource(){
     var s = filterState && filterState.source;
@@ -15808,11 +15848,18 @@ function qfCloseOtherPanels(keepEl){
   function renderList(){
     var rows = collect();
     var cur = currentSource();
-    var html = '<div class="qf-smt">共 ' + rows.length + ' 个有题来源</div>'
+    var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if(page > pages - 1) page = pages - 1;
+    if(page < 0) page = 0;
+    var from = page * PAGE_SIZE;
+    var slice = rows.slice(from, from + PAGE_SIZE);
+
+    var html = '<div class="qf-smt">共 ' + rows.length + ' 个有题来源'
+      + (pages > 1 ? '（第 ' + (page + 1) + '/' + pages + ' 页）' : '') + '</div>'
       + '<div class="qf-opt' + (cur ? '' : ' selected') + '" role="option"'
       + ' aria-selected="' + (cur ? 'false' : 'true') + '" data-v="">'
       + '<span class="qf-name">全部来源</span></div>';
-    html += rows.map(function(r){
+    html += slice.map(function(r){
       return '<div class="qf-opt' + (r.v === cur ? ' selected' : '') + '" role="option"'
         + ' aria-selected="' + (r.v === cur ? 'true' : 'false') + '"'
         + ' data-v="' + escapeHtml(r.v) + '">'
@@ -15821,6 +15868,18 @@ function qfCloseOtherPanels(keepEl){
     }).join('');
     if(!rows.length) html += '<div class="qf-empty">没有匹配的来源</div>';
     listEl.innerHTML = html;
+
+    /* 分页条：只有一页时不出现（搜索后结果变少也自动收起） */
+    if(pages > 1){
+      pagerEl.classList.add('on');
+      pagerEl.innerHTML =
+        '<button type="button" class="qf-pgbtn" data-pg="prev"' + (page <= 0 ? ' disabled' : '') + '>上一页</button>'
+        + '<span class="qf-pginfo">第 ' + (page + 1) + ' / ' + pages + ' 页</span>'
+        + '<button type="button" class="qf-pgbtn" data-pg="next"' + (page >= pages - 1 ? ' disabled' : '') + '>下一页</button>';
+    }else{
+      pagerEl.classList.remove('on');
+      pagerEl.innerHTML = '';
+    }
   }
 
   function placePanel(){ if(typeof qfPlacePanel === 'function') qfPlacePanel(input, panel); }
@@ -15829,11 +15888,12 @@ function qfCloseOtherPanels(keepEl){
     if(!r.width && !r.height) return;
     qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
     keyword = '';
+    page = 0;                    /* 每次打开都从第一页开始，行为可预期 */
     if(searchEl.value) searchEl.value = '';
     panel.classList.add('open');
     renderList();
     placePanel();
-    panel.scrollTop = 0;
+    listEl.scrollTop = 0;
   }
   function closePanel(){ panel.classList.remove('open'); }
   function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
@@ -15854,8 +15914,18 @@ function qfCloseOtherPanels(keepEl){
     if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); openPanel(); }
   });
 
-  searchEl.addEventListener('input', function(){ keyword = searchEl.value || ''; renderList(); });
+  searchEl.addEventListener('input', function(){ keyword = searchEl.value || ''; page = 0; renderList(); });
   panel.addEventListener('click', function(e){ e.stopPropagation(); });
+
+  /* 翻页：只重画列表 + 分页条，面板保持打开，列表回到顶部 */
+  pagerEl.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.qf-pgbtn') : null;
+    if(!b || b.disabled) return;
+    e.preventDefault(); e.stopPropagation();
+    page += (b.getAttribute('data-pg') === 'next' ? 1 : -1);
+    renderList();
+    listEl.scrollTop = 0;
+  });
 
   listEl.addEventListener('click', function(e){
     var t = e.target.closest ? e.target.closest('.qf-opt') : null;
