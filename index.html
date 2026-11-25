@@ -2972,6 +2972,19 @@ body.skin-shenburen .mian-shi-answer > div { background:#fef9e7 !important; colo
 }
 .q-note-add-btn:hover { transform:translateY(-1px); filter:brightness(1.05); }
 .q-note-add-btn:disabled { opacity:.55; cursor:not-allowed; transform:none; filter:none; }
+/* 「📋 粘贴」：手动兜底，读剪贴板填进输入框（自动读取被浏览器拒绝时用） */
+.q-note-paste-btn {
+  display:inline-flex; align-items:center; gap:5px; vertical-align:top;
+  margin:8px 0 0 8px; padding:8px 16px; cursor:pointer;
+  border:1px solid #fcd34d; border-radius:8px;
+  font-size:13px; font-weight:600; color:#b45309; background:#fff;
+  transition:transform .15s ease, background .15s ease;
+}
+.q-note-paste-btn:hover { transform:translateY(-1px); background:#fef3c7; }
+.q-note-paste-btn:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+/* 自动填充/粘贴的一次性提示行 */
+.q-note-hint { display:none; margin-top:8px; font-size:12px; line-height:1.5; color:#b45309; }
+.q-note-hint.show { display:block; }
 
 .q-note-list { margin-top:12px; display:flex; flex-direction:column; gap:8px; }
 .q-note-empty { color:#a16207; font-size:13px; text-align:center; padding:10px 0; }
@@ -3001,6 +3014,9 @@ body.skin-shenburen .mian-shi-answer > div { background:#fef9e7 !important; colo
 /* 深色皮肤适配 */
 body.skin-dark .q-note-box { background:#3a2f14; border-color:#7c5c12; }
 body.skin-dark .q-note-input { background:#1f2937; color:#e5e7eb; border-color:#7c5c12; }
+body.skin-dark .q-note-paste-btn { background:#1f2937; color:#fbbf24; border-color:#7c5c12; }
+body.skin-dark .q-note-paste-btn:hover { background:#2a3341; }
+body.skin-dark .q-note-hint { color:#fbbf24; }
 body.skin-dark .q-note-item { background:#1f2937; }
 body.skin-dark .q-note-item-content { color:#e5e7eb; }
 body.skin-dark .q-note-empty { color:#fbbf24; }
@@ -12455,7 +12471,7 @@ function renderQuestionsAfterFilter(){
       }
       btnRowHtml+=`<button type="button" class="q-ai-btn" onclick="simplifySolution('${key}', this)">🤖 AI 简化解析</button><button type="button" class="q-chat-btn" onclick="toggleChat('${key}', this)">💬 AI 答疑</button><button type="button" class="q-note-btn${getQuestionNoteCount(key)>0?' has-notes':''}" id="note-btn-${key}" onclick="toggleQuestionNote('${key}')">📝 心得${getQuestionNoteCount(key)>0?' ('+getQuestionNoteCount(key)+')':''}</button>`;
       html+=`<div class="q-btn-row">${btnRowHtml}</div>`;
-      html+=`<div class="q-ai-result" id="ai-${key}"></div><div class="q-chat-box" id="chat-${key}"></div><div class="q-note-box" id="note-${key}"><textarea class="q-note-input" id="note-input-${key}" placeholder="写下这道题的心得、易错点、思路…（可多次添加，不会覆盖）"></textarea><button type="button" class="q-note-add-btn" id="note-add-${key}" onclick="submitQuestionNote('${key}')">💾 添加心得</button><div class="q-note-list" id="note-list-${key}"></div></div>`;
+      html+=`<div class="q-ai-result" id="ai-${key}"></div><div class="q-chat-box" id="chat-${key}"></div><div class="q-note-box" id="note-${key}"><textarea class="q-note-input" id="note-input-${key}" placeholder="写下这道题的心得、易错点、思路…（可多次添加，不会覆盖）"></textarea><button type="button" class="q-note-add-btn" id="note-add-${key}" onclick="submitQuestionNote('${key}')">💾 添加心得</button><button type="button" class="q-note-paste-btn" id="note-paste-${key}" onclick="pasteIntoQuestionNote('${key}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex:0 0 auto"><rect x="9" y="3" width="6" height="3.4" rx="1"/><path d="M15 4.7h2.2A1.8 1.8 0 0 1 19 6.5v13A1.8 1.8 0 0 1 17.2 21H6.8A1.8 1.8 0 0 1 5 19.5v-13a1.8 1.8 0 0 1 1.8-1.8H9"/><path d="M8.6 11.2h6.8M8.6 15h4.4"/></svg>粘贴</button><div class="q-note-hint" id="note-hint-${key}"></div><div class="q-note-list" id="note-list-${key}"></div></div>`;
     }
     html+='</div>';
   }
@@ -12629,7 +12645,7 @@ function renderMianShiQuestion(question, index, key){
   html+='<button type="button" class="ms-download-btn" data-key="'+escapeHtml(key)+'" disabled>💾 下载</button>';
   html+='</div><div class="ms-record-meter" data-key="'+escapeHtml(key)+'"><div class="ms-meter-fill"></div></div></div>';
   html+='<button type="button" class="q-note-btn'+(getQuestionNoteCount(key)>0?' has-notes':'')+'" id="note-btn-'+escapeHtml(key)+'" onclick="toggleQuestionNote(\''+escapeHtml(key)+'\')">📝 心得'+(getQuestionNoteCount(key)>0?' ('+getQuestionNoteCount(key)+')':'')+'</button>';
-  html+='<div class="q-note-box" id="note-'+escapeHtml(key)+'"><textarea class="q-note-input" id="note-input-'+escapeHtml(key)+'" placeholder="写下这道题的心得、易错点、思路…（可多次添加，不会覆盖）"></textarea><button type="button" class="q-note-add-btn" id="note-add-'+escapeHtml(key)+'" onclick="submitQuestionNote(\''+escapeHtml(key)+'\')">💾 添加心得</button><div class="q-note-list" id="note-list-'+escapeHtml(key)+'"></div></div>';
+  html+='<div class="q-note-box" id="note-'+escapeHtml(key)+'"><textarea class="q-note-input" id="note-input-'+escapeHtml(key)+'" placeholder="写下这道题的心得、易错点、思路…（可多次添加，不会覆盖）"></textarea><button type="button" class="q-note-add-btn" id="note-add-'+escapeHtml(key)+'" onclick="submitQuestionNote(\''+escapeHtml(key)+'\')">💾 添加心得</button><button type="button" class="q-note-paste-btn" id="note-paste-'+escapeHtml(key)+'" onclick="pasteIntoQuestionNote(\''+escapeHtml(key)+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex:0 0 auto"><rect x="9" y="3" width="6" height="3.4" rx="1"/><path d="M15 4.7h2.2A1.8 1.8 0 0 1 19 6.5v13A1.8 1.8 0 0 1 17.2 21H6.8A1.8 1.8 0 0 1 5 19.5v-13a1.8 1.8 0 0 1 1.8-1.8H9"/><path d="M8.6 11.2h6.8M8.6 15h4.4"/></svg>粘贴</button><div class="q-note-hint" id="note-hint-'+escapeHtml(key)+'"></div><div class="q-note-list" id="note-list-'+escapeHtml(key)+'"></div></div>';
   return html+'</article>';
 }
 
@@ -13897,17 +13913,127 @@ async function removeQuestionNote(key, noteId){
   return true;
 }
 
-// 展开/收起心得区域
+// 轻提示：沿用全局 mlToast，没有就退回控制台（不阻塞）
+function noteToast(msg){
+  try{ if(typeof mlToast === 'function'){ mlToast(msg); return; } }catch(e){}
+  console.log('[NOTE] ' + msg);
+}
+
+// 心得框内的单行提示
+function showNoteHint(key, msg){
+  const el = document.getElementById('note-hint-' + key);
+  if(!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function clearNoteHint(key){
+  const el = document.getElementById('note-hint-' + key);
+  if(!el) return;
+  el.textContent = '';
+  el.classList.remove('show');
+}
+
+// 输入框随内容长高（最多 300px，超出内部滚动）；清空时恢复默认高度
+function resizeNoteInput(input){
+  if(!input) return;
+  if(!input.value){ input.style.height = ''; return; }
+  input.style.height = 'auto';
+  const h = Math.min(input.scrollHeight + 2, 300);
+  input.style.height = h + 'px';
+}
+
+// 读剪贴板 → { ok, text }。ok=false 表示浏览器拒绝或不支持（非安全上下文 / 无权限）
+async function readClipboardText(){
+  try{
+    if(navigator.clipboard && typeof navigator.clipboard.readText === 'function'){
+      const t = await navigator.clipboard.readText();
+      return { ok:true, text:String(t == null ? '' : t) };
+    }
+  }catch(e){
+    // 本次会话不再自动读，避免每次点「心得」都弹一次权限框；用户可点「📋 粘贴」手动重试
+    window._qzClipAutoBlocked = true;
+    console.warn('读取剪贴板失败:', e);
+    return { ok:false, text:'' };
+  }
+  window._qzClipAutoBlocked = true;
+  return { ok:false, text:'' };
+}
+
+// 打开心得框时，自动把剪贴板文字填进输入框（只填不存，避免误存无关内容）
+async function autoFillNoteFromClipboard(key){
+  const input = document.getElementById('note-input-' + key);
+  if(!input) return;
+  if((input.value || '').trim()) return;               // 已有草稿不覆盖
+  if(window._qzClipAutoBlocked) return;                // 之前被拒过，不再反复打扰
+  const box = document.getElementById('note-' + key);
+  if(!box || !box.classList.contains('show')) return;  // 已收起就不再填
+  const r = await readClipboardText();
+  if(!r.ok) return;
+  const text = r.text.trim();
+  if(!text) return;
+  // 与本题已有心得完全一致则不填（心得只增不删，避免制造重复条目）
+  const dup = getQuestionNotes(key).some(function(n){ return String((n && n.content) || '').trim() === text; });
+  if(dup){ showNoteHint(key, '剪贴板内容与已有心得相同，已跳过'); return; }
+  // 异步期间状态可能已变（用户收起、或已手动输入）
+  const cur = document.getElementById('note-input-' + key);
+  const boxNow = document.getElementById('note-' + key);
+  if(!cur || !boxNow || !boxNow.classList.contains('show')) return;
+  if((cur.value || '').trim()) return;
+  cur.value = text;
+  cur.dataset.autofill = '1';
+  resizeNoteInput(cur);
+  try{ cur.focus(); cur.setSelectionRange(text.length, text.length); }catch(e){}
+  showNoteHint(key, '已填入剪贴板内容，确认后点「添加心得」');
+}
+
+// 「📋 粘贴」按钮：手动读剪贴板（自动读取被浏览器拒绝时的兜底）
+async function pasteIntoQuestionNote(key){
+  const input = document.getElementById('note-input-' + key);
+  if(!input) return;
+  const btn = document.getElementById('note-paste-' + key);
+  if(btn) btn.disabled = true;
+  const r = await readClipboardText();
+  if(btn) btn.disabled = false;
+  if(!r.ok){
+    showNoteHint(key, '浏览器不允许自动读取剪贴板，请长按输入框手动粘贴');
+    noteToast('请长按输入框手动粘贴');
+    return;
+  }
+  const text = r.text.trim();
+  if(!text){ showNoteHint(key, '剪贴板里没有文字'); return; }
+  const cur = input.value || '';
+  input.value = cur.trim() ? (cur.replace(/\s+$/, '') + '\n' + text) : text;
+  input.dataset.autofill = '0';
+  resizeNoteInput(input);
+  try{ input.focus(); input.setSelectionRange(input.value.length, input.value.length); }catch(e){}
+  showNoteHint(key, '已粘贴剪贴板内容，确认后点「添加心得」');
+}
+
+// 展开/收起心得区域（再次点击 = 退出）
 function toggleQuestionNote(key){
   const box = document.getElementById('note-' + key);
   if(!box) return;
   if(box.classList.contains('show')){
     box.classList.remove('show');
+    clearNoteHint(key);
+    // 自动填入的草稿在退出时丢弃，避免下次打开看到上次的剪贴板残留
+    const input = document.getElementById('note-input-' + key);
+    if(input && input.dataset.autofill === '1'){ input.value = ''; input.dataset.autofill = '0'; resizeNoteInput(input); }
     return;
   }
   box.classList.add('show');
   renderQuestionNoteList(key);
   const input = document.getElementById('note-input-' + key);
+  if(input){
+    // 手打时同步长高（只绑一次）
+    if(input.dataset.growBound !== '1'){
+      input.dataset.growBound = '1';
+      input.addEventListener('input', function(){ resizeNoteInput(input); });
+    }
+    resizeNoteInput(input);
+  }
+  // 打开即把剪贴板文字填进输入框（浏览器拒绝则静默跳过）
+  autoFillNoteFromClipboard(key);
   if(input) setTimeout(function(){ try{ input.focus(); }catch(e){} }, 30);
 }
 
@@ -13941,6 +14067,9 @@ async function submitQuestionNote(key){
   try{
     await addQuestionNote(key, text);
     input.value = '';
+    input.dataset.autofill = '0';
+    resizeNoteInput(input);
+    clearNoteHint(key);
     renderQuestionNoteList(key);
     updateQuestionNoteButton(key);
     if(typeof refreshChatHistoryPanel === 'function'){ try{ await refreshChatHistoryPanel(); }catch(e){} }
