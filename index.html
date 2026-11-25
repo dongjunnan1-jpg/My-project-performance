@@ -1683,6 +1683,22 @@ body.ms-zone .review-only-btn { display: none !important; }
 .auto-solution-btn { display: none !important; }
 body.review-zone .auto-solution-btn { display: inline-flex !important; }
 
+/* ====== 「今日复盘 / 退出复盘」合并为一个切换按钮（2026-11-26） ======
+   原为两个独立按钮（#reviewEntryBtn / #reviewExitBtn）互斥显隐：不进入复盘时占一格、
+   进入后另一个占一格，九宫格最后一行永远差一格（9 个功能却排不满 / 排成 10 格）。
+   现合并：#reviewEntryBtn 一个按钮，未复盘=「今日复盘」+日历图标，
+   复盘中=「退出复盘」+返回图标 + .is-active 高亮。按钮总数恒为 9 ⇒ 手机 3×3 正好填满。
+   ★ 显隐仍只由 body.review-zone 驱动，JS 不写 style.display（同 .auto-solution-btn 的教训）。 */
+#reviewEntryBtn .rv-ic-out { display: none; }
+#reviewEntryBtn.is-reviewing .rv-ic-in { display: none; }
+#reviewEntryBtn.is-reviewing .rv-ic-out { display: block; }
+/* 复盘中的实心蓝底不能被 hover / active 的「白底」规则盖掉（否则鼠标划过就闪成普通按钮） */
+#controls .controls-grid .btn.is-reviewing:hover,
+#controls .controls-grid .btn.is-reviewing:active {
+  background: var(--main) !important; color: var(--on-main) !important;
+  border-color: var(--main) !important;
+}
+
 /* 复盘统计卡（Sidebar 内，深色主题，独立 class 不污染现有 Sidebar 样式） */
 .sidebar-review-card {
   margin-bottom: 14px; padding: 10px 12px;
@@ -3703,8 +3719,7 @@ body.skin-dark .en-pagination button.active {
             <button class="btn btn-outline" onclick="resetProgress()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 12a7.8 7.8 0 1 1-2.4-5.6"/><path d="M19.9 3.9v4.5h-4.5"/></svg>重置进度</button>
             <button class="btn btn-outline wrong-only-btn" onclick="viewWrongSet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.2h8.6a2.6 2.6 0 0 1 2.6 2.6v13H9.2a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M6.6 6.8a2.6 2.6 0 0 1 2.6-2.6"/><path d="M10.2 9.6l4.4 4.4M14.6 9.6l-4.4 4.4"/></svg>错题集<span id="wrongCount" style="display:none">0</span></button>
             <button class="btn btn-outline wrong-only-btn" onclick="exportWrong()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.2h8.6a2.6 2.6 0 0 1 2.6 2.6v13H9.2a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M6.6 6.8a2.6 2.6 0 0 1 2.6-2.6"/><path d="M12.2 16.6V9.8"/><path d="M9.8 12.2l2.4-2.4 2.4 2.4"/></svg>导出错题本</button>
-            <button class="btn btn-outline review-only-btn" id="reviewEntryBtn" onclick="startReview()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="5.4" width="16.8" height="15" rx="2.2"/><path d="M3.6 10.2h16.8"/><path d="M8.4 3.4v3.6M15.6 3.4v3.6"/><path d="M9.2 14.6l2 2 3.6-3.8"/></svg>今日复盘<span id="reviewDueCount" style="display:none">0</span></button>
-            <button class="btn btn-outline review-only-btn" id="reviewExitBtn" onclick="exitReview()" style="display:none;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 4.6h4.6a1.8 1.8 0 0 1 1.8 1.8v11.2a1.8 1.8 0 0 1-1.8 1.8h-4.6"/><path d="M9.4 8.4L5.8 12l3.6 3.6"/><path d="M5.8 12h8.8"/></svg>退出复盘</button>
+            <button class="btn btn-outline review-only-btn" id="reviewEntryBtn" onclick="toggleReview()"><svg class="rv-ic-in" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="5.4" width="16.8" height="15" rx="2.2"/><path d="M3.6 10.2h16.8"/><path d="M8.4 3.4v3.6M15.6 3.4v3.6"/><path d="M9.2 14.6l2 2 3.6-3.8"/></svg><svg class="rv-ic-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13.6 4.6h4.6a1.8 1.8 0 0 1 1.8 1.8v11.2a1.8 1.8 0 0 1-1.8 1.8h-4.6"/><path d="M9.4 8.4L5.8 12l3.6 3.6"/><path d="M5.8 12h8.8"/></svg><span class="review-label">今日复盘</span><span id="reviewDueCount" style="display:none">0</span></button>
             <button class="btn btn-outline auto-solution-btn" id="toggleAutoSolutionBtn" type="button" onclick="toggleAutoSolution()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.2C10.3 4.7 8.2 4 5.4 4c-.9 0-1.6.7-1.6 1.6v10.6c0 .9.7 1.6 1.6 1.6 2.8 0 4.9.7 6.6 2.2 1.7-1.5 3.8-2.2 6.6-2.2.9 0 1.6-.7 1.6-1.6V5.6c0-.9-.7-1.6-1.6-1.6-2.8 0-4.9.7-6.6 2.2z"/><path d="M12 6.2v13.8"/></svg><span class="ctl-label">自动解析：开</span></button>
             <button class="btn btn-outline ms-only-btn" id="msNoteFilterBtn" onclick="toggleMsNoteFilter()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.2h8.6a2.6 2.6 0 0 1 2.6 2.6v13H9.2a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M6.6 6.8a2.6 2.6 0 0 1 2.6-2.6"/><path d="M10.4 9.6h5.4M10.4 13h5.4M10.4 16.4h3.4"/></svg>只显示心得</button>
             <button class="btn btn-outline ms-only-btn" id="msFavFilterBtn" onclick="toggleMsFavFilter()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.4l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 10.1l5.4-.8z"/></svg>只显示收藏</button>
@@ -11883,6 +11898,23 @@ function warmUpSpeechVoices(){
 // 复盘系统：入口 / 渲染 / 作答
 // 原则：不修改 wrongSet、不写 answered、不显示历史答案
 // ============================================================
+// 合并按钮（2026-11-26）：一个按钮两态，未复盘→进入，复盘中→退出。
+// 为什么要单独 syncReviewButton：进入/退出/切分区 三条路径都要改外观，
+// 集中一处避免某条路径漏改文案（原 reviewExitBtn 就是这样漏过 display 同步的）。
+function syncReviewButton(){
+  var btn=document.getElementById('reviewEntryBtn');
+  if(!btn) return;
+  var on=!!reviewMode;
+  btn.classList.toggle('is-reviewing', on);
+  btn.classList.toggle('is-active', on);
+  btn.setAttribute('aria-pressed', on?'true':'false');
+  var lb=btn.querySelector('.review-label');
+  if(lb) lb.textContent = on?'退出复盘':'今日复盘';
+}
+function toggleReview(){
+  if(reviewMode) exitReview();
+  else startReview();
+}
 function startReview(){
   const zone=activeZone;
   if(REVIEW_ZONES.indexOf(zone)===-1){ alert('当前分区不支持复盘'); return; }
@@ -11900,10 +11932,7 @@ function startReview(){
   reviewSession={ zone:zone, keys:pool, index:0, results:{}, startedAt:Date.now() };
   reviewMode=true;
   document.body.classList.add('review-mode');
-  const exitBtn=document.getElementById('reviewExitBtn'); if(exitBtn) exitBtn.style.display='';
-  const entryBtn=document.getElementById('reviewEntryBtn'); if(entryBtn) entryBtn.style.display='none';
-  var rb = document.getElementById('reviewEntryBtn');
-  if(rb) rb.classList.add('is-active');
+  syncReviewButton();
   currentPage=1;
   renderReviewQuestions();
   setTimeout(function(){
@@ -11919,10 +11948,7 @@ function exitReview(){
   reviewMode=false;
   reviewSession=null;
   document.body.classList.remove('review-mode');
-  const exitBtn=document.getElementById('reviewExitBtn'); if(exitBtn) exitBtn.style.display='none';
-  const entryBtn=document.getElementById('reviewEntryBtn'); if(entryBtn) entryBtn.style.display='';
-  var rb = document.getElementById('reviewEntryBtn');
-  if(rb) rb.classList.remove('is-active');
+  syncReviewButton();
   renderAll();
 }
 // 复盘渲染：只渲染复盘池中的题，全部为未作答状态
@@ -13019,8 +13045,7 @@ function switchZone(z){
   if(_busyNeeded && window.qzBusyShow) window.qzBusyShow('正在切换到 ' + zoneName(z) + '…', z);
   // 切换分区时退出复盘模式，避免跨分区数据混用
   if(reviewMode){ reviewMode=false; reviewSession=null; document.body.classList.remove('review-mode'); }
-  const exitBtn=document.getElementById('reviewExitBtn'); if(exitBtn) exitBtn.style.display='none';
-  const entryBtn=document.getElementById('reviewEntryBtn'); if(entryBtn) entryBtn.style.display='';
+  syncReviewButton();   // 合并按钮后只需同步文案/图标，不再有第二个按钮要隐藏
   saveStudyPosition();   // 切换前先保存当前分区的位置
   releaseSearchTextCache(activeZone);   // 离开该分区：立刻释放它的搜索文本缓存（约 27MB/分区）
   releasePreparedZone(activeZone);      // 离开该分区：丢弃它的分区展开副本缓存（_prepFiles[zone]）
