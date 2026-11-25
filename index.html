@@ -1156,9 +1156,19 @@ body.ms-zone.pc-mode .filter-bar .sf-multi { display: none !important; }
   /* 年份多的时候列表要滚动，全选/清空必须常驻顶部，不能跟着滚走 */
   position: sticky; top: -6px; z-index: 1;
   background: var(--surface, #fff); }
-.qf-panel .qf-head button { flex: 1 1 0; min-height: 32px; font-size: 12px; font-family: inherit;
+.qf-panel .qf-head button { flex: 1 1 0; min-height: 32px; font-size: 11px; font-family: inherit;
+  padding: 0 4px; white-space: nowrap;
   border: 1px solid var(--border, #dbe7f5); background: var(--surface, #fff); color: var(--deep);
   border-radius: 7px; cursor: pointer; }
+/* [FEATURE 2026-11-26] 年份面板快捷区间：全选 / 清空 / 3年 / 5年 / 10年 五行等分一行。
+   快捷按钮用主色区分；.on = 当前选中的年份集合**恰好**等于该区间，
+   用户手动增减任何一年，高亮会自动熄灭（这就是与手动勾选的联动）。 */
+.qf-panel .qf-head button.qf-quick { color: var(--main, #5b9bd5); font-weight: 600; }
+.qf-panel .qf-head button.qf-quick.on { background: var(--main, #5b9bd5);
+  border-color: var(--main, #5b9bd5); color: #fff; }
+/* 快捷区间落到 0 题时的就地提示，2.4 秒后自消，不打断筛选 */
+.qf-panel .qf-note { margin: 0 4px 6px; padding: 7px 9px; border-radius: 7px;
+  font-size: 12px; line-height: 1.45; color: #9a3412; background: rgba(251,146,60,.14); }
 .qf-panel .qf-opt { display: flex; align-items: center; gap: 8px; padding: 10px;
   border-radius: 7px; font-size: 13.5px; color: var(--text, #2d3748);
   cursor: pointer; user-select: none; -webkit-user-select: none;
@@ -1186,6 +1196,10 @@ body.skin-dark .qf-panel .qf-opt { color: var(--text, #e6edf5); }
 body.skin-dark .qf-panel .qf-opt.selected { background: rgba(255,255,255,.12); }
 body.skin-dark .qf-panel .qf-head button { background: var(--surface, #1c2333);
   border-color: var(--border, #52627a); color: var(--text, #e6edf5); }
+body.skin-dark .qf-panel .qf-head button.qf-quick { color: #7fb3e8; }
+body.skin-dark .qf-panel .qf-head button.qf-quick.on { background: #4a7fb5;
+  border-color: #4a7fb5; color: #fff; }
+body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,.16); }
 
 /* ===== [FIX 20260930] 排序 + 正确率区间 多选下拉面板 ===== */
 #sortFilter { display: none !important; }   /* 原下拉隐藏，由自定义面板接管 */
@@ -15345,6 +15359,8 @@ function qfPlacePanel(sel, panel){
 
   var YEAR_CFG = {
     selId: 'yearFilter', panelId: 'qfPanel', aria: '年份（可多选）', fallback: '全部年份',
+    /* [FEATURE 2026-11-26] 只在年份面板追加 3/5/10 年快捷区间，地区/模块/题型面板不受影响 */
+    quick: [3, 5, 10],
     list: function(){ return yearSelList(); },
     text: function(){ return yearSelText(); },
     set: function(arr){
@@ -15402,6 +15418,35 @@ function qfPlacePanel(sel, panel){
 
     function setSel(arr){ cfg.set(arr); }
 
+    /* [FEATURE 2026-11-26] 快捷区间的「自然年」口径：
+       以候选项里**最大的年份**为基准，往下数 n 年（含基准年），
+       只在候选项确实存在的年份里取 —— 选项里没有的年份想勾也勾不上。
+       返回 [{v,label,count}]，顺序即候选项顺序（年份降序）。 */
+    var QUICK = cfg.quick || null;
+    var QUICK_ASC = QUICK ? QUICK.slice().sort(function(a, b){ return a - b; }) : [];
+    function quickYears(n){
+      var opts = readOptions().filter(function(o){ return /^\d{4}$/.test(String(o.v)); });
+      if(!opts.length) return [];
+      var top = 0;
+      opts.forEach(function(o){ top = Math.max(top, Number(o.v)); });
+      var want = {};
+      for(var i = 0; i < n; i++) want[String(top - i)] = true;
+      return opts.filter(function(o){ return want[String(o.v)] === true; });
+    }
+    /* 面板内就地提示（不弹窗、不打断），2.4 秒后自消。
+       render() 会重建 innerHTML，提示随重建一起消失，不必额外清理。 */
+    function note(msg){
+      var old = panel.querySelector('.qf-note');
+      if(old && old.parentNode) old.parentNode.removeChild(old);
+      var d = document.createElement('div');
+      d.className = 'qf-note';
+      d.textContent = msg;
+      var head = panel.querySelector('.qf-head');
+      if(head && head.parentNode) head.parentNode.insertBefore(d, head.nextSibling);
+      else panel.insertBefore(d, panel.firstChild);
+      setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, 2400);
+    }
+
     /* 摘要写回 select 第 1 项，保持与原生控件视觉一致 */
     function syncLabel(){
       try{
@@ -15431,8 +15476,31 @@ function qfPlacePanel(sel, panel){
       }
       var html = '<div class="qf-head">'
         + '<button type="button" data-act="all">全选</button>'
-        + '<button type="button" data-act="none">清空</button>'
-        + '</div>';
+        + '<button type="button" data-act="none">清空</button>';
+      if(QUICK){
+        /* 高亮判据只比「数字年份」；「未标注」(__none__) 不参与，否则永远配不上区间。
+           只点亮**最小的**那个命中区间：题库里年份不足时，5年 与 10年 会算出同一组年份，
+           两个同时亮会让人以为选了两份。 */
+        var curYears = cur.filter(function(v){ return /^\d{4}$/.test(String(v)); })
+                          .sort().join(',');
+        var onN = null;   /* null = 未命中；不能用 0 当哨兵，0 是合法区间号 */
+        if(curYears){
+          for(var qi = 0; qi < QUICK_ASC.length; qi++){
+            var qy = quickYears(QUICK_ASC[qi]).map(function(o){ return o.v; }).sort().join(',');
+            if(qy && qy === curYears){ onN = QUICK_ASC[qi]; break; }
+          }
+        }
+        html += QUICK.map(function(n){
+          var ys = quickYears(n).map(function(o){ return o.v; });
+          var on = (onN !== null && n === onN);
+          var range = ys.length ? (ys[ys.length - 1] + '–' + ys[0]) : '无匹配年份';
+          return '<button type="button" class="qf-quick' + (on ? ' on' : '') + '"'
+            + ' data-act="qy" data-n="' + n + '"'
+            + ' title="最近 ' + n + ' 年（' + range + '）"'
+            + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + n + '年</button>';
+        }).join('');
+      }
+      html += '</div>';
       html += opts.map(function(o){
         var on = cur.indexOf(o.v) >= 0;
         var cnt = (o.count == null) ? '' : '<span class="qf-cnt">' + o.count + '题</span>';
@@ -15500,7 +15568,26 @@ function qfPlacePanel(sel, panel){
       e.preventDefault();
       var act = t.getAttribute('data-act');
       if(act){
-        setSel(act === 'all' ? readOptions().map(function(o){ return o.v; }) : []);
+        if(act === 'qy'){
+          /* 快捷区间：3年 / 5年 / 10年。选中的年份集合写回 filterState.year 后
+             照常走 render()，所以「手动再增减年份」与快捷按钮互不干扰。 */
+          var n = Number(t.getAttribute('data-n')) || 0;
+          var got = quickYears(n);
+          if(!got.length){ note('当前分区没有最近 ' + n + ' 年的选项'); return; }
+          /* 申论 / 面试分区的年份选项不带「N题」，count 为 null —— 那是「题数未知」，
+             不是 0 题。只有**确实读到过题数**的年份才做 0 题判定，否则直接生效。 */
+          var known = got.filter(function(o){ return o.count != null; });
+          var total = known.reduce(function(s, o){ return s + (o.count || 0); }, 0);
+          if(known.length && !total){
+            /* 自然年口径下，最近 N 年可能全是 0 题（例如新版分区里 2026–2024 无题）。
+               这种情况下不写空筛选，只提示 —— 否则列表会突然变空，看着像程序坏了。 */
+            note(known.map(function(o){ return o.v; }).reverse().join('/') + ' 年共 0 题，筛选未改动');
+            return;
+          }
+          setSel(got.map(function(o){ return o.v; }));
+        }else{
+          setSel(act === 'all' ? readOptions().map(function(o){ return o.v; }) : []);
+        }
       }else{
         var v = t.getAttribute('data-v');
         var cur = (cfg.list() || []).slice();
