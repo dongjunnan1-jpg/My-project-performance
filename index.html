@@ -1470,8 +1470,13 @@ body.skin-dark .search-nav-counter { color:#a0aec0; }
   cursor: grab;
   user-select: none; -webkit-user-select: none;
 }
-/* 拖动过：改为按 left/top 定位，不再贴右边、不再垂直居中 */
-.search-float-nav.is-pinned { right: auto; transform: none; }
+/* [FIX 2026-11-26g] 拖动过 / 已按 px 摆放：改为按 left/top 定位，不再贴右边、不再垂直居中。
+   同时用 translate3d(0,0,0) 把这块小面板提升为独立合成层 —— iOS 惯性滚动时，
+   留在普通层里的 position:fixed 元素会跟着滚动线程视觉漂移（表现为「滑屏幕时导航在飘」）。
+   注意 top:50% + translateY(-50%) 这组百分比定位本身也会飘：手机地址栏一收一放，
+   innerHeight 就变，50% 的基准跟着变，元素就上下跳一次。改成 px 后基准固定。 */
+.search-float-nav.is-pinned,
+.search-float-nav.is-auto { right: auto; transform: translate3d(0,0,0); }
 .search-float-nav.dragging { cursor: grabbing; box-shadow: 0 8px 22px rgba(0,0,0,0.22); z-index: 1000; }
 .search-float-btn {
   width: 28px; height: 28px; padding: 0;
@@ -27810,27 +27815,57 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
   function clearPos(){ try{ localStorage.removeItem(KEY); }catch(e){} }
   function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
 
+  /* 默认贴右边的间距：跟 CSS 的 right 保持一致（手机 6 / 桌面 10），量一次缓存住，
+     因为一旦加上 .is-auto，computed right 就变成 auto，再量不到了。 */
+  var DEFAULT_RIGHT = (window.innerWidth <= 768) ? 6 : 10;
+  try{
+    var _rv = parseFloat(getComputedStyle(nav).right);
+    if(isFinite(_rv)) DEFAULT_RIGHT = _rv;
+  }catch(e){}
+
   function pin(left, top, save){
     var w = nav.offsetWidth || 36, h = nav.offsetHeight || 100;
     var maxLeft = Math.max(EDGE, window.innerWidth - w - EDGE);
     var maxTop  = Math.max(EDGE, window.innerHeight - h - EDGE);
     left = clamp(left, EDGE, maxLeft);
     top  = clamp(top, EDGE, maxTop);
+    nav.classList.remove('is-auto');
     nav.classList.add('is-pinned');
     nav.style.left = Math.round(left) + 'px';
     nav.style.top  = Math.round(top) + 'px';
     if(save) writePos(left, top);
   }
-  function unpin(){
+  /* [FIX 2026-11-26g] 没有拖动记忆时，也把「右侧居中」算成具体 px 写进 style。
+     原来这一态靠 CSS 的 top:50% + translateY(-50%)，那是**百分比**定位：
+     手机滑动时地址栏收起/展开会改 innerHeight，50% 的基准跟着变，整块就上下跳一次；
+     iOS 惯性滚动期间 fixed 元素留在普通合成层里也会被滚动线程带着漂。
+     改成 px + translate3d 后，滚动与地址栏收放都不再改它的坐标。 */
+  function pinDefault(){
+    /* ⚠ 顺序很重要：先把类切到 is-auto（right:auto）并**清掉残留的 inline left/top**，再量尺寸。
+       在 is-pinned 状态直接量会读到被压窄的宽度：inline left=202px 还在、CSS 的 right:10px 又恢复，
+       flex 元素被挤成 178px 宽，算出来的 left 就永远是旧位置（双击归位会「归不上」）。 */
     nav.classList.remove('is-pinned');
+    nav.classList.add('is-auto');
     nav.style.left = '';
     nav.style.top = '';
+    var w = nav.offsetWidth, h = nav.offsetHeight;
+    if(!w || !h) return;                  /* 隐藏时量不到尺寸 */
+    var left = window.innerWidth - w - DEFAULT_RIGHT;
+    var top  = (window.innerHeight - h) / 2;
+    var maxLeft = Math.max(EDGE, window.innerWidth - w - EDGE);
+    var maxTop  = Math.max(EDGE, window.innerHeight - h - EDGE);
+    nav.style.left = Math.round(clamp(left, EDGE, maxLeft)) + 'px';
+    nav.style.top  = Math.round(clamp(top, EDGE, maxTop)) + 'px';
+  }
+  function unpin(){                       /* 双击计数归位：回默认右中（px），不回到 50% */
+    nav.classList.remove('is-pinned');
+    pinDefault();
   }
   function sync(){
-    var p = readPos();
-    if(!p) return;
     if(!nav.offsetWidth) return;          /* 隐藏时量不到尺寸，等可见那次再摆 */
-    pin(p.left, p.top, false);
+    var p = readPos();
+    if(p) pin(p.left, p.top, false);
+    else pinDefault();
   }
   window.__searchFloatSync = sync;
   window.__searchFloatReset = function(){ clearPos(); unpin(); };
@@ -27890,11 +27925,32 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
     });
   }
 
-  /* 视口变化：夹回可视区（只有拖动过的才需要，未拖动时靠 right:10px 自适应） */
+  /* 视口变化：
+     · 宽度变了（旋转 / 分屏 / 窗口缩放）→ 重新摆：有记忆位置就夹回，没有就重新右侧居中；
+     · 只有高度变了（手机地址栏收放、软键盘弹起）→ **位置不动**，只有整块跑出下边界才夹回。
+       第二条是修「滑动屏幕时固定导航飘动」的关键：滚动本身不触发这段，
+       地址栏收放只改高度，所以导航在原地不动。 */
+  var _lastW = window.innerWidth;
   window.addEventListener('resize', function(){
-    if(!nav.classList.contains('is-pinned')) return;
-    var r = nav.getBoundingClientRect();
-    pin(r.left, r.top, true);
+    if(!nav.offsetWidth) return;
+    var w = window.innerWidth;
+    var dw = Math.abs(w - _lastW);
+    _lastW = w;
+    if(dw > 2){
+      if(nav.classList.contains('is-pinned')){
+        var r = nav.getBoundingClientRect();
+        pin(r.left, r.top, true);          /* 记忆位置夹回可视区 */
+      }else{
+        pinDefault();                       /* 未记忆：按新宽度重新右侧居中 */
+      }
+      return;
+    }
+    var r2 = nav.getBoundingClientRect();
+    var maxTop = window.innerHeight - r2.height - EDGE;
+    if(r2.top > maxTop + 0.5){              /* 只在下边界外才动，避免地址栏收放时抖动 */
+      if(nav.classList.contains('is-pinned')) pin(r2.left, maxTop, true);
+      else pinDefault();
+    }
   });
 
   sync();
