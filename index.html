@@ -9873,14 +9873,26 @@ function refreshRatioRangeOptions(){
   renderRatioRangeOptions(countRatioRanges(base));
 }
 function sourceMatchesProvince(source, province){
+  var s = String(source || '');
   if(!province || province==='all') return true;
-  if(province==='国考') return /国考|副省|地市/.test(source);
+  /* [FIX 2026-11-26e] 「国考」原来只认 /国考|副省|地市/，而真题卷名写的是
+     「2010年国家公务员录用考试《行测》题」——gk 里 36 个国考来源只命中 23 个，
+     剩下 13 个（含「（省部级）」「（行政执法卷网友回忆版）」）在选「国考」后从来源面板消失。
+     补上「国家公务员 / 中央机关」两种官方写法。 */
+  if(province==='国考') return /国考|副省|地市|国家公务员|中央机关/.test(s);
   // [FEATURE 2026-11-04] 「省考」= 除国考以外的地方考试，与题目筛选口径保持一致
-  if(province==='省考') return testProvince(String(source||''))!=='国考';
-  if(province==='新疆') return /新疆区考|（新疆/.test(source);
-  if(province==='江苏') return /（江苏/.test(source);
-  if(province==='深圳') return /（深圳/.test(source);
-  return source.includes(province);
+  if(province==='省考') return testProvince(s)!=='国考';
+  /* [FIX 2026-11-26e] 先认「来源里直接写了省名」。
+     新疆/江苏/深圳 原来只认 /（江苏/ 这种「括号紧跟省名」的写法——那是模考卷名的格式；
+     国省考真题 / 事业单位 / 公基 的来源是「2009年江苏省公务员录用考试《行测》题（B类）」，
+     括号里放的是 B类 / 综合岗 / 教育类，省名在正文里。
+     结果：在 gk 选「江苏」，来源面板一条都不剩（gk 55 条、sy 58 条、gj 113 条全被滤掉）。
+     现在只要来源里出现省名即命中，原来三条括号规则成为兜底（覆盖「（新疆）」这类简称写法）。 */
+  if(s.indexOf(province) >= 0) return true;
+  if(province==='新疆') return /新疆区考|（新疆/.test(s);
+  if(province==='江苏') return /（江苏/.test(s);
+  if(province==='深圳') return /（深圳/.test(s);
+  return false;
 }
 function renderSourceSuggestions(query) {
     if (!sourceOptions) return;
