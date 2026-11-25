@@ -9364,7 +9364,11 @@ function getFilterCountBaseQuestions(){
 function cleanFacetSource(q){
   var s = String((q && q.source) || '');
   if(!s) return '';
-  if(activeZone === 'mk') s = s.replace(/[（(][^）)]*[）)]/, '').trim();   /* 模考来源太多带（卷别），先剥掉 */
+  /* [FIX 2026-11-26d] 这里原本对 mk 分区剥掉第一个括号（注释写「模考来源太多带（卷别）」）。
+     代价是把「…模考大赛（地市级）」和「…模考大赛（副省级）」压成同一个来源：
+     7956 题只剩 89 个来源、平均 89 题一个，用户看不到自己考的是哪一卷。
+     括号内容实测 33 种全是卷别（四川卷 / 地市级 / 副省级 / 行政执法类…），保留才有区分度，
+     599 个来源也完全在分页能力内。题号仍照剥（它不是来源的一部分）。 */
   s = s.replace(/第\d+题$/, '').trim();
   return s.replace(/\s+$/, '');
 }
@@ -9670,10 +9674,13 @@ function updateFilterOptions() {
         var src = q.source || '';
         if (src) {
             var cleanSrc = src;
-
-            if (activeZone === 'mk') {
-                cleanSrc = cleanSrc.replace(/[（(][^）)]*[）)]/, '').trim();
-            }
+            /* [FIX 2026-11-26d] 这里原本还有一条 `mk` 专用规则：把来源里第一个括号整段删掉。
+               它把「2027年国考第四十三季行测模考大赛（地市级）」剥成「…模考大赛」，
+               于是（地市级）/（副省级）/（行政执法类）/（四川卷）/（广东卷）…全被合并成
+               同一个来源（7956 题只剩 89 个来源，平均 89 题一个），既看不到自己考的是哪一卷，
+               也把 sourceMatchesProvince 里 /（江苏/、/（深圳/、/（新疆/ 这类省份判断弄失效。
+               实测括号内容 33 种全是卷别、没有「网友回忆版」这类噪声，所以整条规则删除。
+               题号仍然要剥（第\d+题$），因为题号不是来源。 */
             cleanSrc = cleanSrc.replace(/第\d+题$/, '').trim();
             cleanSrc = cleanSrc.replace(/\s+$/, '');
 
@@ -9784,6 +9791,16 @@ function updateFilterOptions() {
 
     window.sourceValues = uniqueSources;
     window._sourceCount = sourceCount;
+
+    /* [FIX 2026-11-26d] 来源口径变了（mk 分区保留卷别括号）之后，存档里可能还留着旧写法
+       「…模考大赛」（无括号）。它已经不在 uniqueSources 里，不清掉会稳定筛出 0 题。
+       这里做一次幂等兜底：只在不匹配时重置，正常值不受影响。 */
+    if(filterState.source && filterState.source !== 'all'
+       && uniqueSources.indexOf(filterState.source) < 0){
+      filterState.source = 'all';
+      var _sf = document.getElementById('sourceFilter');
+      if(_sf) _sf.value = '';
+    }
 
     renderSourceSuggestions();
     /* [FEATURE 2026-11-26] 来源面板开着时，来源集合被重建就跟着重画 */
@@ -9953,7 +9970,9 @@ function applyFilterStateToUI(){
   if(yearFilter && !yearSelList()) filterState.year = yearFilter.value || 'all';
   /* [FEATURE 2026-11-23] 地区同理：多选时 select.value 恒为 'all'，不能拿来回写 */
   if(provinceFilter && !provSelList()) filterState.province = provinceFilter.value || 'all';
-  if(sourceFilter) filterState.source=sourceFilter.value;
+  /* 空串必须归一到 'all'：来源清洗口径变化后，兜底逻辑会清空 input，
+     若原样反写会得到 ''，虽不影响过滤结果，但 saveView / hasActiveFilter 会误判「有来源筛选」。 */
+  if(sourceFilter) filterState.source=sourceFilter.value || 'all';
   if(statusFilter) filterState.status=statusFilter.value;
   // [FIX 20260930] 只在 sortFilter.value 是合法排序值时回写 sortBy，
   // 防止某些边缘场景把区间值写进 sortBy，导致排序失效。
