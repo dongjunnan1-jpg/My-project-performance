@@ -13049,6 +13049,19 @@ function scrollToFirstQuestion(){
   });
 }
 
+/* [FEAT 2026-11-26] 右下角「↑」按钮：落点与点「下一页」完全一致（本页第一道题上方 12px），
+   而不是滚到页面最顶端（那样会停在页头/筛选栏，题目要再往下翻）。
+   没有可见题目（空列表 / 复盘模式 / 搜索无结果）时退回页面顶部，保证按钮不留死。 */
+function backToFirstQuestion(){
+  const first=document.querySelector('#content .question.visible');
+  if(!first){
+    try{ window.scrollTo({top:0, behavior:'smooth'}); }catch(e){ window.scrollTo(0,0); }
+    return;
+  }
+  const top=Math.max(0, first.getBoundingClientRect().top + window.pageYOffset - 12);
+  try{ window.scrollTo({top:top, behavior:'smooth'}); }catch(e){ window.scrollTo(0, top); }
+}
+
 // ============================================================
 // 文件管理
 // ============================================================
@@ -20103,7 +20116,7 @@ if (window.renderQuestions) window.renderQuestions();
   <button class="btn btn-primary" type="button" onclick="saveAISettings()">保存配置</button>
 </div>
 <!-- 返回顶部 / 皮肤按钮 -->
-<button id="backToTop" type="button" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="返回顶部">↑</button>
+<button id="backToTop" type="button" onclick="backToFirstQuestion()" title="回到本页第一题">↑</button>
 <!-- 搜索匹配浮动导航：定位到题目后，可在当前视口直接切换上一个/下一个匹配项 -->
 <!-- 复用搜索状态（searchMatches / searchMatchIndex / prevSearchMatch / nextSearchMatch） -->
 <div id="searchFloatNav" class="search-float-nav" style="display:none;" role="group" aria-label="搜索匹配导航">
