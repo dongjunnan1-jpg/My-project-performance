@@ -12867,6 +12867,17 @@ function restoreNotes(){
   });
 }
 
+// 揭晓答案时清掉「排除」标记。
+// 原因：长按排除用 `opacity:.35 + 灰底 + line-through`（都是 !important），
+// 会把刚揭晓的正确答案（绿框绿底）盖成灰的还划一道线，用户看不出选哪个才是对的。
+// 只清「正确答案」与「用户已选」这两类，其它被排除的干扰项保留划线，复习时仍能看出自己排除了什么。
+function clearOptionExclusion(opt){
+  if(!opt) return;
+  opt.classList.remove('excluded');
+  delete opt.dataset.excluded;
+  delete opt.dataset._hadExcluded;
+}
+
 function selectOption(key, letter, event){
   snapScrollPosition('selectOption:start');
   if(event){ event.preventDefault(); event.stopPropagation(); }
@@ -12922,6 +12933,8 @@ function selectOption(key, letter, event){
     const correctLetter=getCorrectLetter(item), isCorrect=correctLetter===letter;
     questionEl.querySelectorAll('.q-options .option').forEach(function(opt){
       const optLetter=opt.dataset.letter;
+      // 正解 / 自己选的选项不再保留「排除」划线，否则答案被灰掉看不出
+      if(optLetter===correctLetter || optLetter===letter) clearOptionExclusion(opt);
       opt.classList.add('disabled');
       if(optLetter===correctLetter) opt.classList.add('correct','selected-correct');
       if(optLetter===letter) opt.classList.add('selected');
@@ -12982,6 +12995,8 @@ function submitMultipleChoice(key){
       const optLetter = opt.dataset.letter;
       const isSelected = selectedSet.indexOf(optLetter) >= 0;
       const isCorrect = correctLetters.indexOf(optLetter) >= 0;
+      // 正解 / 已选项清掉「排除」划线（否则 !important 的灰底+删除线会盖住判题配色）
+      if(isCorrect || isSelected) clearOptionExclusion(opt);
       opt.classList.add('disabled');
       opt.style.cursor = 'default';
       // 多选题：只有完全选对（isCorrectOverall 为真）时，已选且正确的选项才标绿；
