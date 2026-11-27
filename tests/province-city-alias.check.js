@@ -15,6 +15,8 @@
  *   B. 端到端：广州卷归广东，地区未知只剩「联考 + 空 source」两题；
  *   C. 选「地区未知」列表里不含广州题；选「广东」能查到广州题；
  *   D. 账目仍成立：各省相加 + 地区未知 == 省考，省考 + 国考 == 全部。
+ *   E. 歧义市名（北海/中山/黄山…）必须带「市」才算匹配：「北海航海保障中心」「中山大学」
+ *      不能归省（事业单位库实测 194 题被「北海」误吞）。
  *
  * 跑法：
  *   NODE_PATH=~/.npm/_npx/411d535eabdf86de/node_modules node tests/province-city-alias.check.js
@@ -36,7 +38,8 @@ const check = (name, ok, extra) => {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// fixture：3 道广州卷 + 1 道政法干警联考 + 1 道空 source + 1 道广东省考 + 1 道北京 + 1 道国考
+// fixture：3 道广州卷 + 1 道政法干警联考 + 1 道北海航海保障中心（机构名带市名）
+//        + 1 道空 source + 1 道广东省考 + 1 道北京 + 1 道国考
 function buildFixture() {
   if (!fs.existsSync(SRC)) return null;
   const src = JSON.parse(fs.readFileSync(SRC, 'utf8'));
@@ -45,6 +48,7 @@ function buildFixture() {
     ['2013年广州市公务员录用考试《行测》题第54题', 'gz'],
     ['2012年广州市公务员录用考试《行测》题第41题', 'gz'],
     ['2015年9月政法干警联考《行政职业能力测验》试卷第10题', 'unknown'],
+    ['2019年2月23日北海航海保障中心事业单位招聘工作人员《职业能力测试》笔试试题第1题', 'unknown'],
     ['', 'unknown'],
     ['2019年广东省公务员录用考试《行测》题（县级）第5题', 'gd'],
     ['2017年北京市公务员录用考试《行测》题第9题', 'bj'],
@@ -59,7 +63,7 @@ function buildFixture() {
   fs.mkdirSync(TMP, { recursive: true });
   const file = path.join(TMP, '行测_市考归属测试' + rows.length + '题.json');
   fs.writeFileSync(file, JSON.stringify({ name: '行测_市考归属测试', questionCount: rows.length, questions: rows }));
-  return { file, total: rows.length, gz: 3, unknown: 2, gd: 4, bj: 1, gk: 1 };
+  return { file, total: rows.length, gz: 3, unknown: 3, gd: 4, bj: 1, gk: 1 };
 }
 
 const texts = p => p.evaluate(() => {
@@ -100,6 +104,9 @@ const texts = p => p.evaluate(() => {
       gzGd: c('2019年广东省广州市公务员考试第7题'),
       chaoyang: c('2019年朝阳区事业单位考试第7题'),
       baiyin: c('2019年白银市事业单位考试第7题'),
+      bhHanghai: c('2019年2月23日北海航海保障中心事业单位招聘工作人员《职业能力测试》笔试试题第1题'),
+      bhShi: c('2021年北海市事业单位公开招聘工作人员考试第1题'),
+      zsdx: c('2020年中山大学附属医院招聘考试第1题'),
       cityTable: Object.prototype.hasOwnProperty.call(window, 'CITY_PROV') ? Object.keys(CITY_PROV).length : -1
     };
   });
@@ -114,6 +121,9 @@ const texts = p => p.evaluate(() => {
   check('A9 易误判词「朝阳区」不进市级表', cases.chaoyang === '', '[' + cases.chaoyang + ']');
   check('A10 易误判词「白银市」不进市级表', cases.baiyin === '', '[' + cases.baiyin + ']');
   check('A11 市级别名表已加载（>200 条）', cases.cityTable > 200, cases.cityTable + ' 条');
+  check('A12 「北海航海保障中心」不被当成广西北海', cases.bhHanghai === '', '[' + cases.bhHanghai + ']');
+  check('A13 「北海市事业单位」仍归广西（该市名要求带「市」）', cases.bhShi === '广西', cases.bhShi);
+  check('A14 「中山大学」不被当成广东中山', cases.zsdx === '', '[' + cases.zsdx + ']');
 
   // —— 导入 fixture ——
   await p.setInputFiles('#fileInput', [fx.file]);
@@ -132,7 +142,7 @@ const texts = p => p.evaluate(() => {
 
   // —— B：归属正确 ——
   check('B1 广东 == 3 广州卷 + 1 广东省考', t['广东'] && t['广东'].n === fx.gd, t['广东'] && t['广东'].n);
-  check('B2 地区未知只剩「联考 + 空 source」2 题', t['地区未知'] && t['地区未知'].n === fx.unknown, t['地区未知'] && t['地区未知'].n);
+  check('B2 地区未知只剩「联考 + 北海机构 + 空 source」3 题', t['地区未知'] && t['地区未知'].n === fx.unknown, t['地区未知'] && t['地区未知'].n);
   check('B3 北京 1 题', t['北京'] && t['北京'].n === fx.bj, t['北京'] && t['北京'].n);
   check('B4 国考 1 题', t['国考'] && t['国考'].n === fx.gk, t['国考'] && t['国考'].n);
   check('B5 省考 == 全部 - 国考', t['省考'] && t['省考'].n === fx.total - fx.gk, t['省考'] && t['省考'].n);
@@ -149,7 +159,7 @@ const texts = p => p.evaluate(() => {
   };
   const unkSrc = await pick('地区未知');
   check('C1 「地区未知」列表里没有「广州市」来源', !unkSrc.some(s => /广州/.test(s)), JSON.stringify(unkSrc));
-  check('C2 「地区未知」列表只有 2 题', unkSrc.length === fx.unknown, unkSrc.length);
+  check('C2 「地区未知」列表只有 3 题', unkSrc.length === fx.unknown, unkSrc.length);
 
   const gdSrc = await pick('广东');
   const gzCnt = gdSrc.filter(s => /广州/.test(s)).length;

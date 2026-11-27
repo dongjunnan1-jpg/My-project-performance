@@ -10185,6 +10185,9 @@ var CITY_PROV={
   '乌鲁木齐':'新疆','克拉玛依':'新疆','吐鲁番':'新疆','哈密':'新疆',
   '银川':'宁夏','石嘴山':'宁夏','吴忠':'宁夏','固原':'宁夏','中卫':'宁夏'
 };
+// 这批市名同时是知名机构名/景区名/普通词，裸匹配会误判（实测「交通运输部北海航海保障中心」
+// 被「北海」吞成广西北海，事业单位库 194 题）。它们必须紧跟「市」才算命中。
+var CITY_NEED_SHI={'北海':1,'中山':1,'黄山':1,'白山':1,'安康':1,'长治':1,'普洱':1,'酒泉':1,'嘉峪关':1,'宁德':1,'天水':1,'丽江':1,'张掖':1};
 function testProvince(source){
   source=String(source||'');
   if(/国家公务员|国家公考|国考/.test(source)) return '国考';
@@ -10195,7 +10198,13 @@ function testProvince(source){
   }
   /* 省名没命中才查市名；卷名里出现两个城市名的概率极低，取先出现者即可 */
   for(const city in CITY_PROV){
-    if(source.indexOf(city)>=0) return CITY_PROV[city];
+    const at=source.indexOf(city);
+    if(at<0) continue;
+    /* [FIX 20261127] 一部分市名同时是机构名/景区名/普通词，裸匹配会误判：
+       实测「交通运输部北海航海保障中心」被「北海」吞成广西北海（194 题），
+       这类名字要求必须紧跟「市」才算（「北海市事业单位」仍归广西）。 */
+    if(CITY_NEED_SHI[city] && source.charAt(at+city.length)!=='市') continue;
+    return CITY_PROV[city];
   }
   return '';
 }
