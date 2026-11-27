@@ -2934,6 +2934,24 @@ body.skin-shenburen .mian-shi-answer > div { background:#fef9e7 !important; colo
    用类选择器而非相邻选择器，避免中间动态插入元素导致失效。 */
 .q-ai-btn { margin-left:0; }
 .q-chat-btn, .q-note-btn { margin-left:8px; }
+
+/* [FIX 20261127] 这四个按钮（显示解析 / AI 简化解析 / AI 答疑 / 心得）的文案不让长按选中。
+   不设时，手指按住稍久（>0.5s）就会把按钮文字拉进选区，iOS 还会弹
+   Copy / Look Up / Translate / Find 菜单，按钮本身也点不动。
+   -webkit-touch-callout 额外压掉 Safari 的长按呼出。
+   连容器 .q-btn-row 一起设：选区从题干预一路拖到按钮上时，也不会把这些字并进去。 */
+.q-btn-row,
+.q-solution-toggle,
+.q-ai-btn,
+.q-chat-btn,
+.q-note-btn {
+  -webkit-user-select:none;
+  -khtml-user-select:none;
+  -moz-user-select:none;
+  -ms-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
 /* 面试题：心得按钮单独一行，紧贴录音区左边缘，仅保留 8px 上间距 */
 .mian-shi-question .q-note-btn { margin-left:0; }
 
