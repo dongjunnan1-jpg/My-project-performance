@@ -8241,6 +8241,11 @@ function qzProvMatch(q, province){
   if(!province || province==='all') return true;
   var p = qzProv(q);
   if(province==='省考') return p!=='国考';
+  /* [FEATURE 2026-11-27] 「地区未知」= source 里读不出地区、又不属于国考的题。
+     它们本来就被算进「省考」，以前在省份列表里没有对应项，所以
+     「省考」的数字总比各省相加多一截（实测 gk 2512 题里 262 题属于这类）。
+     单列出来以后：省考 = 各省相加 + 地区未知，账能对上，也点得进去。 */
+  if(province==='地区未知') return p==='';
   return p===province;
 }
 function qzRatioVal(p){
@@ -9944,6 +9949,9 @@ function sourceMatchesProvince(source, province){
      剩下 13 个（含「（省部级）」「（行政执法卷网友回忆版）」）在选「国考」后从来源面板消失。
      补上「国家公务员 / 中央机关」两种官方写法。 */
   if(province==='国考') return /国考|副省|地市|国家公务员|中央机关/.test(s);
+  /* [FEATURE 2026-11-27] 「地区未知」：来源里读不出任何地区（也不是国考）的那些卷 ——
+     与 qzProvMatch 同一口径，保证选中后来源面板和题目列表筛的是同一批。 */
+  if(province==='地区未知') return testProvince(s)==='';
   // [FEATURE 2026-11-04] 「省考」= 除国考以外的地方考试，与题目筛选口径保持一致
   if(province==='省考') return testProvince(s)!=='国考';
   /* [FIX 2026-11-26e] 先认「来源里直接写了省名」。
@@ -19081,7 +19089,10 @@ function objectiveProvinceList(){
     '吉林', '黑龙江', '上海', '江苏', '浙江', '安徽', '福建',
     '江西', '山东', '河南', '湖北', '湖南', '广东', '广西',
     '海南', '重庆', '四川', '贵州', '云南', '西藏', '陕西',
-    '甘肃', '青海', '宁夏', '新疆', '深圳'
+    '甘肃', '青海', '宁夏', '新疆', '深圳',
+    /* [FEATURE 2026-11-27] 兜底项：source 读不出地区的题（联考卷、空来源等）。
+       放在最后；题库里没有这类题时由 getProvinceUniverseForBar() 整项隐藏。 */
+    '地区未知'
   ];
 }
 function buildObjectiveProvinceOptions(select, counts){
@@ -19108,18 +19119,21 @@ function getProvinceUniverseForBar(){
   var sig = activeZone + '\u0001' + _dbEpoch;
   if(_provUniverseMemo.sig === sig && _provUniverseMemo.info) return _provUniverseMemo.info;
   var qs = getZoneQuestions(activeZone, '__all__');
-  var hasGk = false, hasLocal = false;
+  var hasGk = false, hasLocal = false, hasUnknown = false;
   for(var i = 0; i < qs.length; i++){
-    if(qzProv(qs[i]) === '国考') hasGk = true;
+    var __p = qzProv(qs[i]);
+    if(__p === '国考') hasGk = true;
+    else if(!__p) hasUnknown = true;          /* 读不出地区 → 需要「地区未知」这一项 */
     else hasLocal = true;
-    if(hasGk && hasLocal) break;              /* 两项是否有效都已确定，不必再扫 */
+    if(hasGk && hasLocal && hasUnknown) break; /* 三项是否有效都已确定，不必再扫 */
   }
   var list = objectiveProvinceList().filter(function(v){
     if(v === '国考') return hasGk;            /* 没有国考卷 → 隐藏 */
     if(v === '省考') return hasGk && hasLocal;/* 无国考题时「省考」恒等于全量 → 隐藏 */
+    if(v === '地区未知') return hasUnknown;   /* 整库都没有这类题 → 不出现，免得恒为 0 */
     return true;                              /* 真实省份始终保留，0 题也显示 (0题) */
   });
-  var info = { list: list, hasGk: hasGk, hasLocal: hasLocal };
+  var info = { list: list, hasGk: hasGk, hasLocal: hasLocal, hasUnknown: hasUnknown };
   _provUniverseMemo.sig = sig; _provUniverseMemo.info = info;
   return info;
 }
@@ -19148,7 +19162,10 @@ function getProvinceFacetCounts(){
   for(var i = 0; i < base.length; i++){
     var p = qzProv(base[i]);
     if(p === '国考'){ map['国考'] = (map['国考'] || 0) + 1; map['省考']--; }
-    else if(p) map[p] = (map[p] || 0) + 1;    /* 「省考」与其他项不同：它含 source 读不出地区的题 */
+    else if(p) map[p] = (map[p] || 0) + 1;
+    /* 「省考」含 source 读不出地区的题；单列「地区未知」后，
+       各省份相加 + 地区未知 == 省考，用户能自己对上账。 */
+    else map['地区未知'] = (map['地区未知'] || 0) + 1;
   }
   if(sig){ _provCountMemo.sig = sig; _provCountMemo.map = map; }
   return map;
