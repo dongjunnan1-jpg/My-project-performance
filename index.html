@@ -1575,6 +1575,19 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
    图片提升为独立 GPU 合成层，导致 WebKit 在图片加载完成后不刷新纹理、图片始终空白。
    图片的真正显示靠 renderQuestions 末尾的「原生加载 + 公共代理兜底」方案（见 JS）。 */
 .q-content img, .q-solution img { display: block; max-width: 100%; height: auto; -webkit-touch-callout: none; }
+/* [FIX 2026-11-27] 选项里的图片一直没被约束：题干与解析早就有 max-width，选项漏了。
+   粉笔原图在 option 的 <p> 里写着 width="400px" height="31px"（如 2022 国考地市第 85 题 C 项的量表表格图），
+   390px 竖屏下选项内容区只有 320 出头，图片撑到 400px 被 body 的 overflow-x:hidden 裁掉右半 ——
+   表现就是「选项显示不全，横屏就正常」。横屏能全显示正是因为 844px 容得下 400px。
+   !important 是为了压住富文本自带的行内 style（如 style="width:400px"），
+   height:auto 让高度跟着按原图比例走，否则 height="31px" 会把图压扁变形。 */
+.q-options .option img {
+  max-width: 100% !important;
+  height: auto !important;
+  -webkit-touch-callout: none;
+}
+/* 选项里"只有一张图"的情况（本题 C、D 项都是）单独成行并居中，别和 "C." 挤在一行错位 */
+.q-options .option p > img:only-child { display: block; margin: 4px auto; }
 /* [FIX 2026-11-05] 申论/综应「参考答案 · 解析」里的图片原来没有 max-width：
    粉笔原图自带 width="800px" 之类的表现属性（HTML 属性优先级低于 CSS，但没写 CSS 就等于不生效），
    手机上图片直接撑到 800px 宽，被 html/body 的 overflow-x:hidden 裁掉右半边 —— 表现就是「解析配图看不全」。
@@ -11179,6 +11192,20 @@ document.addEventListener('click', function(e){
   e.preventDefault();
   openImgZoom(src);
 }, false);
+/* [FEATURE 2026-11-27] 选项里塞长图（如 2022 国考地市 85 题 C 项的量表表格 400×31）缩到容器宽度后字很小，
+   作答完再点它应该能全屏放大看。必须用**捕获阶段**：选项自己的 onclick=selectOption 一进来就
+   event.stopPropagation()，冒泡阶段根本到不了 document（第一版就是这么静默失败的）。
+   只认 .option.disabled（已作答）：没作答时点图仍然是「选这个选项」，不能为看图抢走答题手势。 */
+document.addEventListener('click', function(e){
+  var t=e.target;
+  if(!t || t.tagName!=='IMG' || !t.closest) return;
+  if(_imgZoomEl && _imgZoomEl.contains(t)) return;
+  if(!t.closest('.q-options .option.disabled')) return;
+  var src=t.currentSrc||t.src;
+  if(!src) return;
+  e.preventDefault();
+  openImgZoom(src);
+}, true);
 document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeImgZoom(); });
 // ============================================================
 // 公共 CORS 图片代理（最终兜底，替代已废弃的 fetch->Blob / Canvas 重解码）
