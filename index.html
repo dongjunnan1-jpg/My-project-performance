@@ -1707,12 +1707,33 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
    ⚠ 这里**不要**用 position:sticky 做「左材料吸顶」：body 上有 overflow-x:hidden，
    它会把 sticky 的滚动容器变成 body 自身，实测滚 1200px 后左栏 top 从 10 掉到 -285（完全没吸住）。
    要吸顶就得把 body 改成 overflow-x:clip，会连带影响老 Safari 的横向溢出处理，不值得。
-   所以两栏就是普通双栏，跟随页面一起滚。 */
+
+   [UI 2026-11-29 二次] 两栏改为**各自独立滚动**：用户反馈滑左边材料时右边参考答案被带着一起走。
+   做法是给两栏各自 max-height + overflow-y:auto，滚动互不牵连（overscroll-behavior:contain
+   阻断链式滚动，滑到头不会把整页往下带）。
+   ⚠ 高度用 svh 不用 dvh：iOS Safari 的 dvh 会随地址栏收起而变，滚动中面板高度抖动；
+     svh = 浏览器 UI 全展开时的高度，恒定。vh 作老浏览器兜底。
+   ⚠ 只给 max-height 不给 height：材料短的时候左栏自然收高，不留大片空白。
+   ⚠ 130px 是留给底部浮动按钮（#backToTop bottom:80px）与页面上下呼吸的余量。 */
 .essay-split { display:block; }
 .essay-split-col { min-width:0; }
 @media (min-width: 740px){
   .essay-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
   .essay-split-left .q-material:last-child { margin-bottom:0; }
+  .essay-split-left, .essay-split-right {
+    max-height: max(320px, calc(100vh - 130px));
+    max-height: max(320px, calc(100svh - 130px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 6px;
+    scrollbar-width: thin;
+  }
+  .essay-split-left::-webkit-scrollbar, .essay-split-right::-webkit-scrollbar { width:6px; }
+  .essay-split-left::-webkit-scrollbar-thumb, .essay-split-right::-webkit-scrollbar-thumb {
+    background:#cbd5e1; border-radius:3px;
+  }
+  .essay-split-left::-webkit-scrollbar-track, .essay-split-right::-webkit-scrollbar-track { background:transparent; }
 }
 .essay-note-box { margin:12px 0; padding:10px; border:1px solid #f59e0b; border-radius:8px; background:#fffbeb; }
 .essay-note-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; }
