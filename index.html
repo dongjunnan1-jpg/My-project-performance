@@ -1701,15 +1701,16 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .essay-reference-label { color:var(--deep); font-weight:bold; margin:10px 0 4px; }
 .essay-material-ref { color:var(--secondary); font-size:13px; margin:4px 0 10px; }
 /* [UI 2026-11-29] 申论/综应左右分栏：左材料、右题目+参考答案+解析+笔记框。
-   手机竖屏（<820px）保持上下堆叠（各占一半宽会窄到没法读材料），
-   横屏手机 844px 与电脑都走分栏。
+   门槛 740px：手机竖屏（390~430）保持上下堆叠（两栏各 170px 读不了材料），
+   iPad 竖屏（mini 744 / 10.2" 768 / Air 820 / Pro 834）与 iPad 横屏、电脑都走分栏。
+   实测 744 宽分栏后每栏约 340px，与手机横屏 844（每栏 344）观感一致，够读。
    ⚠ 这里**不要**用 position:sticky 做「左材料吸顶」：body 上有 overflow-x:hidden，
    它会把 sticky 的滚动容器变成 body 自身，实测滚 1200px 后左栏 top 从 10 掉到 -285（完全没吸住）。
    要吸顶就得把 body 改成 overflow-x:clip，会连带影响老 Safari 的横向溢出处理，不值得。
    所以两栏就是普通双栏，跟随页面一起滚。 */
 .essay-split { display:block; }
 .essay-split-col { min-width:0; }
-@media (min-width: 820px){
+@media (min-width: 740px){
   .essay-split { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
   .essay-split-left .q-material:last-child { margin-bottom:0; }
 }
@@ -12729,7 +12730,7 @@ function renderShenLunPaper(question, index, key){
   html+=' <span style="color:var(--secondary);font-size:12px;">第 '+paperQuestionNo+' 题</span> <button type="button" class="q-speak-btn" data-key="'+escapeHtml(key)+'" onclick="speakQuestion(this.dataset.key, this);event.stopPropagation();" title="朗读题目" aria-label="朗读题目">🔊</button></div>';
   /* [UI 2026-11-29] 申论/综应改左右分栏：左材料、右题目+参考答案+解析+笔记框。
      材料先单独拼成字符串，没有材料的题（大作文等）就不套分栏，右栏直接占满，
-     否则会留一个空白的左列。窄屏（<820px）CSS 退回 display:block，顺序仍是材料在前 —— 与旧版一致。 */
+     否则会留一个空白的左列。窄屏（<740px，手机竖屏）CSS 退回 display:block，顺序仍是材料在前 —— 与旧版一致。 */
   let materialsHtml='';
   materialIndices.forEach(function(materialIndex){
     const material=materials[materialIndex];

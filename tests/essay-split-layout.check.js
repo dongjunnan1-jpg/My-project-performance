@@ -12,7 +12,7 @@
  *   B. 右栏含题目 / 参考答案 / 解析 / 笔记框；
  *   C. 844×390（手机横屏）：同样是两列且不横向溢出；
  *   D. 390×844（手机竖屏）：退回上下堆叠，材料在题目之前，无横向溢出；
- *   E. 800（<820）堆叠、840（>=820）分栏，断点生效；
+ *   E. 700（<740）堆叠、744（iPad mini 竖屏，>=740）分栏，断点生效；
  *   F. 参考答案 details 仍能展开；
  *   G. 笔记框仍能输入并更新字数（包裹后 data-key 绑定没断）；
  *   H. 无 JS 报错。
@@ -119,15 +119,26 @@ const geo = p => p.evaluate(() => {
   check('D2 390px 材料宽度占满（不被压成半栏）', port.leftW >= port.rightW - 1 && port.leftW > 250, port.leftW + ' / ' + port.rightW);
   check('D3 390px 无横向溢出', port.scrollW <= port.innerW + 1, port.scrollW + ' / ' + port.innerW);
 
-  // —— E 断点 820 ——
-  await p.setViewportSize({ width: 800, height: 900 });
+  // —— E 断点 740（iPad mini 竖屏 744 必须分栏） ——
+  await p.setViewportSize({ width: 700, height: 900 });
   await sleep(600);
-  const b800 = await geo(p);
-  await p.setViewportSize({ width: 840, height: 900 });
+  const b700 = await geo(p);
+  await p.setViewportSize({ width: 744, height: 1000 });
   await sleep(600);
-  const b840 = await geo(p);
-  check('E1 800px（<820）堆叠', b800.display === 'block', b800.display);
-  check('E2 840px（>=820）分栏', b840.display === 'grid', b840.display);
+  const b744 = await geo(p);
+  check('E1 700px（<740）堆叠', b700.display === 'block', b700.display);
+  check('E2 744px（iPad mini 竖屏）分栏', b744.display === 'grid', b744.display);
+  check('E3 744px 两栏各 >300px', b744.leftW > 300 && b744.rightW > 300, b744.leftW + ' / ' + b744.rightW);
+
+  // —— E4 iPad 768 / 1024 ——
+  await p.setViewportSize({ width: 768, height: 1024 });
+  await sleep(600);
+  const ipadP = await geo(p);
+  await p.setViewportSize({ width: 1024, height: 768 });
+  await sleep(600);
+  const ipadL = await geo(p);
+  check('E4 768×1024（iPad 竖屏）分栏', ipadP.display === 'grid' && ipadP.sameRow === true, ipadP.display);
+  check('E5 1024×768（iPad 横屏）分栏且不溢出', ipadL.display === 'grid' && ipadL.scrollW <= ipadL.innerW + 1, ipadL.display + ' / ' + ipadL.scrollW);
 
   // —— F 参考答案能展开 ——
   const opened = await p.evaluate(() => {
