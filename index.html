@@ -12899,7 +12899,7 @@ function renderQuestionsAfterFilter(){
     const contentHtml = fixProtocols(item.content||'');
     const solutionHtml = fixProtocols(solution);
     let materialHtml = materialHtmlOf(item);
-    html+=`<div class="question visible" id="q-${key}"><div class="q-title">第 ${i+1} 题 <button type="button" class="q-speak-btn q-voice-btn" data-key="${key}" data-inline="1" title="语音讲解" aria-label="语音讲解">🔊</button> 📊 ${ratioText} ${badge}${cmtBadge} <span class="q-source">${source}</span> <span class="q-fav" data-key="${key}" onclick="event.stopPropagation();toggleFavorite('${key}')" title="收藏/取消收藏">${favStar}</span></div>`;
+    html+=`<div class="question visible" id="q-${key}"><div class="q-title">第 ${i+1} 题 <span class="q-fav" data-key="${key}" onclick="event.stopPropagation();toggleFavorite('${key}')" title="收藏/取消收藏">${favStar}</span> <button type="button" class="q-speak-btn q-voice-btn" data-key="${key}" data-inline="1" title="语音讲解" aria-label="语音讲解">🔊</button> 📊 ${ratioText} ${badge}${cmtBadge} <span class="q-source">${source}</span></div>`;
     if(materialHtml) html+=materialHtml;
     html+=`<div class="q-content">${contentHtml}</div>`;
     if(options&&options.length){
