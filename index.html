@@ -7842,7 +7842,7 @@ function handleFiles(fileListArr){
         // [20261020] 覆盖同名文件时抢救评论区的快照：身份键 → 旧题（删除前生成，重建后补回）
         let cmtRescue = null;
         // 新增/覆盖同一文件：抽成可复用的内部函数，兼容“先确认再执行”的异步确认弹窗
-        function addNew(){
+        function addNew(mergeInto){
           // 补全category和subType
           var fn = file.name;
           var name = fn.replace('.json', '').replace(/_\d+题$/, '');
@@ -7910,7 +7910,8 @@ function handleFiles(fileListArr){
           //       所以 answered / 收藏 / 错题 / 心得都不受影响）
           //   · _essay（综应/申论整卷）不参与去重：保护试卷与材料的关联结构
           //   · 只在同一分区内去重：模考/公考等分区仍各自独立保留
-          //   · 覆盖同名文件时旧记录已先行删除，不会命中自己，覆盖后即为最新内容
+          //   · 申论/综应整卷覆盖同名文件时旧记录已先行删除，不会命中自己（普通题库同名
+          //     已改为「合并导入」，不删旧文件，旧记录不会被删）
           // ============================================================
           var dedupSkipped = 0, dedupRefreshed = 0, cmtKept = 0;
           if(!isEssay){
@@ -7978,12 +7979,14 @@ function handleFiles(fileListArr){
                 try{ saveIndex(); }catch(e){}
                 alert('「'+file.name+'」中的 '+dedupSkipped+' 道题已存在于分区「'+zoneName(zone)+'」中，'
                   + (dedupRefreshed ? ('其中 '+dedupRefreshed+' 条已用本次的新内容刷新。') : '内容与库中完全一致。')
-                  + '\n\n为避免重复，本次未新增文件。');
+                  + '\n\n为避免重复，本次未新增文件' + (mergeInto ? '，原文件与做题记录原样保留。' : '。'));
                 return;
               }
               var __dupMsg = '「'+file.name+'」导入完成：\n\n· 新增 '+keptQuestions.length+' 题'
                 + '\n· 已存在 '+dedupSkipped+' 题（未重复写入，题库内仍只有一份）' + __dupTail;
-              setTimeout(function(){ alert(__dupMsg); }, 600);
+              /* [MERGE 20261130] 合并导入模式不在这里弹窗 —— 后面 mergeInto 分支会给出
+                 合并口径的汇总（新增/已存在/刷新），避免一次导入弹两个框。 */
+              if(!mergeInto) setTimeout(function(){ alert(__dupMsg); }, 600);
             }
             questions = keptQuestions;
           }
@@ -8011,6 +8014,31 @@ function handleFiles(fileListArr){
             cmtRescue = null;
           }
           
+          // [MERGE 20261130] 同名文件合并导入（仅普通题库；申论/综应整卷无稳定题目身份键，仍走覆盖）：
+          //   不删旧文件、不动老题 —— 老题的进度 key（'f'+id+'_q'+序号）一个都不变，
+          //   上面题级去重已把内容有变的旧题就地刷新，这里只把真正的新题追加进原文件末尾。
+          if(mergeInto){
+            var __tf = db[zone][mergeInto.id];
+            if(!__tf || !Array.isArray(__tf.questions)){ alert('合并失败：找不到原文件记录，请改用其他文件名导入。'); return; }
+            if(keptQuestions.length){
+              Array.prototype.push.apply(__tf.questions, keptQuestions);
+              var __ix = index[zone].find(function(x){ return x && x.id===mergeInto.id; });
+              if(__ix){ __ix.count = __tf.questions.length; __ix.uploadTime = Date.now(); __ix.size = file.size; }
+              bumpDbEpoch();
+              saveIndex(); saveFile(zone, mergeInto.id);
+              try{ buildAndSaveMetaForFile(zone, mergeInto.id); }catch(e){ }
+            }
+            var __mMsg = keptQuestions.length
+              ? ('「'+file.name+'」合并导入完成：\n\n· 新增 '+keptQuestions.length+' 题（已追加进原文件）'
+                 + '\n· 已存在 '+dedupSkipped+' 题（未重复写入，原题与做题记录原样保留）' + (__dupTail||''))
+              : ('「'+file.name+'」中没有新题：'+dedupSkipped+' 道题均已存在于分区中，原文件未做任何改动。');
+            alert(__mMsg);
+            activeZone=zone; activeFile=mergeInto.id;
+            filterState=resetFilterStateObject(); currentPage=1; saveView(); renderAll();
+            setTimeout(function(){ try{ window.updateSubTypeFilter(); }catch(e){} }, 500);
+            return;
+          }
+
           const obj={ id, fileName:file.name, zone, module, uploadTime:Date.now(), size:file.size, questions:questions, answered: rescuedAnswered || {} };
           db[zone][id]=obj;
           // [FIX 2026-11-07] 申论/综应的 questions 是**试卷壳数组**，questions.length 只是卷数。
@@ -8039,18 +8067,25 @@ function handleFiles(fileListArr){
         }
         if(exist){
           const ef=exist; // 闭包快照，供确认回调使用
-          showConfirm('分区「'+zoneName(zone)+'」中已存在同名文件「'+file.name+'」，是否覆盖？', ()=>{
-            // [20261020] 覆盖前先快照旧题的评论区 + 做题记录 + 收藏/错题/心得，重建后按身份键补回
-            cmtRescue = buildRescueSnapshot(db[zone][ef.id], zone);
-            delete db[zone][ef.id];
-            bumpDbEpoch();
-            index[zone]=index[zone].filter(x=>x.id!==ef.id);
-            try{ idbDel('file:'+zone+':'+ef.id); }catch(e){}
-            // Stage B：覆盖同名文件走的是「删旧 + 建新（新 id）」，旧 id 的 meta 必须一并清掉，
-            //   否则旧 meta 会作为 orphan 留在 meta store 里（且它的 key 永远不会再被命中）。
-            deleteMetaIndex(zone, ef.id);
-            addNew(); // 覆盖：先删旧，再写入新文件
-          });
+          if(isEssay){
+            // 申论/综应整卷：试卷壳没有稳定的题目身份键，不能按题合并，维持「快照+覆盖」
+            showConfirm('分区「'+zoneName(zone)+'」中已存在同名文件「'+file.name+'」，是否覆盖？', ()=>{
+              // [20261020] 覆盖前先快照旧题的评论区 + 做题记录 + 收藏/错题/心得，重建后按身份键补回
+              cmtRescue = buildRescueSnapshot(db[zone][ef.id], zone);
+              delete db[zone][ef.id];
+              bumpDbEpoch();
+              index[zone]=index[zone].filter(x=>x.id!==ef.id);
+              try{ idbDel('file:'+zone+':'+ef.id); }catch(e){}
+              // Stage B：覆盖同名文件走的是「删旧 + 建新（新 id）」，旧 id 的 meta 必须一并清掉，
+              //   否则旧 meta 会作为 orphan 留在 meta store 里（且它的 key 永远不会再被命中）。
+              deleteMetaIndex(zone, ef.id);
+              addNew(); // 覆盖：先删旧，再写入新文件
+            });
+          } else {
+            // [MERGE 20261130] 普通题库（行测/公基/模考等）：同名文件改为「合并导入」——
+            //   非破坏性，无需确认：老题一律不动（进度绝对安全），只把新题追加进原文件。
+            addNew(ef);
+          }
         } else {
           addNew();
         }
