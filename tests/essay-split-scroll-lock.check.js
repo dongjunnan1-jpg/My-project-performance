@@ -83,6 +83,10 @@ const state = p => p.evaluate(() => {
   for (let i = 0; i < 120; i++) { await sleep(400); if (await p.evaluate(() => getZoneQuestions('sl', '__all__').length) > 0) break; }
   await p.evaluate(() => switchZone('sl'));
   await sleep(1500);
+  /* [2026-11-30] 分区默认视图改为「题型专项练习」卡片；本测试验证的是列表视图，
+     先显式切到列表视图再断言。 */
+  await p.evaluate(() => essaySetView('list'));
+  await sleep(1200);
   await p.evaluate(() => { const d = document.querySelector('.essay-paper-group'); if (d) d.open = true; });
   await sleep(800);
   // 默认参考答案是折叠的，右栏内容会短于锁高（那样测不出「右栏可滚」），先全部展开

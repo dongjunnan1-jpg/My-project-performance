@@ -1351,6 +1351,27 @@ body.skin-dark .sf-group-title { color: var(--text-muted, #a0aec0); }
 .essay-top-filter > select, .essay-top-filter > button { flex:1 1 0; min-width:0; width:auto !important; height:44px; min-height:44px; padding:0 8px; background:#fff; border:2px solid #dbe7f5; border-radius:8px; color:var(--deep); font-size:13px; text-align:center; text-align-last:center; box-sizing:border-box; }
 .essay-top-filter > .essay-filter-stats { flex:0 0 100%; text-align:center; color:var(--secondary); font-size:13px; padding:4px 0 0; }
 
+/* ===== [FEATURE 2026-11-30] 申论/综应「题型专项练习」卡片视图 =====
+   仿粉笔「分题型专项练习」：顶部筛选 + 按大题型出卡片。
+   掌握度口径 = 该题型下已练（笔记非空）题数 ÷ 总题数。 */
+.etype-list { display:flex; flex-direction:column; gap:10px; padding:6px 0 18px; }
+.etype-card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px 16px; box-shadow:var(--shadow); }
+.etype-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.etype-name { font-size:17px; font-weight:700; color:var(--text); }
+.etype-mastery { flex:0 0 auto; font-size:13px; color:var(--secondary); }
+.etype-sub { margin-top:4px; font-size:13px; color:var(--secondary); }
+.etype-foot { margin-top:10px; display:flex; justify-content:space-between; align-items:center; }
+.etype-detail { background:none; border:none; padding:2px 0; color:#3b82f6; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:3px; font-family:inherit; }
+.etype-detail .etype-arrow { display:inline-block; transition:transform .15s; font-size:11px; }
+.etype-card.open .etype-detail .etype-arrow { transform:rotate(180deg); }
+.etype-detail-static { font-size:13px; color:transparent; }
+.etype-go { background:none; border:none; padding:2px 0; color:#e0455a; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
+.etype-leaves { display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border); flex-wrap:wrap; gap:6px; }
+.etype-card.open .etype-leaves { display:flex; }
+.etype-leaf-btn { background:rgba(59,130,246,.08); color:#2563eb; border:none; border-radius:12px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:inherit; }
+.skin-dark .etype-card { background:var(--card); }
+.skin-dark .etype-leaf-btn { background:rgba(96,165,250,.15); color:#93c5fd; }
+
 /* ===== 申论筛选栏修复：仅手机端（≤768px）生效，电脑端 >768px 完全不命中 ===== */
 @media (max-width: 768px) {
 
@@ -4805,8 +4826,17 @@ const multiChoiceSelections = Object.create(null);
 let restoredStudyPosition = null;
 let filterState = {
   module:'all', year:'all', province:'all', source:'all', subType:'all', leafType:'all', search:'',
-  status:'all', sortBy:'default', ratioRange:'all', minRatio:'', maxRatio:''
+  status:'all', sortBy:'default', ratioRange:'all', minRatio:'', maxRatio:'',
+  essayType:'all', essayView:'cards'   /* [FEATURE 2026-11-30] 申论/综应：大题型筛选 + 题型卡片/列表视图 */
 };
+/* [FEATURE 2026-11-30] 重置筛选统一入口：
+   essayType（题型专项卡片选中的大题型）一并清空；
+   essayView（题型卡片 / 列表）是界面偏好，重置筛选 / 换文件 / 换分区时保留。 */
+function resetFilterStateObject(){
+  return {module:'all',year:'all',province:'all',source:'all',subType:'all',leafType:'all',search:'',
+    status:'all',sortBy:'default',minRatio:'',maxRatio:'',
+    essayType:'all',essayView:(typeof filterState!=='undefined'&&filterState&&filterState.essayView)||'cards'};
+}
 
 // ============================================================
 // 正确率区间筛选
@@ -8002,7 +8032,7 @@ function handleFiles(fileListArr){
           try{ buildAndSaveMetaForFile(zone, id); }catch(e){ console.warn('[meta] build on upload failed', e); }
           // 上传完成后自动切换到新文件（并切到对应分区、重置筛选、回到第1页）
           activeZone=zone; activeFile=id;
-          filterState={module:'all',year:'all',province:'all',source:'all',subType:'all',leafType:'all',search:'',status:'all',sortBy:'default',minRatio:'',maxRatio:''};
+          filterState=resetFilterStateObject();
           currentPage=1; saveView(); renderAll();setTimeout(function() {
     window.updateSubTypeFilter();
 }, 500);
@@ -9686,6 +9716,8 @@ function filterEssayQuestions(excludeField){
   if(active('year') && _eyl) qs=qs.filter(function(q){ return yearSelHas(_eyl, String(q._paperYear)); });
   var _epl = provSelList();                     /* [FEATURE 2026-11-23] 地区可多选 */
   if(active('province') && _epl) qs=qs.filter(function(q){ return _epl.indexOf(String(q._paperProvince||'其他')) >= 0; });
+  /* [FEATURE 2026-11-30] 大题型筛选也计入下拉题数统计（与 getFiltered 同口径） */
+  if(filterState.essayType && filterState.essayType!=='all') qs=qs.filter(function(q){ return essayCoarseTypeOf(activeZone, q.leafCategory||'其他')===filterState.essayType; });
   if(active('subType')&&filterState.subType!=='all') qs=qs.filter(function(q){ return q._paperTopic===filterState.subType; });
   if(active('leafType')&&filterState.leafType!=='all') qs=qs.filter(function(q){ return q.leafCategory===filterState.leafType; });
   return qs;
@@ -9716,17 +9748,30 @@ function updateEssaySelects(){
     bar.dataset.essayMode='1';
   }
   bar.querySelectorAll('.essay-dynamic').forEach(function(element){ element.remove(); });
+  var cardsOn = essayCardsMode();
   var current={year:filterState.year,province:filterState.province,subType:filterState.subType,leafType:filterState.leafType};
-  bar.insertAdjacentHTML('beforeend',buildEssaySelect(p+'YearFilter','全部年份',getEssayOptionStats('year'),function(a,b){ return Number(b)-Number(a); })+
+  var html=buildEssaySelect(p+'YearFilter','全部年份',getEssayOptionStats('year'),function(a,b){ return Number(b)-Number(a); })+
     buildEssaySelect(p+'ProvinceFilter','全部省份',getEssayOptionStats('province'),function(a,b){
       if(a==='国考'&&b!=='国考') return -1;
       if(b==='国考'&&a!=='国考') return 1;
       return String(a).localeCompare(String(b),'zh-CN');
     })+
-    buildEssaySelect(p+'TopicFilter',activeZone==='zy'?'全部类别':'全部话题',getEssayOptionStats('subType'))+
-    buildEssaySelect(p+'LeafFilter','全部题型',getEssayOptionStats('leafType'))+
-    '<button class="essay-dynamic" id="'+p+'ClearFilter" type="button"><svg class="sf-clear-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.8"/><path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/></svg><span>清除筛选</span></button>'+
-    '<div class="essay-dynamic essay-filter-stats">共 '+getEssayQuestions().length+' 题 · 筛选后 '+getFiltered().length+' 题</div>');
+    buildEssaySelect(p+'TopicFilter',activeZone==='zy'?'全部类别':'全部话题',getEssayOptionStats('subType'));
+  /* [FEATURE 2026-11-30] 题型卡片模式下「题型」由卡片本身承担，不再出下拉 */
+  if(!cardsOn) html+=buildEssaySelect(p+'LeafFilter','全部题型',getEssayOptionStats('leafType'));
+  /* 列表模式下若带着大题型筛选，给一个可一键摘除的标签 */
+  if(!cardsOn && filterState.essayType && filterState.essayType!=='all'){
+    html+='<button class="essay-dynamic" id="'+p+'TypeChip" type="button">🗂️ '+escapeHtml(filterState.essayType)+' ✕</button>';
+  }
+  html+='<button class="essay-dynamic" id="'+p+'ViewToggle" type="button">'+(cardsOn?'📋 列表视图':'🗂️ 题型视图')+'</button>'+
+    '<button class="essay-dynamic" id="'+p+'ClearFilter" type="button"><svg class="sf-clear-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.8"/><path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/></svg><span>清除筛选</span></button>';
+  if(cardsOn){
+    var qsCards=getFiltered(true);
+    html+='<div class="essay-dynamic essay-filter-stats">'+essayCardGroupCount(qsCards)+' 类 · 共 '+qsCards.length+' 题</div>';
+  }else{
+    html+='<div class="essay-dynamic essay-filter-stats">共 '+getEssayQuestions().length+' 题 · 筛选后 '+getFiltered().length+' 题</div>';
+  }
+  bar.insertAdjacentHTML('beforeend',html);
   bar.className='filter-bar essay-top-filter';
   ['year','province','subType','leafType'].forEach(function(field){
     var id=field==='year'?p+'YearFilter':field==='province'?p+'ProvinceFilter':field==='subType'?p+'TopicFilter':p+'LeafFilter';
@@ -9741,17 +9786,184 @@ function updateEssaySelects(){
       if(element.options.length) element.options[0].textContent = (field==='year') ? yearSelText() : provSelText();
       element.value='all';
     }else if(element.value!==current[field]){
-      filterState[field]='all'; element.value='all';
+      /* [FIX 2026-11-30] 重建后的 select 默认停在第一项 'all'。
+         旧逻辑直接把 filterState 清成 'all' —— 从题型卡片点「细分题型」进来时，
+         leafType 刚被 essayCardLeaf 设好就被这里抹掉（下拉选项本身也没回填）。
+         现在：状态里的值在选项中存在 ⇒ 回填到下拉；确实不存在才回落 'all'。 */
+      var hasOpt = false;
+      for(var oi=0;oi<element.options.length;oi++){ if(element.options[oi].value===current[field]){ hasOpt=true; break; } }
+      if(hasOpt){ element.value=current[field]; }
+      else { filterState[field]='all'; element.value='all'; }
     }
     element.onchange=function(){ filterState[field]=this.value; currentPage=1; saveView(); renderAll(); };
   });
   document.getElementById(p+'ClearFilter').onclick=clearFilters;
+  var viewToggle=document.getElementById(p+'ViewToggle');
+  if(viewToggle) viewToggle.onclick=function(){ essaySetView(cardsOn?'list':'cards'); };
+  var typeChip=document.getElementById(p+'TypeChip');
+  if(typeChip) typeChip.onclick=function(){ filterState.essayType='all'; filterState.leafType='all'; currentPage=1; saveView(); renderAll(); };
 }
 function renderEssayFilterBar(){
   var bar=document.getElementById('filterBar');
   if(!bar) return;
   bar.style.display='';
   updateEssaySelects();
+}
+
+/* ============================================================
+   [FEATURE 2026-11-30] 申论/综应「题型专项练习」卡片视图（仿粉笔）
+   ------------------------------------------------------------
+   · 卡片 = 大题型；卡片内「细分题型」= leafCategory（fenbi 官方叶子分类）。
+     leafCategory 本身就是粉笔树的最细一层，因此在它之上按公考惯例
+     归出大题型（申论：归纳概括/综合分析/提出对策/公文写作/文章写作；
+     综应：概念分析/校阅改错/论证评价/科技文献阅读/科技实务/实验设计/
+           材料作文/辨析题/公文写作/归纳概括/综合分析/提出对策）。
+     没有归入任何大题型的叶子（如 综应「主观题/开放题/非常规要素」）
+     自成一张卡片，不丢题。
+   · 掌握度 = 该题型下「已练」（笔记非空，essayNotesCache）÷ 总题数。
+     申论/综应没有选项判分，笔记是唯一的作答记录，这是可验证的口径。
+   · 综合练习 = 进入列表视图并套用该大题型筛选；点细分题型 = 列表 + 细分筛选。
+   ============================================================ */
+var ESSAY_COARSE_MAP = {
+  sl: {
+    '归纳概括': ['概括措施类','总结类','词句解释类','原因类','多要素组合类','影响类','特点类','变化类','问题类','经验启示类','评论类','其他类','单一题','概括题','概括主要内容类','填空类','其他'],
+    '综合分析': ['观点现象分析类','对比分析类','评价类','焦点阐释类','综合题'],
+    '提出对策': ['提出对策类','方案类','措施题'],
+    '公文写作': ['宣传类','公文写作题','发言类','讲话类','倡议类'],
+    '文章写作': ['文章写作题','大作文','材料作文题']
+  },
+  zy: {
+    '概念分析': ['概念分析题'],
+    '校阅改错': ['校阅改错题','公文改错'],
+    '论证评价': ['论证评价题'],
+    '科技文献阅读': ['科技文献阅读题','科技文献阅读题（客观题）','科技文献阅读题（主观题）','科技文献阅读题（客观）','科技文献阅读题（主观）'],
+    '科技实务': ['科技实务题'],
+    '实验设计': ['实验设计题'],
+    '材料作文': ['材料作文题','文章类'],
+    '辨析题': ['D类辨析题','辨析题'],
+    '应急应变': ['应急应变类'],
+    '公文写作': ['宣传类','发言类','发言稿','公开信','回复题','启事类','开场白/寄语','短文加工','谈话沟通类'],
+    '综合分析': ['理论分析题','观点现象分析类','评价类','评析类','材料分析题'],
+    '提出对策': ['提出对策类','措施题','方案类'],
+    '归纳概括': ['概括题','概括做法类','概括措施题','总结类','原因类','影响类','问题类','经验启示类','评论类','词句解释类','多要素组合类','解释类','做法类','---做法类','一段话类','单一题-其他类','其他类','其他','特点类','变化类']
+  }
+};
+/* 卡片排序：固定顺序在前（公考惯例五题型优先），其余按题数降序 */
+var ESSAY_TYPE_ORDER = ['归纳概括','综合分析','提出对策','公文写作','文章写作','概念分析','校阅改错','论证评价','科技文献阅读','科技实务','实验设计','材料作文','辨析题','应急应变'];
+var _ESSAY_COARSE_REV = null;
+function essayCoarseRev(){
+  if(_ESSAY_COARSE_REV) return _ESSAY_COARSE_REV;
+  _ESSAY_COARSE_REV = {sl:{},zy:{}};
+  Object.keys(ESSAY_COARSE_MAP).forEach(function(z){
+    Object.keys(ESSAY_COARSE_MAP[z]).forEach(function(coarse){
+      ESSAY_COARSE_MAP[z][coarse].forEach(function(leaf){
+        if(!(leaf in _ESSAY_COARSE_REV[z])) _ESSAY_COARSE_REV[z][leaf]=coarse;
+      });
+    });
+  });
+  return _ESSAY_COARSE_REV;
+}
+function essayCoarseTypeOf(zone, leaf){
+  var rev = essayCoarseRev()[zone==='zy'?'zy':'sl'];
+  return rev[leaf] || leaf;   /* 没归类的叶子自成一张同名卡片 */
+}
+function essayCardsMode(){
+  return (activeZone==='sl'||activeZone==='zy') && (filterState.essayView||'cards')!=='list';
+}
+function essaySetView(mode){
+  filterState.essayView = (mode==='list') ? 'list' : 'cards';
+  /* 回到卡片总览时清掉题型钻取，避免卡片被看不见的条件静默过滤 */
+  if(filterState.essayView==='cards'){ filterState.essayType='all'; filterState.leafType='all'; }
+  currentPage=1; saveView(); renderAll();
+}
+function essayCardPractice(type){
+  filterState.essayType = type || 'all';
+  filterState.leafType = 'all';
+  filterState.essayView = 'list';
+  currentPage=1; saveView(); renderAll();
+}
+function essayCardLeaf(coarse, leaf){
+  filterState.essayType = coarse || 'all';
+  filterState.leafType = leaf || 'all';
+  filterState.essayView = 'list';
+  currentPage=1; saveView(); renderAll();
+}
+function essayToggleLeaves(btn){
+  var card = btn.closest('.etype-card');
+  if(card) card.classList.toggle('open');
+}
+/* 已练口径：申论/综应的作答记录 = 我的笔记（essayNotesCache）非空 */
+function essayPracticed(q){
+  var notes = loadNotes();
+  var nk = getEssayNoteKey(q);
+  return !!(nk && notes[nk] && String(notes[nk]).trim());
+}
+function essayCardGroups(qs){
+  var groups={};
+  qs.forEach(function(q){
+    var leaf = q.leafCategory || '其他';
+    var coarse = essayCoarseTypeOf(activeZone, leaf);
+    if(!groups[coarse]) groups[coarse] = {name:coarse, total:0, done:0, leaves:{}};
+    var g = groups[coarse];
+    g.total++;
+    if(essayPracticed(q)) g.done++;
+    g.leaves[leaf] = (g.leaves[leaf]||0)+1;
+  });
+  return groups;
+}
+function essayCardOrder(groups){
+  var head=[];
+  ESSAY_TYPE_ORDER.forEach(function(t){ if(groups[t]) head.push(t); });
+  var rest = Object.keys(groups).filter(function(t){ return head.indexOf(t)<0; })
+    .sort(function(a,b){ return groups[b].total-groups[a].total || String(a).localeCompare(String(b),'zh-CN'); });
+  return head.concat(rest);
+}
+function essayCardGroupCount(qs){ return essayCardOrder(essayCardGroups(qs)).length; }
+function renderEssayCardsView(){
+  var contentEl=document.getElementById('content');
+  if(!contentEl) return;
+  var qs = getFiltered(true);
+  if(!qs.length){
+    contentEl.innerHTML = '<div style="text-align:center;padding:40px;color:var(--secondary);">🔍 没有匹配的题目</div>';
+    pageMeta.style.display='none'; pagination.style.display='none';
+    try{ controls.style.display='none'; }catch(e){}
+    renderZoneStats();
+    return;
+  }
+  var groups = essayCardGroups(qs);
+  var order = essayCardOrder(groups);
+  var html='<div class="etype-list">';
+  order.forEach(function(name){
+    var g=groups[name];
+    var mastery=g.total ? Math.round(g.done*100/g.total) : 0;
+    var leafNames=Object.keys(g.leaves).sort(function(a,b){ return g.leaves[b]-g.leaves[a]; });
+    html+='<section class="etype-card" data-type="'+escapeHtml(name)+'">'
+      +'<div class="etype-head"><span class="etype-name">'+escapeHtml(name)+'</span><span class="etype-mastery">掌握度 '+mastery+'%</span></div>'
+      +'<div class="etype-sub">已练 '+g.done+' 题 · 共 '+g.total+' 题</div>'
+      +'<div class="etype-foot">';
+    if(leafNames.length>1){
+      html+='<button type="button" class="etype-detail" onclick="essayToggleLeaves(this)">细分题型 '+leafNames.length+' <span class="etype-arrow">▾</span></button>';
+    }else{
+      html+='<span class="etype-detail-static"></span>';
+    }
+    html+='<button type="button" class="etype-go" onclick="essayCardPractice(\''+escapeHtml(name)+'\')">综合练习 ›</button>'
+      +'</div>';
+    if(leafNames.length>1){
+      html+='<div class="etype-leaves">';
+      leafNames.forEach(function(leaf){
+        html+='<button type="button" class="etype-leaf-btn" onclick="essayCardLeaf(\''+escapeHtml(name)+'\',\''+escapeHtml(leaf)+'\')">'+escapeHtml(leaf)+'（'+g.leaves[leaf]+'题）</button>';
+      });
+      html+='</div>';
+    }
+    html+='</section>';
+  });
+  html+='</div>';
+  contentEl.innerHTML=html;
+  pageMeta.style.display='none';
+  pagination.style.display='none';
+  try{ controls.style.display='none'; }catch(e){}
+  try{ window.scrollTo(0,0); }catch(e){}
+  renderZoneStats();
 }
 
 function updateFilterOptions() {
@@ -10540,6 +10752,8 @@ function getFiltered(skipSort){
     if(kw) qs=qs.filter(function(q){ return getZoneSearchText(q).indexOf(kw)>=0; });
     if(_fyl) qs=qs.filter(function(q){ return yearSelHas(_fyl, String(q._paperYear||'')); });
     if(_fpl) qs=qs.filter(function(q){ return _fpl.indexOf(String(q._paperProvince||'其他')) >= 0; });
+    /* [FEATURE 2026-11-30] 题型专项练习：大题型（卡片）筛选 */
+    if(filterState.essayType && filterState.essayType!=='all') qs=qs.filter(function(q){ return essayCoarseTypeOf(activeZone, q.leafCategory||'其他')===filterState.essayType; });
     if(filterState.subType!=='all') qs=qs.filter(function(q){ return (q._paperTopic||'其他')===filterState.subType; });
     if(filterState.leafType!=='all') qs=qs.filter(function(q){ return (q.leafCategory||'其他')===filterState.leafType; });
     if(filterState.status==='note'){
@@ -12032,6 +12246,7 @@ setTimeout(function() {
 function hasEssayFilter(){
   if(activeZone!=='sl' && activeZone!=='zy') return false;
   return filterState.year!=='all' || filterState.province!=='all' || filterState.subType!=='all' || filterState.leafType!=='all' ||
+    (filterState.essayType && filterState.essayType!=='all') ||
     (filterState.search&&filterState.search.trim()!=='') || filterState.status!=='all' || filterState.source!=='all';
 }
 function groupEssayPapers(questions){
@@ -12436,6 +12651,15 @@ function renderQuestions(){
   if(!zoneViewReady(activeZone)){
     ensureZoneView(activeZone).then(function(){ return renderQuestions(); });
     return;
+  }
+  /* [FEATURE 2026-11-30] 申论/综应「题型专项练习」卡片视图：
+     不走题目列表流水线（分页 / 正文加载 / 试卷分组都不需要，只读轻量标量）；
+     已练状态依赖 essayNotesCache，先确保笔记库加载完成再画。 */
+  if(essayCardsMode()){
+    return loadNotesAsync().then(function(){
+      renderEssayCardsView();
+      if(window.qzBusyHide) window.qzBusyHide(activeZone);
+    });
   }
   if(statusUsesRecencySort()){
     const request=++_wrongRecencyRenderGeneration;
@@ -13330,6 +13554,7 @@ function resetProgress(){
 function clearFilters(){
   filterState.module='all'; filterState.year='all'; filterState.province='all'; filterState.source='all'; filterState.subType='all'; filterState.leafType='all'; filterState.search='';
   filterState.status='all'; filterState.sortBy='default'; filterState.ratioRange='all'; filterState.minRatio=''; filterState.maxRatio='';
+  filterState.essayType='all';   /* [FEATURE 2026-11-30] 清除筛选也清掉大题型；视图模式保留 */
   // [FIX 20260930 v2] 合并下拉重置
   if(sortFilter) sortFilter.value='default';
   yearFilter.value='all'; sourceFilter.value=''; searchBox.value='';
@@ -13344,7 +13569,7 @@ function switchFile(id){
   // 点击文件标签 → 切换到该文件；切换时重置所有筛选并回到第1页
   saveStudyPosition();
   activeFile = (id && id!=='__all__' && db[activeZone][id]) ? id : '__all__';
-  filterState={module:'all',year:'all',province:'all',source:'all',subType:'all',leafType:'all',search:'',status:'all',sortBy:'default',minRatio:'',maxRatio:''};
+  filterState=resetFilterStateObject();
   currentPage=1; saveView(); renderAll();
   setTimeout(function(){ window.updateSubTypeFilter(); }, 100);
 }
@@ -13377,7 +13602,7 @@ function switchZone(z){
   document.body.classList.toggle('essay-zone', z==='sl'||z==='zy');
   document.body.classList.toggle('zy-zone', z==='zy');
   document.body.classList.toggle('ms-zone', z==='ms');
-  filterState={module:'all',year:'all',province:'all',source:'all',subType:'all',leafType:'all',search:'',status:'all',sortBy:'default',minRatio:'',maxRatio:''};
+  filterState=resetFilterStateObject();
   applyZoneTheme(z); currentPage=1;
   // 读取目标分区的位置记录
   restoredStudyPosition=null;
