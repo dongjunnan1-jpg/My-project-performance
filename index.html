@@ -2932,8 +2932,15 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-meaning { color:var(--text); line-height:1.7; font-size:14px; }
 #chengyuApp .cy-tag { display:inline-block; margin-top:10px; margin-right:6px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
 #chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.14); color:#7c3aed; }
-#chengyuApp .cy-theme-sel { padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; max-width:100%; }
-#chengyuApp .cy-group-toggle .cy-theme-sel { margin-left:auto; }
+#chengyuApp .cy-theme-wrap { position:relative; display:inline-block; margin-left:auto; }
+#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
+#chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
+#chengyuApp .cy-theme-panel { position:absolute; top:calc(100% + 6px); right:0; width:250px; max-width:calc(100vw - 40px); max-height:330px; }
+#chengyuApp .cy-theme-panel .qf-shead { position:sticky; top:-6px; z-index:1; background:var(--surface); border-bottom:1px solid var(--light); padding:4px 4px 6px; }
+#chengyuApp .cy-theme-panel .qf-shead input { display:block; width:100%; box-sizing:border-box; height:32px; padding:0 9px; font-size:13px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font-family:inherit; }
+#chengyuApp .cy-theme-panel .qf-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chengyuApp .cy-group-toggle .cy-theme-wrap { margin-left:auto; }
 #chengyuApp .cy-group-toggle { flex-wrap:wrap; }
 #chengyuApp .cy-pager { display:flex; justify-content:center; gap:8px; margin-top:16px; }
 #chengyuApp .cy-upload { text-align:center; border:2px dashed var(--border); border-radius:12px; padding:34px 18px; }
@@ -23519,14 +23526,53 @@ document.addEventListener('pageshow', function() {
   }
   window.chengyuSetView = chengyuSetView;
   // [THEME 2026-12-01] 主题筛选（旧语义分类的第二维度）：与频次分组叠加，背诵/测试同样生效
+  // [UI 2026-12-01] 弹层改用主应用同款 .qf-panel 风格（白底圆角卡片+✓选中行+右侧计数+搜索头）
   function chengyuThemeSelect(){
     var themes=chengyuThemes();
     if(!themes.length)return '';
-    var opts='<option value="all"'+(chengyuState.theme==='all'?' selected':'')+'>🏷️ 主题：全部（'+chengyuState.data.length+'）</option>';
-    themes.forEach(function(t){opts+='<option value="'+esc(t.name)+'"'+(chengyuState.theme===t.name?' selected':'')+'>'+esc(t.name)+'（'+t.count+'）</option>';});
-    return '<select class="cy-theme-sel" onchange="chengyuSetTheme(this.value)">'+opts+'</select>';
+    var cur=(chengyuState.theme!=='all')?chengyuState.theme:'全部';
+    var label=chengyuThemes().find(function(t){return t.name===chengyuState.theme;});
+    var cnt=label?('（'+label.count+'）'):('（'+chengyuState.data.length+'）');
+    return '<span class="cy-theme-wrap"><button type="button" class="cy-theme-btn" onclick="chengyuToggleThemePanel(event)">🏷️ 主题：'+esc(cur)+esc(cnt)+'<i class="cy-theme-caret">▾</i></button><span class="cy-theme-panel-host"></span></span>';
   }
   window.chengyuSetTheme=function(t){chengyuState.theme=t||'all';chengyuState.page=1;chengyuState.reciteIndex=-1;chengyuState.test=null;chengyuSave();renderChengyu();};
+  window.chengyuToggleThemePanel=function(ev){
+    ev&&ev.stopPropagation();
+    var host=document.querySelector('#chengyuApp .cy-theme-panel-host');
+    if(!host)return;
+    var old=document.querySelector('#chengyuApp .cy-theme-panel');
+    if(old){old.remove();return;}
+    var themes=chengyuThemes();
+    var wrap=document.createElement('span');
+    wrap.className='qf-panel cy-theme-panel open';
+    var html='<label class="qf-shead"><input type="search" placeholder="搜索主题" oninput="chengyuFilterThemeOpts(this.value)"></label>';
+    html+='<div class="cy-theme-opts">';
+    html+='<div class="qf-opt'+(chengyuState.theme==='all'?' selected':'')+'" data-theme="all"><span class="qf-name">全部主题</span><span class="qf-cnt">'+chengyuState.data.length+'</span></div>';
+    themes.forEach(function(t){
+      html+='<div class="qf-opt'+(chengyuState.theme===t.name?' selected':'')+'" data-theme="'+esc(t.name)+'"><span class="qf-name">'+esc(t.name)+'</span><span class="qf-cnt">'+t.count+'</span></div>';
+    });
+    html+='</div>';
+    wrap.innerHTML=html;
+    wrap.addEventListener('click',function(e){
+      var opt=e.target.closest('.qf-opt');
+      if(opt&&opt.dataset.theme!==undefined){window.chengyuSetTheme(opt.dataset.theme);}
+    });
+    host.appendChild(wrap);
+  };
+  window.chengyuFilterThemeOpts=function(q){
+    q=(q||'').trim().toLowerCase();
+    document.querySelectorAll('#chengyuApp .cy-theme-panel .qf-opt').forEach(function(o){
+      o.style.display=(!q||o.textContent.toLowerCase().indexOf(q)>=0)?'':'none';
+    });
+  };
+  // 点击面板外自动收起（全局只装一次）
+  (function(){
+    document.addEventListener('click',function(e){
+      if(!e.target.closest||!e.target.closest('.cy-theme-wrap')){
+        var p=document.querySelector('#chengyuApp .cy-theme-panel');if(p)p.remove();
+      }
+    });
+  })();
   function chengyuRenderGrouped(){
     var list = chengyuFiltered();
     var groups = {};

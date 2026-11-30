@@ -49,10 +49,32 @@ function check(name, cond, extra) {
   console.log('侧栏顺序:', JSON.stringify(order));
   check('频次档降序', JSON.stringify(order) === JSON.stringify(['超高频 51次以上', '高频 31-50次', '常考 11-20次', '中频 6-10次', '长尾 仅考2次', '长尾 仅考1次']), order.join('|'));
 
-  // ② 主题下拉存在且选项正确
-  const opts = await page.evaluate(() =>
-    Array.from(document.querySelectorAll('#chengyuApp .cy-theme-sel option')).map(o => o.value));
-  check('主题下拉含 2 个主题+全部', opts.length === 3 && opts.includes('all') && opts.includes('心态相关') && opts.includes('改革创新'), JSON.stringify(opts));
+  // ② 主题面板（主应用 qf-panel 同款）：触发按钮 + 弹层选项
+  const btnTxt = await page.evaluate(() => {
+    const b = document.querySelector('#chengyuApp .cy-theme-btn');
+    return b ? b.textContent : '';
+  });
+  check('主题触发按钮存在', btnTxt.indexOf('主题') >= 0 && btnTxt.indexOf('全部') >= 0, btnTxt);
+  await page.evaluate(() => chengyuToggleThemePanel());
+  await page.waitForTimeout(300);
+  const panel = await page.evaluate(() => {
+    const p = document.querySelector('#chengyuApp .cy-theme-panel');
+    if (!p) return null;
+    const opts = Array.from(p.querySelectorAll('.qf-opt')).map(o => o.dataset.theme);
+    return { isQf: p.classList.contains('qf-panel'), opts, hasSearch: !!p.querySelector('.qf-shead input') };
+  });
+  check('弹层用 qf-panel 风格', !!panel && panel.isQf, String(!!panel));
+  check('面板含搜索头', !!panel && panel.hasSearch, '');
+  check('面板含 2 个主题+全部主题', !!panel && panel.opts.length === 3 && panel.opts.includes('all') && panel.opts.includes('心态相关') && panel.opts.includes('改革创新'), JSON.stringify(panel && panel.opts));
+  // 搜索过滤
+  await page.evaluate(() => { const i = document.querySelector('#chengyuApp .cy-theme-panel .qf-shead input'); i.value = '改革'; chengyuFilterThemeOpts('改革'); });
+  const visible = await page.evaluate(() => Array.from(document.querySelectorAll('#chengyuApp .cy-theme-panel .qf-opt')).filter(o => o.style.display !== 'none').map(o => o.dataset.theme));
+  check('搜索过滤主题', visible.length === 1 && visible[0] === '改革创新', JSON.stringify(visible));
+  // 点选主题
+  await page.evaluate(() => document.querySelector('#chengyuApp .cy-theme-panel .qf-opt[data-theme=\'改革创新\']').click());
+  await page.waitForTimeout(600);
+  const panelGone = await page.evaluate(() => !document.querySelector('#chengyuApp .cy-theme-panel'));
+  check('选后面板收起', panelGone, '');
 
   // 选主题=改革创新 → 命中 4 条
   await page.evaluate(() => chengyuSetTheme('改革创新'));
@@ -62,6 +84,8 @@ function check(name, cond, extra) {
   check('主题筛选命中 4 条', words.length === 4, JSON.stringify(words));
   const selPersist = await page.evaluate(() => JSON.parse(localStorage.getItem('chengyu_state')).theme);
   check('主题选择持久化', selPersist === '改革创新', selPersist);
+  const btnTxt2 = await page.evaluate(() => (document.querySelector('#chengyuApp .cy-theme-btn') || { textContent: '' }).textContent);
+  check('按钮标签同步当前主题', btnTxt2.indexOf('改革创新') >= 0, btnTxt2);
 
   // 主题 + 频次叠加：常考 11-20次 × 改革创新 = 中词一
   await page.evaluate(() => chengyuSetCategory('常考 11-20次'));
