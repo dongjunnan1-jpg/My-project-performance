@@ -1950,11 +1950,11 @@ body.review-mode #content .question { border-left: 4px solid #f59e0b; }
 @media (max-width:768px) { #scrollDiagPanel { bottom:80px; max-height:65vh; } #scrollDiagPanel header { align-items:flex-start; } }
 
 /* ====== 皮肤面板 ====== */
-#skinPanel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:100002; background:#1e293b; border-radius:16px; padding:20px; box-shadow:0 20px 60px rgba(0,0,0,0.5); display:none; flex-direction:column; gap:10px; min-width:300px; max-width:90vw; border:1px solid rgba(255,255,255,0.08); }
+#skinPanel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:100002; background:#ffffff; border-radius:16px; padding:20px; box-shadow:0 20px 60px rgba(15,23,42,0.28); display:none; flex-direction:column; gap:10px; min-width:300px; max-width:90vw; border:1px solid #e2e8f0; }
 #skinPanel.show { display:flex; }
-.skin-opt { padding:10px 8px; border-radius:8px; border:2px solid #334155; background:#0f172a; color:#e2e8f0; cursor:pointer; font-size:12px; text-align:center; transition:all 0.2s; font-weight:600; }
-.skin-opt:hover { border-color:#60a5fa; }
-.skin-opt.active { border-color:#60a5fa; background:#1e3a5f; box-shadow:0 0 20px rgba(96,165,250,0.2); }
+.skin-opt { padding:10px 8px; border-radius:8px; border:2px solid #e2e8f0; background:#f8fafc; color:#1f2937; cursor:pointer; font-size:12px; text-align:center; transition:all 0.2s; font-weight:600; }
+.skin-opt:hover { border-color:#93c5fd; }
+.skin-opt.active { border-color:#60a5fa; background:#eef4fc; box-shadow:0 0 12px rgba(96,165,250,0.25); }
 
 /* ====== AI 配置面板 ====== */
 #aiPanel { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:100002; background:#fff; border-radius:12px; padding:14px; box-shadow:0 8px 32px rgba(0,0,0,0.2); display:none; flex-direction:column; gap:8px; width:min(320px,90vw); max-height:80vh; overflow-y:auto; }
@@ -17488,9 +17488,10 @@ function updateSkinPanelUI() {
   document.querySelectorAll('.skin-opt').forEach(function(el) {
     const isActive = el.dataset.skin === currentSkin;
     el.classList.toggle('active', isActive);
-    el.style.borderColor = isActive ? '#60a5fa' : '#334155';
-    el.style.background = isActive ? '#1e3a5f' : '#0f172a';
-    el.style.boxShadow = isActive ? '0 0 20px rgba(96,165,250,0.2)' : 'none';
+    // [UI 2026-12-01] 面板改白底：未选中=浅灰卡片，选中=淡蓝底+蓝边（选中态是行内样式，必须在这里同步改）
+    el.style.borderColor = isActive ? '#60a5fa' : '#e2e8f0';
+    el.style.background = isActive ? '#eef4fc' : '#f8fafc';
+    el.style.boxShadow = isActive ? '0 0 12px rgba(96,165,250,0.25)' : 'none';
   });
   // 「默认」皮肤色块：跟随当前分区色
   var defaultSwatch = document.querySelector('.skin-swatch-default');
@@ -20829,66 +20830,66 @@ if (window.renderQuestions) window.renderQuestions();
 <button id="cyBackToTop" type="button" title="回到顶部" aria-label="回到顶部">↑</button>
 <button id="skinToggleBtn" type="button" onclick="toggleSkinPanel()" title="皮肤切换">🎨</button>
 <!-- 皮肤主题面板 - 居中弹出 -->
-<div id="skinPanel" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100002;background:#1e293b;border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,0.5);display:none;flex-direction:column;gap:10px;min-width:300px;max-width:90vw;border:1px solid rgba(255,255,255,0.08);">
+<div id="skinPanel" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100002;background:#ffffff;border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(15,23,42,0.28);display:none;flex-direction:column;gap:10px;min-width:300px;max-width:90vw;border:1px solid #e2e8f0;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-    <span style="color:#e2e8f0;font-size:16px;font-weight:700;">🎨 颜色主题</span>
-    <button type="button" onclick="toggleSkinPanel()" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+    <span style="color:#1f2937;font-size:16px;font-weight:700;">🎨 颜色主题</span>
+    <button type="button" onclick="toggleSkinPanel()" style="background:none;border:none;color:#64748b;font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
   </div>
   <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-    <div class="skin-opt" data-skin="default" onclick="selectSkin('default')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="default" onclick="selectSkin('default')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div class="skin-swatch-default" style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:linear-gradient(135deg,#5b9bd5,#3a7ab0);"></div>
       默认
     </div>
-    <div class="skin-opt" data-skin="dark" onclick="selectSkin('dark')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="dark" onclick="selectSkin('dark')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:linear-gradient(135deg,#1f2937,#0f172a);"></div>
       暗夜
     </div>
-    <div class="skin-opt" data-skin="eye" onclick="selectSkin('eye')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="eye" onclick="selectSkin('eye')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:linear-gradient(135deg,#7cc98f,#a5d6a7);"></div>
       护眼
     </div>
-    <div class="skin-opt" data-skin="klein" onclick="selectSkin('klein')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="klein" onclick="selectSkin('klein')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#002FA7;"></div>
       克莱因蓝
     </div>
-    <div class="skin-opt" data-skin="burgundy" onclick="selectSkin('burgundy')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="burgundy" onclick="selectSkin('burgundy')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#800020;"></div>
       勃垦地红
     </div>
-    <div class="skin-opt" data-skin="mars" onclick="selectSkin('mars')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="mars" onclick="selectSkin('mars')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#18453B;"></div>
       马尔斯绿
     </div>
-    <div class="skin-opt" data-skin="titian" onclick="selectSkin('titian')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="titian" onclick="selectSkin('titian')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#C21807;"></div>
       提香红
     </div>
-    <div class="skin-opt" data-skin="chinaRed" onclick="selectSkin('chinaRed')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="chinaRed" onclick="selectSkin('chinaRed')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#A70000;"></div>
       中国红
     </div>
-    <div class="skin-opt" data-skin="prussian" onclick="selectSkin('prussian')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="prussian" onclick="selectSkin('prussian')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#003153;"></div>
       普鲁士蓝
     </div>
-    <div class="skin-opt" data-skin="bordeaux" onclick="selectSkin('bordeaux')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="bordeaux" onclick="selectSkin('bordeaux')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#7D1182;"></div>
       波尔多红
     </div>
-    <div class="skin-opt" data-skin="shenburen" onclick="selectSkin('shenburen')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="shenburen" onclick="selectSkin('shenburen')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#FADA5E;"></div>
       申步伦黄
     </div>
-    <div class="skin-opt" data-skin="tiffany" onclick="selectSkin('tiffany')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="tiffany" onclick="selectSkin('tiffany')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#0ABAB5;"></div>
       蒂芙尼蓝
     </div>
-    <div class="skin-opt" data-skin="vandyke" onclick="selectSkin('vandyke')" style="padding:10px 8px;border-radius:8px;border:2px solid #334155;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
+    <div class="skin-opt" data-skin="vandyke" onclick="selectSkin('vandyke')" style="padding:10px 8px;border-radius:8px;border:2px solid #e2e8f0;background:#f8fafc;color:#1f2937;cursor:pointer;font-size:12px;text-align:center;transition:all 0.2s;font-weight:600;">
       <div style="width:100%;height:24px;border-radius:4px;margin-bottom:4px;background:#664228;"></div>
       凡戴克棕
     </div>
   </div>
-  <div style="margin-top:6px;padding:6px 10px;background:#0f172a;border-radius:6px;text-align:center;font-size:10px;color:#64748b;">点击主题切换 · 再次点击关闭</div>
+  <div style="margin-top:6px;padding:6px 10px;background:#f1f5f9;border-radius:6px;text-align:center;font-size:10px;color:#64748b;">点击主题切换 · 再次点击关闭</div>
 </div>
 <div id="scrollDiagPanel">
   <header><strong>🔍 故障检测中心</strong><div class="diag-actions"><button type="button" onclick="diagnoseImagesInDiag()">🔧 图片诊断</button><button type="button" onclick="detectProxy()">🌐 检测代理</button><button type="button" onclick="exportFullDiagnostic()">📊 完整诊断</button><button type="button" onclick="exportFaultReport()">📥 导出</button><button type="button" onclick="copyFaultReport()">📋 复制</button><button type="button" onclick="clearScrollDiagnostics()">🗑️ 清空</button><button type="button" class="scroll-diag-close" onclick="closeScrollDiagnostics()">✕</button></div></header>
