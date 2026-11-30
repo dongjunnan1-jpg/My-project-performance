@@ -7924,6 +7924,14 @@ function handleFiles(fileListArr){
           //     已改为「合并导入」，不删旧文件，旧记录不会被删）
           // ============================================================
           var dedupSkipped = 0, dedupRefreshed = 0, cmtKept = 0;
+          // [MIGRATE 2026-12-01] 重复题迁移：判重命中的题（含内容变更的）整题迁入本次新文件，
+          //   进度（已答/收藏/错题/复盘/笔记）换键带走，旧文件对应位置留 null 占位。
+          //   目的：之后删除旧文件不影响这些题 —— 用户「新文件更全，想替换旧文件」的场景。
+          //   约束：旧正文必须在内存（壳文件没有题体可搬，退回原「就地刷新」行为）；
+          //   同名合并（mergeInto）不迁移（题本来就在目标文件里）；answerTime 按 _qid
+          //   键控（'answerTime:'+qid），随题对象自带，无需迁移。
+          var migratedCount = 0, __migFav = false, __migWrong = false, __migReview = false;
+          var migratedAnswered = {};
           if(!isEssay){
             // 1) 扫一遍本分区已有题目，建立 身份键 → [{文件id, 序号}] 索引
             var idKeyMap = {};
@@ -7952,33 +7960,76 @@ function handleFiles(fileListArr){
                 return;
               }
               var sigNew = questionContentSig(q);
-              hits.forEach(function(h){
+              hits.forEach(function(h, hi){
                 var f = db[zone][h.fid]; if(!f) return;
                 var oq = f.questions[h.oi]; if(!oq) return;
-                if(questionContentSig(oq) === sigNew) return;   // 完全相同，无需刷新
                 var merged = {};
                 Object.keys(q).forEach(function(kk){ merged[kk] = q[kk]; });
                 Object.keys(oq).forEach(function(kk){ if(kk.charAt(0)==='_') merged[kk] = oq[kk]; });
                 merged._qid = q._qid;
                 // [20261020] 评论保护：新内容里没有评论区、旧记录有 → 把旧评论整段接回去
                 if(carryOverComments(merged, oq)) cmtKept++;
-                f.questions[h.oi] = merged;
-                touchedFiles[h.fid] = true;
-                dedupRefreshed++;
+                // [MIGRATE 2026-12-01] 首个命中且旧正文在内存 → 整题迁移进新文件
+                if(hi === 0 && !mergeInto && f[BODY_SHELL_MARK] !== true){
+                  var __oKey = 'f'+h.fid+'_q'+h.oi, __nKey = 'f'+id+'_q'+keptQuestions.length;
+                  migratedAnswered[__nKey] = (f.answered && f.answered[__oKey] !== undefined && f.answered[__oKey] !== null) ? f.answered[__oKey] : null;
+                  try{ removeQuestionState(zone, h.fid, __oKey); }catch(e){}
+                  if(favorites[zone] && favorites[zone][__oKey]){ favorites[zone][__nKey] = true; delete favorites[zone][__oKey]; __migFav = true; }
+                  if(wrongSet[zone] && wrongSet[zone][__oKey]){ wrongSet[zone][__nKey] = true; delete wrongSet[zone][__oKey]; __migWrong = true; }
+                  if(reviewState[zone] && reviewState[zone][__oKey]){ reviewState[zone][__nKey] = reviewState[zone][__oKey]; delete reviewState[zone][__oKey]; __migReview = true; }
+                  if(essayNotesCache && essayNotesCache[__oKey]){ saveNote(__nKey, essayNotesCache[__oKey]); saveNote(__oKey, ''); }
+                  f.questions[h.oi] = null;        // 占位：同文件其他题的 _q<序号> 进度键不受影响
+                  keptQuestions.push(merged);
+                  touchedFiles[h.fid] = true;
+                  migratedCount++;
+                  return;
+                }
+                // 兜底（壳文件 / 同名合并 / 非首命中）：内容有变就就地刷新，进度不动
+                if(questionContentSig(oq) !== sigNew){
+                  f.questions[h.oi] = merged;
+                  touchedFiles[h.fid] = true;
+                  dedupRefreshed++;
+                }
               });
               seenKey[k] = true;
               dedupSkipped++;
             });
-            // 3) 刷新过的旧文件落盘（题目数量没变，index 里的 count 无需改动）
-            if(dedupRefreshed){
-              bumpDbEpoch();     // 已有记录的题体被就地刷新，作废展开缓存
-              Object.keys(touchedFiles).forEach(function(fid){ saveFile(zone, fid); });
-              // Stage B：题体被就地刷新 ⇒ 该 file 的 meta 已 stale，必须重建。
-              Object.keys(touchedFiles).forEach(function(fid){ try{ buildAndSaveMetaForFile(zone, fid); }catch(e){} });
+            // 3) 迁移后变空的旧文件直接删除（进度已带走；先删再落盘，避免把占位壳写回盘）
+            var emptyRemoved = 0;
+            if(migratedCount){
+              Object.keys(touchedFiles).forEach(function(fid){
+                if(mergeInto && fid === mergeInto.id) return;
+                var of = db[zone][fid];
+                if(!of || !Array.isArray(of.questions)) return;
+                var hasReal = false;
+                for(var i=0; i<of.questions.length; i++){ if(of.questions[i]){ hasReal = true; break; } }
+                if(hasReal) return;
+                delete db[zone][fid];
+                index[zone] = index[zone].filter(function(x){ return x.id !== fid; });
+                try{ idbDel('file:'+zone+':'+fid); }catch(e){}
+                deleteMetaIndex(zone, fid);
+                try{ deleteQuestionState(zone, fid); }catch(e){}
+                delete touchedFiles[fid];
+                emptyRemoved++;
+              });
             }
-            // 4) 结果反馈：全部重复时不建空壳文件，部分重复时给出明细
-            if(dedupSkipped || dedupRefreshed){
-              var __dupTail = dedupRefreshed
+            // 4) 刷新过/迁移过的旧文件落盘（题目数量不变或只留占位，index 的 count 无需改动）
+            if(dedupRefreshed || migratedCount){
+              bumpDbEpoch();     // 已有记录的题体被就地刷新/占位，作废展开缓存
+              Object.keys(touchedFiles).forEach(function(fid){ if(db[zone][fid]) saveFile(zone, fid); });
+              // Stage B：题体被就地刷新 ⇒ 该 file 的 meta 已 stale，必须重建。
+              Object.keys(touchedFiles).forEach(function(fid){ if(db[zone][fid]) try{ buildAndSaveMetaForFile(zone, fid); }catch(e){} });
+            }
+            if(__migFav) saveFav();
+            if(__migWrong) saveWrong();
+            if(__migReview) saveReview();
+            // 5) 结果反馈：全部重复且无迁移时不建空壳文件，部分重复时给出明细
+            if(dedupSkipped || dedupRefreshed || migratedCount){
+              var __dupTail = migratedCount
+                ? ('\n· 其中 '+migratedCount+' 道重复题已迁移进本文件（原做题记录一并带走'
+                   + (emptyRemoved ? ('，旧文件已腾空并自动移除'+emptyRemoved+'个') : '') + '）')
+                : '';
+              __dupTail += dedupRefreshed
                 ? ('\n· 其中 '+dedupRefreshed+' 条已有记录已用本次的新内容刷新（做题进度保留）')
                 : '';
               if(cmtKept) __dupTail += '\n· 其中 '+cmtKept+' 条保留了原有评论区（本次导入的版本没有评论，已自动接回）';
@@ -7992,8 +8043,8 @@ function handleFiles(fileListArr){
                   + '\n\n为避免重复，本次未新增文件' + (mergeInto ? '，原文件与做题记录原样保留。' : '。'));
                 return;
               }
-              var __dupMsg = '「'+file.name+'」导入完成：\n\n· 新增 '+keptQuestions.length+' 题'
-                + '\n· 已存在 '+dedupSkipped+' 题（未重复写入，题库内仍只有一份）' + __dupTail;
+              var __dupMsg = '「'+file.name+'」导入完成：\n\n· 新增 '+(keptQuestions.length - migratedCount)+' 题'
+                + '\n· 已存在 '+dedupSkipped+' 题（题库内仍只有一份）' + __dupTail;
               /* [MERGE 20261130] 合并导入模式不在这里弹窗 —— 后面 mergeInto 分支会给出
                  合并口径的汇总（新增/已存在/刷新），避免一次导入弹两个框。 */
               if(!mergeInto) setTimeout(function(){ alert(__dupMsg); }, 600);
@@ -8049,8 +8100,17 @@ function handleFiles(fileListArr){
             return;
           }
 
-          const obj={ id, fileName:file.name, zone, module, uploadTime:Date.now(), size:file.size, questions:questions, answered: rescuedAnswered || {} };
+          // [MIGRATE 2026-12-01] 迁移过来的做题记录落盘：合并 rescuedAnswered（同名覆盖路径）
+          //   与 migratedAnswered（题迁移路径），新文件建成后再整体写入 state。  
+          var __objAnswered = rescuedAnswered || {};
+          if(migratedCount){
+            Object.keys(migratedAnswered).forEach(function(nk){
+              if(migratedAnswered[nk] !== null && migratedAnswered[nk] !== undefined) __objAnswered[nk] = migratedAnswered[nk];
+            });
+          }
+          const obj={ id, fileName:file.name, zone, module, uploadTime:Date.now(), size:file.size, questions:questions, answered: __objAnswered };
           db[zone][id]=obj;
+          if(migratedCount){ try{ saveQuestionStates(zone, id, __objAnswered); }catch(e){} }
           // [FIX 2026-11-07] 申论/综应的 questions 是**试卷壳数组**，questions.length 只是卷数。
           //   index.count 会作为「视图未就绪」时的题数兜底（renderZoneStats / countZoneQuestions），
           //   记成卷数会让申论分区短暂显示「32 题」而非真实的 142 题。这里按展开题数记账。
