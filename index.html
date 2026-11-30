@@ -2899,7 +2899,9 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 .sidebar-tool-btn:hover, .sidebar-tool-btn.active { border-color:#60a5fa; background:#1e3a5f; color:#bfdbfe; }
 /* [UI 2026-12-01] 成语小助手改版：分段模式切换 + 左侧分类栏（取代横向滚动 chips）+ 紧凑统计条 */
 #chengyuApp .cy-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-#chengyuApp .cy-mode-tabs { display:inline-flex; gap:2px; flex-wrap:nowrap; align-items:center; margin:0 10px 14px 0; padding:3px; border:1px solid var(--border); border-radius:999px; background:var(--surface); overflow-x:auto; max-width:100%; }
+#chengyuApp .cy-mode-tabs { display:inline-flex; gap:2px; flex-wrap:nowrap; align-items:center; margin:0; padding:3px; border:1px solid var(--border); border-radius:999px; background:var(--surface); overflow-x:auto; max-width:100%; }
+#chengyuApp .cy-mode-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
+#chengyuApp .cy-mode-row .cy-theme-wrap { flex:0 1 auto; min-width:0; }
 #chengyuApp .cy-mode-tabs .btn { border:0; background:transparent; color:var(--text); padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:none; }
 #chengyuApp .cy-mode-tabs .btn:hover { background:var(--light); }
 #chengyuApp .cy-mode-tabs .btn.btn-primary { background:var(--main); color:var(--on-main); }
@@ -2932,16 +2934,15 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-meaning { color:var(--text); line-height:1.7; font-size:14px; }
 #chengyuApp .cy-tag { display:inline-block; margin-top:10px; margin-right:6px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
 #chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.14); color:#7c3aed; }
-#chengyuApp .cy-theme-wrap { position:relative; display:inline-block; margin-left:auto; }
-#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chengyuApp .cy-theme-wrap { position:relative; display:inline-block; }
+#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
 #chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
-#chengyuApp .cy-theme-panel { position:absolute; top:calc(100% + 6px); right:0; width:250px; max-width:calc(100vw - 40px); max-height:330px; }
+#chengyuApp .cy-theme-panel { position:absolute; top:calc(100% + 8px); left:0; width:250px; max-width:calc(100vw - 40px); max-height:330px; }
 #chengyuApp .cy-theme-panel .qf-shead { position:sticky; top:-6px; z-index:1; background:var(--surface); border-bottom:1px solid var(--light); padding:4px 4px 6px; }
 #chengyuApp .cy-theme-panel .qf-shead input { display:block; width:100%; box-sizing:border-box; height:32px; padding:0 9px; font-size:13px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font-family:inherit; }
 #chengyuApp .cy-theme-panel .qf-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-#chengyuApp .cy-group-toggle .cy-theme-wrap { margin-left:auto; }
-#chengyuApp .cy-group-toggle { flex-wrap:wrap; }
+#chengyuApp .cy-group-toggle { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
 #chengyuApp .cy-pager { display:flex; justify-content:center; gap:8px; margin-top:16px; }
 #chengyuApp .cy-upload { text-align:center; border:2px dashed var(--border); border-radius:12px; padding:34px 18px; }
 #chengyuApp .cy-upload input { display:none; }
@@ -23480,7 +23481,7 @@ document.addEventListener('pageshow', function() {
   }
   function chengyuFiltered(){var query=chengyuState.search.trim().toLowerCase();return chengyuState.data.filter(function(item){return (chengyuState.category==='all'||item.major===chengyuState.category)&&(chengyuState.theme==='all'||item.theme===chengyuState.theme)&&(!query||(item.word+' '+item.meaning+' '+item.minor+' '+item.theme).toLowerCase().indexOf(query)>=0);});}
   function chengyuStats(){var mastered=Object.keys(chengyuState.mastered).length,wrong=Object.keys(chengyuState.wrong).length;var pct=chengyuState.data.length?Math.round(mastered/chengyuState.data.length*100):0;return '<div class="cy-stat-grid"><span class="cy-stat"><strong>'+chengyuState.data.length+'</strong>条成语</span><span class="cy-stat"><strong>'+mastered+'</strong>已掌握</span><span class="cy-stat"><strong>'+wrong+'</strong>错题</span><div class="cy-mastery" aria-hidden="true"><div style="width:'+pct+'%"></div></div><span class="cy-mastery-label">掌握 '+pct+'%</span></div>';}
-  function chengyuModeNav(){return '<div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button></div><div class="cy-actions"><button class="btn btn-outline" onclick="chengyuImportClick()">📥 导入</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
+  function chengyuModeNav(){return '<div class="cy-mode-row"><div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button></div>'+chengyuThemeSelect()+'</div><div class="cy-actions"><button class="btn btn-outline" onclick="chengyuImportClick()">📥 导入</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
   window.chengyuImportClick=function(){var input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=function(){chengyuReadFile(this.files[0]);};input.click();};
   function chengyuCategoryNav(){
     var cats=chengyuCategories();
@@ -23508,7 +23509,7 @@ document.addEventListener('pageshow', function() {
       var content=chengyuStats()+chengyuModeNav();
       var body;
       if(chengyuState.mode==='browse'){
-        body='<div class="cy-group-toggle"><button type="button" class="'+(chengyuState.view==='grouped'?'active':'')+'" onclick="chengyuSetView(\'grouped\')">📇 分组视图</button><button type="button" class="'+(chengyuState.view==='flat'?'active':'')+'" onclick="chengyuSetView(\'flat\')">📄 平铺视图</button>'+chengyuThemeSelect()+'</div>';
+        body='<div class="cy-group-toggle"><button type="button" class="'+(chengyuState.view==='grouped'?'active':'')+'" onclick="chengyuSetView(\'grouped\')">📇 分组视图</button><button type="button" class="'+(chengyuState.view==='flat'?'active':'')+'" onclick="chengyuSetView(\'flat\')">📄 平铺视图</button></div>';
         body+=chengyuState.view==='grouped'?chengyuRenderGrouped():chengyuRenderBrowse();
       }else if(chengyuState.mode==='recite')body=chengyuRenderRecite();else body=chengyuRenderTest();
       // [UI 2026-12-01] 左侧分类栏 + 右侧内容（窄屏分类栏折成两列网格，不再横向滚动）
