@@ -1561,6 +1561,8 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .q-title .q-copy-btn svg, .q-title .q-voice-btn:not(.q-speak-btn) svg { width:16px; height:16px; display:block; pointer-events:none; }
 .q-title .q-copy-btn.done { color:#10b981; }
 .q-title .q-copy-btn.fail { color:#ef4444; }
+/* [ANSUPD 2026-12-01] 「✏️ 答案已改」徽标：紧挨一键复制按钮（复制按钮动态追加在标题行末尾，徽标在其左侧） */
+.q-title .q-ansupd-badge { display:inline-flex; align-items:center; gap:3px; padding:1px 8px; border-radius:999px; font-size:11px; line-height:18px; white-space:nowrap; vertical-align:middle; color:#b45309; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); cursor:help; }
 @media (max-width:360px){
   /* 窄屏（⭐ / 🔊讲解 / 📋）同进同退，尺寸保持一致 */
   .q-title .q-copy-btn, .q-title .q-voice-btn:not(.q-speak-btn) { width:24px; height:24px; }
@@ -3943,6 +3945,7 @@ body.skin-dark .en-pagination button.active {
             <option value="favorite">⭐ 只显示收藏</option>
             <option value="note">📝 只显示心得</option>
             <option value="commented">💬 只显示有评论</option>
+            <option value="ansupd">✏️ 只显示改过答案</option>
         </select>
         <select id="sortFilter">
             <option value="default">🔀 默认顺序</option>
@@ -7967,6 +7970,11 @@ function handleFiles(fileListArr){
                 Object.keys(q).forEach(function(kk){ merged[kk] = q[kk]; });
                 Object.keys(oq).forEach(function(kk){ if(kk.charAt(0)==='_') merged[kk] = oq[kk]; });
                 merged._qid = q._qid;
+                // [ANSUPD 2026-12-01] 答案变更标记：本次导入内容的答案与库中旧记录不同 →
+                //   打 _ansUpd（题目卡片「✏️ 答案已改」徽标 + 「只显示改过答案」筛选用）。
+                //   标记随题对象持久化到文件存储；答案未变时显式清掉旧标记。
+                if(String(q.answer===undefined||q.answer===null?'':q.answer) !== String(oq.answer===undefined||oq.answer===null?'':oq.answer)) merged._ansUpd = 1;
+                else delete merged._ansUpd;
                 // [20261020] 评论保护：新内容里没有评论区、旧记录有 → 把旧评论整段接回去
                 if(carryOverComments(merged, oq)) cmtKept++;
                 // [MIGRATE 2026-12-01] 首个命中且旧正文在内存 → 整题迁移进新文件
@@ -8041,6 +8049,10 @@ function handleFiles(fileListArr){
                 alert('「'+file.name+'」中的 '+dedupSkipped+' 道题已存在于分区「'+zoneName(zone)+'」中，'
                   + (dedupRefreshed ? ('其中 '+dedupRefreshed+' 条已用本次的新内容刷新。') : '内容与库中完全一致。')
                   + '\n\n为避免重复，本次未新增文件' + (mergeInto ? '，原文件与做题记录原样保留。' : '。'));
+                // [ANSUPD 2026-12-01] 同名合并且本次无新题（只刷新了旧题内容）时，这里提前 return
+                //   走不到后面 mergeInto 分支的 renderAll —— 界面会停留在旧渲染上，
+                //   刷新后的答案与「✏️ 答案已改」标记都看不见。必须在 return 前补渲染。
+                if(mergeInto){ try{ renderAll(); }catch(e){} }
                 return;
               }
               var __dupMsg = '「'+file.name+'」导入完成：\n\n· 新增 '+(keptQuestions.length - migratedCount)+' 题'
@@ -10082,7 +10094,8 @@ function updateFilterOptions() {
       '<option value="correct">只显示做对</option>' +
       '<option value="favorite">⭐ 只显示收藏</option>' +
       '<option value="note">📝 只显示心得</option>' +
-      '<option value="commented">💬 只显示有评论</option>';
+      '<option value="commented">💬 只显示有评论</option>' +
+      '<option value="ansupd">✏️ 只显示改过答案</option>';
   }
   if(activeZone==='sl' || activeZone==='zy' || activeZone==='ms') return;
   yearFilter.style.display='';
@@ -10699,6 +10712,7 @@ function getSpecialQuestionType(question){
 function qsPassStatus(q){
   const st = filterState.status;
   if(!st || st === 'all') return true;
+  if(st === 'ansupd')     return !!q._ansUpd;   /* [ANSUPD 2026-12-01] 改过答案的题 */
   const ic = isAnsweredCorrect(q);
   if(st === 'unanswered') return ic === null;
   if(st === 'answered')   return ic !== null;
@@ -10731,10 +10745,12 @@ var STATUS_OPTION_LABELS = {
   correct: '只显示做对',
   favorite: '⭐ 只显示收藏',
   note: '📝 只显示心得',
-  commented: '💬 只显示有评论'
+  commented: '💬 只显示有评论',
+  ansupd: '✏️ 只显示改过答案'
 };
 function statusBucketPasses(q, st, zone){
   if(!st || st === 'all') return true;
+  if(st === 'ansupd')     return !!q._ansUpd;   /* [ANSUPD 2026-12-01] 改过答案的题 */
   zone = zone || activeZone;
   if(zone === 'sl' || zone === 'zy'){
     if(st === 'note'){
@@ -10870,6 +10886,7 @@ function getFiltered(skipSort){
     }
     if(filterState.status==='favorite') qs=qs.filter(function(q){ return isFavorite(q._key); });
     if(filterState.status==='commented') qs=qs.filter(function(q){ return !!q._hasComment; });
+    if(filterState.status==='ansupd') qs=qs.filter(function(q){ return !!q._ansUpd; });
     if(skipSort) return qs;
     return qs.sort(function(a,b){ return Number(b._paperYear||0)-Number(a._paperYear||0) || String(b._paperName||'').localeCompare(String(a._paperName||'')); });
   }
@@ -10889,6 +10906,7 @@ function getFiltered(skipSort){
     if(filterState.status==='note') qs=qs.filter(function(q){ return getQuestionNoteCount(q._key) > 0; });
     if(filterState.status==='favorite') qs=qs.filter(function(q){ return isFavorite(q._key); });
     if(filterState.status==='commented') qs=qs.filter(function(q){ return !!q._hasComment; });
+    if(filterState.status==='ansupd') qs=qs.filter(function(q){ return !!q._ansUpd; });
     if(skipSort) return qs;
     return qs.sort(function(a,b){ return extractYear(b.paperName||b.source||'')-extractYear(a.paperName||a.source||''); });
   }
@@ -19996,6 +20014,22 @@ if (window.renderQuestions) window.renderQuestions();
       });
     });
     titleEl.appendChild(button);
+    // [ANSUPD 2026-12-01] 「✏️ 答案已改」徽标：插在一键复制按钮左侧，紧挨显示。
+    //   题对象上的 _ansUpd 在导入去重刷新时打上（答案与库中原记录不同）。
+    try{
+      const __aq=(typeof filteredQuestions!=='undefined'&&Array.isArray(filteredQuestions))
+        ? filteredQuestions.find(function(q){ return q && q._key===key; }) : null;
+      if(__aq && __aq._ansUpd){
+        let bg=titleEl.querySelector('.q-ansupd-badge');
+        if(!bg){
+          bg=document.createElement('span');
+          bg.className='q-ansupd-badge';
+          bg.textContent='✏️ 答案已改';
+        }
+        bg.title='该题答案在重新导入时被更新过，以当前答案为准';
+        titleEl.insertBefore(bg, button);
+      }
+    }catch(e){}
   }
 
   function copyText(text){
