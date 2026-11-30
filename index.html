@@ -23408,7 +23408,7 @@ document.addEventListener('pageshow', function() {
   function chengyuStats(){var mastered=Object.keys(chengyuState.mastered).length,wrong=Object.keys(chengyuState.wrong).length;return '<div class="cy-stat-grid"><div class="cy-stat"><strong>'+chengyuState.data.length+'</strong>总成语数</div><div class="cy-stat"><strong>'+mastered+'</strong>已掌握</div><div class="cy-stat"><strong>'+wrong+'</strong>错题数</div></div>';}
   function chengyuModeNav(){return '<div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
   function chengyuCategoryNav(){var html='<div class="cy-category-list"><button class="btn '+(chengyuState.category==='all'?'btn-primary':'btn-outline')+'" onclick="chengyuSetCategory(\'all\')">全部 ('+chengyuState.data.length+')</button>';chengyuCategories().forEach(function(item){html+='<button class="btn '+(chengyuState.category===item.name?'btn-primary':'btn-outline')+'" onclick="chengyuSetCategory(\''+esc(item.name)+'\')">'+esc(item.name)+' ('+item.count+')</button>';});return html+'</div>';}
-  function chengyuUploadPanel(){return '<div class="tool-panel cy-upload" ondragover="event.preventDefault()" ondrop="chengyuDrop(event)"><h3>📚 导入成语数据</h3><p class="tool-muted">请选择或拖入「言语.json」，格式为成语、释义、大类、小类数组。</p><label class="btn btn-primary" for="chengyuFile">📁 选择 JSON 文件</label><input id="chengyuFile" type="file" accept=".json,application/json" onchange="chengyuReadFile(this.files[0])"><p id="chengyuUploadStatus" class="tool-muted">首次使用请先导入数据</p></div>';}
+  function chengyuUploadPanel(){return '<div class="tool-panel cy-upload" ondragover="event.preventDefault()" ondrop="chengyuDrop(event)"><h3>📚 导入成语数据</h3><p class="tool-muted">选择或拖入 JSON（成语、释义、大类、小类数组）。导入为<b>合并去重</b>：已有成语不动、只追加新成语；要整库替换请先点「🗑️ 清除数据」。</p><label class="btn btn-primary" for="chengyuFile">📁 选择 JSON 文件</label><input id="chengyuFile" type="file" accept=".json,application/json" onchange="chengyuReadFile(this.files[0])"><p id="chengyuUploadStatus" class="tool-muted">首次使用请先导入数据</p></div>';}
   function renderChengyu(){
     chengyuLoadData().then(function(){
       chengyuLoadState();
@@ -23485,8 +23485,32 @@ document.addEventListener('pageshow', function() {
   window.chengyuMark=function(known){var item=chengyuReciteItem();if(!item)return;if(known){chengyuState.mastered[item.id]=true;delete chengyuState.wrong[item.id];}else{chengyuState.wrong[item.id]=true;}chengyuSave();chengyuState.reciteIndex=-1;chengyuState.reciteAnswer=false;renderChengyu();};
   window.chengyuRestartTest=function(){chengyuState.test=null;renderChengyu();};
   window.chengyuAnswerTest=function(index){var t=chengyuState.test,q=t&&t.questions[t.index];if(!q||q.selected)return;q.selected=q.options[index];if(q.selected===q.answer){t.right++;delete chengyuState.wrong[q.item.id];}else{chengyuState.wrong[q.item.id]=true;}chengyuSave();renderChengyu();setTimeout(function(){if(chengyuState.test===t&&t.index<9){t.index++;renderChengyu();}else if(chengyuState.test===t){t.done=true;renderChengyu();}},900);};
-  window.chengyuReadFile=function(file){if(!file)return;var reader=new FileReader();reader.onload=function(){try{var raw=JSON.parse(reader.result),items=Array.isArray(raw)?raw:raw.data;if(!Array.isArray(items))throw new Error('格式不是数组');var data=items.map(chengyuNormalize).filter(Boolean);if(!data.length)throw new Error('没有找到有效数据');chengyuState.category='all';chengyuState.search='';chengyuSaveData(data).then(function(){chengyuSave();renderChengyu();});}catch(e){var status=document.getElementById('chengyuUploadStatus');if(status)status.textContent='❌ 导入失败：'+e.message;}};reader.readAsText(file,'utf-8');};
+  window.chengyuReadFile=function(file){if(!file)return;var reader=new FileReader();reader.onload=function(){try{var raw=JSON.parse(reader.result),items=Array.isArray(raw)?raw:raw.data;if(!Array.isArray(items))throw new Error('格式不是数组');var data=items.map(chengyuNormalize).filter(Boolean);if(!data.length)throw new Error('没有找到有效数据');
+    // [MERGE 2026-12-01] 导入改为「合并去重」：已有成语（按词面）一律不动（id/背诵进度键不变），
+    //   只把新成语追加到末尾；重复项跳过并在结果里报数。想整库替换仍可用「🗑️ 清除数据」后再导。
+    chengyuLoadData().then(function(){
+      var map={};chengyuState.data.forEach(function(it){map[it.word]=it;});
+      var added=[],seen={},dup=0,fresh=0;
+      data.forEach(function(it){
+        if(seen[it.word]){dup++;return;}
+        seen[it.word]=true;
+        if(map[it.word]){
+          // 已存在：就地刷新释义/分类（位置不变 → id 与背诵进度键不变）
+          var old=map[it.word];
+          if(old.meaning!==it.meaning||old.major!==it.major||old.minor!==it.minor){old.meaning=it.meaning;old.major=it.major;old.minor=it.minor;fresh++;}
+          dup++;return;
+        }
+        added.push(it);
+      });
+      var base=chengyuState.data.length;
+      var merged=chengyuState.data.concat(added.map(function(it,i){ it.id=(base+i)+'_'+it.word; return it; }));
+      chengyuState.category='all';chengyuState.search='';
+      chengyuSaveData(merged).then(function(){chengyuSave();renderChengyu();
+        alert('导入完成：新增 '+added.length+' 条'+(fresh?('，更新 '+fresh+' 条已有释义'):'')+'，重复跳过共 '+dup+' 条（原有成语与背诵进度原样保留）。');});
+    }).catch(function(e){var st=document.getElementById('chengyuUploadStatus');if(st)st.textContent='❌ 导入失败：'+e.message;});
+  }catch(e){var status=document.getElementById('chengyuUploadStatus');if(status)status.textContent='❌ 导入失败：'+e.message;}};reader.readAsText(file,'utf-8');};
   window.chengyuDrop=function(event){event.preventDefault();var files=event.dataTransfer&&event.dataTransfer.files;if(files&&files[0])chengyuReadFile(files[0]);};
+  window.chengyuGetState=function(){return chengyuState;};  // 调试/测试用：只读句柄
   window.chengyuClearData=function(){if(!confirm('确定清除已保存的成语数据和学习进度吗？'))return;idbDel('chengyu_data').then(function(){try{localStorage.removeItem(CHENGYU_STATE_KEY);localStorage.removeItem('training_chengyu_state');}catch(e){}chengyuState.data=[];chengyuDataLoaded=true;renderChengyu();});};
 
   var EXAM_CONFIG={
