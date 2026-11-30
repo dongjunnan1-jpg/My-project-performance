@@ -2867,7 +2867,7 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
 #toolFullscreen .news-shell .tool-muted { text-align:center; }
 
 /* ===== 滚动穿透修复（2026-09-22）：面板打开时锁背景 + 防滚动链 ===== */
-#toolFullscreen { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#toolFullscreen { overscroll-behavior: contain; }
 body.tool-fs-open { overflow: hidden !important; position: fixed !important; top: 0; left: 0; right: 0; width: auto !important; }
 #newsHistory { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
@@ -3029,9 +3029,13 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 .cy-group-toggle button:hover{border-color:var(--main)}
 .cy-group-toggle button.active{background:var(--main);color:var(--on-main);border-color:var(--main)}
 .cy-group-wrap{display:flex;flex-direction:column;gap:14px}
+/* [PERF 2026-12-01] 分组视图一次渲染全量（最多 2398 条）：content-visibility 让
+   视口外条目不参与排版/栅格——iOS 捏合缩放要重栅整层，全量条目是内存峰值主源
+   （实测 WKWebView「A problem repeatedly occurred」崩溃）。离屏按 64px 估算占位。 */
+.cy-group-box-item{padding:7px 0;border-bottom:1px dashed var(--border);line-height:1.65;font-size:14px;color:var(--text);content-visibility:auto;contain-intrinsic-size:auto 64px}
 .cy-group-box{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:var(--surface)}
 .cy-group-box-title{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;color:var(--accent-text);font-size:15px;margin-bottom:8px;border-bottom:1px solid var(--border);padding-bottom:6px}
-.cy-group-box-item{padding:7px 0;border-bottom:1px dashed var(--border);line-height:1.65;font-size:14px;color:var(--text)}
+.cy-group-box-item{padding:7px 0;border-bottom:1px dashed var(--border);line-height:1.65;font-size:14px;color:var(--text);content-visibility:auto;contain-intrinsic-size:auto 64px}
 .cy-group-box-item:last-child{border-bottom:0}
 .cy-group-box-item .cy-gw{font-weight:700;color:var(--text);margin-right:10px;font-size:15px}
 .cy-group-box-item .cy-gm{color:var(--text-muted)}
@@ -3044,8 +3048,13 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid var(--main); border-radius:10px; background:#fff; color:var(--accent-text); font-size:13px; font-weight:bold; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
 #chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
-#chengyuApp .cy-theme-panel .qf-shead { margin:-6px -6px 4px; padding:8px 10px; border-bottom:1px solid var(--light); }
-#chengyuApp .cy-theme-panel .qf-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* [FIX 2026-12-01] 搜索头线条修复：负 margin+sticky 在 iOS 放大渲染下会把
+   border-bottom 断成几截（实测截图），改成不用分隔线——搜索框自身圆角边框即分隔；
+   sticky 也取消（主题最多几十条，无需吸顶）。
+   ⚠ 选择器不能带 #chengyuApp 前缀：面板挂 body，带前缀整条规则都不匹配（踩过）。 */
+.cy-theme-panel .qf-shead { margin:-6px -6px 4px; padding:8px 10px; border-bottom:none; position:static; background:transparent; }
+.cy-theme-panel .qf-shead input { border:1px solid var(--border,#dbe7f5); box-shadow:none; }
+.cy-theme-panel .qf-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #chengyuApp .cy-group-toggle { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
 #chengyuApp .cy-pager { display:flex; justify-content:center; gap:8px; margin-top:16px; }
 #chengyuApp .cy-upload { text-align:center; border:2px dashed var(--border); border-radius:12px; padding:34px 18px; }
@@ -7962,6 +7971,14 @@ function handleFiles(fileListArr){
         // 兼容多种题库 JSON 结构：纯数组 / {questions:[...]} / {categories:[...]}
         // 注：用 let 是因为 addNew() 内会按 _qid 做题级去重后重新赋值
         let questions=isEssay ? essayPapers : normalizeQuestions(raw);
+        // [FIX 2026-12-01] 题目数组里的 null 占位（迁移备份/手改 JSON）一律剔除，
+        //   否则 addNew 里 q._qid / q._essay 等属性访问直接 TypeError。
+        //   普通题库同名合并按身份键匹配、与位置无关，剔除不影响进度。
+        if(Array.isArray(questions)){
+          const __n0=questions.length;
+          questions=questions.filter(q=>q && typeof q==='object');
+          if(questions.length!==__n0) console.warn('[导入] 剔除 '+(__n0-questions.length)+' 个空占位');
+        }
         if(!questions || !Array.isArray(questions) || questions.length===0){
           alert('数据格式错误：无法识别的 JSON 结构（'+file.name+'）。\n\n支持的格式：\n· 含 questions 数组的对象：{ "questions": [...] }\n· 含 categories 数组的对象：{ "categories": [...] }\n· 纯题目数组：[ ... ]');
           return;
@@ -15294,6 +15311,10 @@ async function importBackupFromObject(data){
         if (!fileData || !fileData.questions) return;
         
         fileData.questions.forEach((q, qi) => {
+          // [FIX 2026-12-01] 迁移占位 null 必须跳过（不能删：数组序号=进度键 _q<序号>，删了会错位）。
+          //   实测：「null is not an object (evaluating 'q._qid')」= 库里有迁移留下的 null 占位，
+          //   v2 备份导入建索引时直接取 q._qid 崩掉，整个备份导入失败。
+          if (!q || typeof q !== 'object') return;
           // 为题目生成/读取 qid
           if (!q._qid) q._qid = generateQuestionId(q);
           
@@ -15330,6 +15351,7 @@ async function importBackupFromObject(data){
         if (!fileBackup || !fileBackup.questions) return;
         
         fileBackup.questions.forEach(qBackup => {
+          if (!qBackup || typeof qBackup !== 'object') return;   // [FIX 2026-12-01] null 占位跳过
           const qid = qBackup.qid;
           if (!qid) return;
           
@@ -15705,9 +15727,10 @@ async function importBackupFromObject(data){
         const uploadTime=f.uploadTime||Date.now();
         const size=f.size||0;
         
-        // 为加载的题目生成 _qid
+        // 为加载的题目生成 _qid（[FIX 2026-12-01] 备份里可能带迁移 null 占位：跳过但不删，序号=进度键必须保位）
         if (questions && Array.isArray(questions)) {
           questions.forEach(q => {
+            if (!q || typeof q !== 'object') return;
             if (!q._qid) q._qid = generateQuestionId(q);
           });
         }
@@ -15730,8 +15753,9 @@ async function importBackupFromObject(data){
       const fileName=item.fileName||'未命名文件';
       const moduleName=item.module||'未分类';
       
-      // 为加载的题目生成 _qid
+      // 为加载的题目生成 _qid（[FIX 2026-12-01] 同上：null 占位跳过不删）
       questions.forEach(q => {
+        if (!q || typeof q !== 'object') return;
         if (!q._qid) q._qid = generateQuestionId(q);
       });
       
