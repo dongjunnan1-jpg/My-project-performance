@@ -15354,8 +15354,13 @@ function hideImportProgress(){
 // 进度条会「卡在 0% 直到结束」，所以每个阶段之间都让出一次。
 function importProgressYield(){
   return new Promise(function(resolve){
-    if(typeof requestAnimationFrame!=='function'){ setTimeout(resolve, 16); return; }
-    requestAnimationFrame(function(){ setTimeout(resolve, 0); });
+    let done=false;
+    const fin=function(){ if(!done){ done=true; resolve(); } };
+    if(typeof requestAnimationFrame!=='function'){ setTimeout(fin, 16); return; }
+    requestAnimationFrame(function(){ setTimeout(fin, 0); });
+    // [FIX 2026-12-01c] 后台标签页 rAF 会停摆（iOS 切走 App 时）：250ms 兜底放行，
+    //   避免导入卡死在某个 yield 上（先到先结算，幂等）。
+    setTimeout(fin, 250);
   });
 }
 function importBackup(input){
@@ -15390,44 +15395,42 @@ async function importBackupFromObject(data){
     await importProgressYield();
     // C2-B：v2 恢复靠「全库逐题扫 qid 建映射」来匹配备份里的做题记录。
     //   按需正文下轻量壳没有 questions ⇒ 映射为空 ⇒ 一道题都匹配不上（静默丢失全部进度）。
-    //   这里先把所有分区正文补齐；本函数其余逻辑与改造前完全一致。
+    //   [FIX 2026-12-01c] 改为「逐区加载 → 建本区索引 → 立刻释放正文」：
+    //   旧流程把全库正文（2.4万+题）常驻到导入结束，iPhone WKWebView 内存吃紧被系统
+    //   杀掉重载页面（用户实测「导入过程中直接刷新」）。
+    //   qidMap/keyMap 只有 qid→{zone,fileId,qi,key}，体积极小，跨区共用；
+    //   匹配阶段只读写壳上的 answered（bodyShellFor 保留），无需正文。
+    const qidMap = {};  // qid → {zone, fileId, qi, key}
+    const keyMap = {};  // key → {zone, fileId, qi, qid}（用于导入时更新答案）
     for(let _iz=0; _iz<ZONE_IDS.length; _iz++){
       const z = ZONE_IDS[_iz];
       setImportProgress(2 + Math.round(_iz / ZONE_IDS.length * 40),
-        '正在加载题库正文（' + (_iz + 1) + '/' + ZONE_IDS.length + '）…');
+        '正在建立索引（' + (_iz + 1) + '/' + ZONE_IDS.length + '）…');
       await importProgressYield();
       if(!zoneViewReady(z)) await ensureZoneView(z, { keepBodies: true });
       if(!zoneBodiesAllLoaded(z)) await ensureFilesLoaded(z);
       await importProgressYield();
-    }
-    
-    setImportProgress(44, '正在建立题目索引…');
-    await importProgressYield();
-    // 第一步：扫描当前数据库，建立 qid → {zone, fileId, qi} 的映射
-    const qidMap = {};  // qid → {zone, fileId, qi}
-    const keyMap = {};  // key → {zone, fileId, qi}（用于导入时更新答案）
-    
-    ZONE_IDS.forEach(zone => {
-      Object.keys(db[zone] || {}).forEach(fileId => {
-        const fileData = db[zone][fileId];
+      Object.keys(db[z] || {}).forEach(fileId => {
+        const fileData = db[z][fileId];
         if (!fileData || !fileData.questions) return;
-        
         fileData.questions.forEach((q, qi) => {
           // [FIX 2026-12-01] 迁移占位 null 必须跳过（不能删：数组序号=进度键 _q<序号>，删了会错位）。
-          //   实测：「null is not an object (evaluating 'q._qid')」= 库里有迁移留下的 null 占位，
-          //   v2 备份导入建索引时直接取 q._qid 崩掉，整个备份导入失败。
           if (!q || typeof q !== 'object') return;
-          // 为题目生成/读取 qid
           if (!q._qid) q._qid = generateQuestionId(q);
-          
           const qid = q._qid;
           const key = 'f' + fileId + '_q' + qi;
-          
-          qidMap[qid] = { zone, fileId, qi, key };
-          keyMap[key] = { zone, fileId, qi, qid };
+          qidMap[qid] = { zone: z, fileId, qi, key };
+          keyMap[key] = { zone: z, fileId, qi, qid };
         });
       });
-    });
+      releaseZoneBodies(z);   // 本区索引建完立刻释放正文，峰值内存 = 单区而非全库
+      await importProgressYield();
+    }
+    
+    setImportProgress(44, '正在恢复做题记录…');
+    await importProgressYield();
+    // 第一步（已在上方逐区完成）：qidMap/keyMap 建好、全库正文已释放。
+    //   旧实现的全库扫描要求全库正文常驻内存，是 iOS 导入中途被系统杀掉重载的主因。
     
     setImportProgress(56, '正在恢复做题记录…');
     await importProgressYield();
