@@ -2748,6 +2748,114 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
 #sidebar > div:nth-child(2) { opacity:0; transition:opacity 0.25s ease 0.1s; }
 #sidebar[style*="width: 380px"] > div:nth-child(2), #sidebar[style*="width:380px"] > div:nth-child(2) { opacity:1; }
 
+/* ====== [UI 2026-12-01] 侧边栏改白底亮色：深色文字防模糊，按钮/图标白底深字 ====== */
+#sidebar {
+  background: rgba(255,255,255,0.98) !important;
+  color: #1f2937 !important;
+  border-left: 1px solid #e2e8f0 !important;
+  box-shadow: -2px 0 20px rgba(15,23,42,0.12) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* 头部：用户名 / A- A+ 模式切换 / 关闭 */
+#sidebar > div:first-child { border-bottom-color: #e2e8f0 !important; }
+#sidebar > div:first-child span { color: #0f172a !important; }
+#sidebar > div:first-child button {
+  background: #f1f5f9 !important;
+  border: 1px solid #dbe3ee !important;
+  color: #334155 !important;
+}
+#sidebar > div:first-child button:hover { background: #e2e8f0 !important; }
+#sidebarClose { color: #334155 !important; }
+#sidebarToggle {
+  background: rgba(255,255,255,0.95) !important;
+  border: 1px solid #dbe3ee !important;
+  color: #1f2937 !important;
+  box-shadow: 0 2px 12px rgba(15,23,42,0.15) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* 卡片容器统一白底浅边 */
+#sidebar > div:nth-child(2) > div:not(.pomodoro-controls),
+#sidebar > div:nth-child(2) > #pomodoroCard,
+#pomodoroCard, #sidebarDoneCard, .sidebar-review-card {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 1px 3px rgba(15,23,42,0.05) !important;
+}
+#sidebar .module-title, #sidebar .pomodoro-title, .sidebar-review-title { color: #475569 !important; }
+/* 复盘统计 */
+.sidebar-review-label { color: #334155 !important; }
+.sidebar-review-value.sr-mastered { color: #059669 !important; }
+.sidebar-review-value.sr-today { color: #2563eb !important; }
+.sidebar-review-value.sr-due { color: #d97706 !important; }
+.sidebar-review-value.sr-learning { color: #ea580c !important; }
+/* 计时统计数字：白底上加深保证对比度 */
+#sidebarAnswered { color: #2563eb !important; }
+#sidebarTotalTime { color: #d97706 !important; }
+#sidebarAvgTime { color: #7c3aed !important; }
+/* 做题统计 */
+#sidebar .sd-name { color: #334155 !important; }
+#sidebar .sd-bar { background: #e8edf4 !important; }
+#sidebar .sd-num { color: #0f172a !important; }
+#sidebar .sd-empty { color: #94a3b8 !important; }
+/* 番茄钟 */
+#pomodoroTime { color: #0f172a !important; }
+#pomodoroCard.complete #pomodoroTime { color: #d97706 !important; }
+.pomodoro-progress { background: #e8edf4 !important; }
+.pomodoro-controls button {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #dbe3ee !important;
+}
+.pomodoro-controls button:hover { background: #eef4fc !important; }
+#pomodoroDuration { background: #ffffff !important; color: #334155 !important; border: 1px solid #dbe3ee !important; }
+#pomodoroDuration option { background: #ffffff; color: #1f2937; }
+#pomodoroStatus { color: #94a3b8 !important; }
+#sidebarResetTimer {
+  background: #ffffff !important;
+  color: #64748b !important;
+  border: 1px solid #dbe3ee !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+#sidebarResetTimer:hover { background: #eef4fc !important; color: #1d4ed8 !important; border-color: #93c5fd !important; }
+/* 专项训练 / 智能组卷按钮：白底深字 */
+#sidebar .sidebar-tool-btn,
+.sidebar-tool-btn {
+  background: #ffffff !important;
+  color: #1f2937 !important;
+  border: 1px solid #dbe3ee !important;
+}
+#sidebar .sidebar-tool-btn:hover, #sidebar .sidebar-tool-btn.active, .sidebar-tool-btn:hover, .sidebar-tool-btn.active {
+  background: #eef4fc !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+}
+/* 彩色入口按钮：白底上换浅色底 + 深色文字（原来深底彩字，白底会看不清） */
+#sidebar button.sidebar-tool-btn[data-tool="chengyu"] { background: #f5f3ff !important; color: #6d28d9 !important; border-color: #c4b5fd !important; }
+#sidebar button.sidebar-tool-btn[data-tool="news"] { background: #f0f9ff !important; color: #0369a1 !important; border-color: #7dd3fc !important; }
+#sidebar button.sidebar-tool-btn[data-tool="material"] { background: #fffbeb !important; color: #b45309 !important; border-color: #fcd34d !important; }
+/* 背景音按钮：白底深字，保留 tick/颂钵 淡色底 */
+#sidebar .sound-grid button[data-snd] {
+  background: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #dbe3ee !important;
+}
+#sidebar .sound-grid button[data-snd]:hover { background: #eef4fc !important; }
+#sidebar .sound-grid button[data-snd="tick"] { background: #fffbeb !important; color: #b45309 !important; border-color: #fcd34d !important; }
+#sidebar .sound-grid button[data-snd="bowl"] { background: #f5f3ff !important; color: #6d28d9 !important; border-color: #c4b5fd !important; }
+#sidebar .sound-grid #sidebarStopAll { background: #ffffff !important; color: #dc2626 !important; border: 1px solid #fca5a5 !important; }
+/* 自定义背景音 / 调试工具 */
+#sidebar label[for="customSoundInput"] { background: #f5f3ff !important; color: #6d28d9 !important; border-color: #c4b5fd !important; }
+#clearCustomSoundsBtn { background: #ffffff !important; color: #dc2626 !important; border-color: #fca5a5 !important; }
+#scrollDiagBtn { background: #ffffff !important; color: #334155 !important; border-color: #dbe3ee !important; }
+/* 分隔线 / 底部签名 */
+#sidebar div[style*="border-top:1px solid rgba(255,255,255,0.06)"] { border-top-color: #e2e8f0 !important; }
+#sidebar > div:last-child { border-top-color: #e2e8f0 !important; color: #64748b !important; }
+
 /* ====== 全屏专项训练 ====== */
 #toolFullscreen { display:none; position:fixed; inset:0; z-index:100001; overflow-y:auto; background:var(--bg,#f7fafc); color:var(--text,#1f2937); padding:16px; box-sizing:border-box; }
 #toolFullscreen .tool-shell { width:min(940px,100%); min-height:100%; margin:0 auto; }
@@ -2898,14 +3006,12 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 .sidebar-tool-btn { padding:7px 4px; border:1px solid #334155; border-radius:5px; background:#0f172a; color:#e2e8f0; cursor:pointer; font-size:11px; transition:.15s; }
 .sidebar-tool-btn:hover, .sidebar-tool-btn.active { border-color:#60a5fa; background:#1e3a5f; color:#bfdbfe; }
 /* [UI 2026-12-01] 成语小助手改版：分段模式切换 + 左侧分类栏（取代横向滚动 chips）+ 紧凑统计条 */
-#chengyuApp .cy-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+#chengyuApp .cy-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
 #chengyuApp .cy-mode-tabs { display:inline-flex; gap:2px; flex-wrap:nowrap; align-items:center; margin:0; padding:3px; border:1px solid var(--border); border-radius:999px; background:var(--surface); overflow-x:auto; max-width:100%; }
 #chengyuApp .cy-mode-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
-#chengyuApp .cy-mode-row .cy-theme-wrap { flex:0 1 auto; min-width:0; }
 #chengyuApp .cy-mode-tabs .btn { border:0; background:transparent; color:var(--text); padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:none; }
 #chengyuApp .cy-mode-tabs .btn:hover { background:var(--light); }
 #chengyuApp .cy-mode-tabs .btn.btn-primary { background:var(--main); color:var(--on-main); }
-#chengyuApp .cy-actions { margin-bottom:14px; }
 #chengyuApp .cy-layout { display:grid; grid-template-columns:210px minmax(0,1fr); gap:16px; align-items:start; }
 #chengyuApp .cy-rail-title { font-size:11px; font-weight:700; letter-spacing:0.08em; color:var(--text-muted); padding:2px 6px 8px; }
 #chengyuApp .cy-category-list { display:flex; flex-direction:column; gap:3px; margin:0; max-height:none; overflow:visible; flex-wrap:nowrap; padding:8px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
@@ -2935,12 +3041,10 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-tag { display:inline-block; margin-top:10px; margin-right:6px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
 #chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.14); color:#7c3aed; }
 #chengyuApp .cy-theme-wrap { position:relative; display:inline-block; }
-#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border:1px solid var(--border); border-radius:999px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid var(--main); border-radius:10px; background:#fff; color:var(--accent-text); font-size:13px; font-weight:bold; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
 #chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
-#chengyuApp .cy-theme-panel { position:absolute; top:calc(100% + 8px); left:0; width:250px; max-width:calc(100vw - 40px); max-height:330px; }
-#chengyuApp .cy-theme-panel .qf-shead { position:sticky; top:-6px; z-index:1; background:var(--surface); border-bottom:1px solid var(--light); padding:4px 4px 6px; }
-#chengyuApp .cy-theme-panel .qf-shead input { display:block; width:100%; box-sizing:border-box; height:32px; padding:0 9px; font-size:13px; border:1px solid var(--border); border-radius:7px; background:var(--surface); color:var(--text); font-family:inherit; }
+#chengyuApp .cy-theme-panel .qf-shead { margin:-6px -6px 4px; padding:8px 10px; border-bottom:1px solid var(--light); }
 #chengyuApp .cy-theme-panel .qf-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #chengyuApp .cy-group-toggle { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px; }
 #chengyuApp .cy-pager { display:flex; justify-content:center; gap:8px; margin-top:16px; }
@@ -21856,9 +21960,10 @@ function openSidebar(){
   sidebar.style.flexDirection = 'column';
   sidebar.style.height = '100vh';
   sidebar.style.maxHeight = '100vh';
-  sidebar.style.background = 'rgba(20,30,50,0.96)';
-  sidebar.style.backdropFilter = 'blur(12px)';
-  sidebar.style.WebkitBackdropFilter = 'blur(12px)';
+  sidebar.style.background = 'rgba(255,255,255,0.98)';   // [UI 2026-12-01] 侧栏白底亮色
+  sidebar.style.color = '#1f2937';
+  sidebar.style.backdropFilter = 'none';
+  sidebar.style.WebkitBackdropFilter = 'none';
   sidebar.querySelectorAll('button,select,input').forEach(function(element){ element.style.flexShrink='0'; });
   var contentArea = sidebar.querySelector('div[style*="flex:1;overflow-y:auto"]');
   if (!contentArea && sidebar.children.length > 1) contentArea = sidebar.children[1];
@@ -21914,12 +22019,12 @@ function forceFixSidebar() {
     'height: 100vh !important',
     'max-height: 100vh !important',
     'overflow: hidden !important',
-    'background: rgba(20, 30, 50, 0.96) !important',
-    'backdrop-filter: blur(12px) !important',
-    '-webkit-backdrop-filter: blur(12px) !important',
-    'color: #e2e8f0 !important',
-    'box-shadow: -2px 0 20px rgba(0,0,0,0.3) !important',
-    'border-left: 1px solid rgba(255,255,255,0.08) !important',
+    'background: rgba(255, 255, 255, 0.98) !important',
+    'backdrop-filter: none !important',
+    '-webkit-backdrop-filter: none !important',
+    'color: #1f2937 !important',
+    'box-shadow: -2px 0 20px rgba(15,23,42,0.12) !important',
+    'border-left: 1px solid #e2e8f0 !important',
     'transition: none !important',
     'opacity: 1 !important',
     'visibility: visible !important'
@@ -21941,7 +22046,7 @@ function forceFixSidebar() {
     header.style.setProperty('gap', '18px', 'important');
     header.style.setProperty('overflow', 'visible', 'important');
     header.style.setProperty('background', 'transparent', 'important');
-    header.style.setProperty('border-bottom', '1px solid rgba(255,255,255,0.06)', 'important');
+    header.style.setProperty('border-bottom', '1px solid #e2e8f0', 'important');   // [UI 2026-12-01] 白底
     header.style.setProperty('flex-shrink', '0', 'important');
 
     var headerContent = header.children[0];
@@ -21984,7 +22089,7 @@ function forceFixSidebar() {
         titleSpan.style.setProperty('font-family', '"Snell Roundhand", "Apple Chancery", "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive', 'important');
         titleSpan.style.setProperty('font-size', '22px', 'important');
         titleSpan.style.setProperty('font-weight', '400', 'important');
-        titleSpan.style.setProperty('color', '#fff', 'important');
+        titleSpan.style.setProperty('color', '#0f172a', 'important');   // [UI 2026-12-01] 白底深字防模糊
         titleSpan.style.setProperty('padding-right', '10px', 'important');
         titleSpan.style.setProperty('height', '32px', 'important');
         titleSpan.style.setProperty('line-height', '32px', 'important');
@@ -22051,8 +22156,8 @@ function forceFixSidebar() {
       'padding: 12px 14px !important',
       'margin: 0 0 10px 0 !important',
       'border-radius: 8px !important',
-      'background: rgba(255, 255, 255, 0.05) !important',
-      'border: 1px solid rgba(255, 255, 255, 0.06) !important',
+      'background: #ffffff !important',
+      'border: 1px solid #e2e8f0 !important',
       'box-sizing: border-box !important',
       'width: 100% !important',
       'display: block !important',
@@ -22060,7 +22165,7 @@ function forceFixSidebar() {
       'min-height: auto !important',
       'height: auto !important',
       'overflow: visible !important',
-      'color: #e2e8f0 !important'
+      'color: #1f2937 !important'
     ].join(';') + ';';
   });
 
@@ -22113,15 +22218,22 @@ function forceFixSidebar() {
           'padding: 6px 4px !important',
           'font-size: 11px !important',
           'border-radius: 6px !important',
-          'border: 1px solid #334155 !important',
-          'background: #0f172a !important',
-          'color: #e2e8f0 !important',
+          'border: 1px solid #dbe3ee !important',
+          'background: #ffffff !important',
+          'color: #1f2937 !important',
           'box-sizing: border-box !important',
           'cursor: pointer !important',
           'word-break: break-word !important',
           'white-space: normal !important',
           'line-height: 1.2 !important'
         ].join(';') + ';';
+        // [UI 2026-12-01] 彩色入口按钮：白底上用淡色底 + 深色字
+        var tint = { chengyu: ['#f5f3ff', '#6d28d9', '#c4b5fd'], news: ['#f0f9ff', '#0369a1', '#7dd3fc'], material: ['#fffbeb', '#b45309', '#fcd34d'] }[btn.dataset.tool];
+        if (tint) {
+          btn.style.setProperty('background', tint[0], 'important');
+          btn.style.setProperty('color', tint[1], 'important');
+          btn.style.setProperty('border-color', tint[2], 'important');
+        }
         if (btns.length === 3 && index === 2) btn.style.gridColumn = 'span 2';
       });
     }
@@ -23481,7 +23593,7 @@ document.addEventListener('pageshow', function() {
   }
   function chengyuFiltered(){var query=chengyuState.search.trim().toLowerCase();return chengyuState.data.filter(function(item){return (chengyuState.category==='all'||item.major===chengyuState.category)&&(chengyuState.theme==='all'||item.theme===chengyuState.theme)&&(!query||(item.word+' '+item.meaning+' '+item.minor+' '+item.theme).toLowerCase().indexOf(query)>=0);});}
   function chengyuStats(){var mastered=Object.keys(chengyuState.mastered).length,wrong=Object.keys(chengyuState.wrong).length;var pct=chengyuState.data.length?Math.round(mastered/chengyuState.data.length*100):0;return '<div class="cy-stat-grid"><span class="cy-stat"><strong>'+chengyuState.data.length+'</strong>条成语</span><span class="cy-stat"><strong>'+mastered+'</strong>已掌握</span><span class="cy-stat"><strong>'+wrong+'</strong>错题</span><div class="cy-mastery" aria-hidden="true"><div style="width:'+pct+'%"></div></div><span class="cy-mastery-label">掌握 '+pct+'%</span></div>';}
-  function chengyuModeNav(){return '<div class="cy-mode-row"><div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button></div>'+chengyuThemeSelect()+'</div><div class="cy-actions"><button class="btn btn-outline" onclick="chengyuImportClick()">📥 导入</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
+  function chengyuModeNav(){return '<div class="cy-mode-row"><div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button></div></div><div class="cy-actions">'+chengyuThemeSelect()+'<button class="btn btn-outline" onclick="chengyuImportClick()">📥 导入</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
   window.chengyuImportClick=function(){var input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=function(){chengyuReadFile(this.files[0]);};input.click();};
   function chengyuCategoryNav(){
     var cats=chengyuCategories();
@@ -23536,15 +23648,13 @@ document.addEventListener('pageshow', function() {
     var cnt=label?('（'+label.count+'）'):('（'+chengyuState.data.length+'）');
     return '<span class="cy-theme-wrap"><button type="button" class="cy-theme-btn" onclick="chengyuToggleThemePanel(event)">🏷️ 主题：'+esc(cur)+esc(cnt)+'<i class="cy-theme-caret">▾</i></button><span class="cy-theme-panel-host"></span></span>';
   }
-  window.chengyuSetTheme=function(t){chengyuState.theme=t||'all';chengyuState.page=1;chengyuState.reciteIndex=-1;chengyuState.test=null;chengyuSave();renderChengyu();};
+  window.chengyuSetTheme=function(t){chengyuState.theme=t||'all';chengyuState.page=1;chengyuState.reciteIndex=-1;chengyuState.test=null;chengyuSave();var p=document.querySelector('.cy-theme-panel');if(p)p.remove();renderChengyu();};
   window.chengyuToggleThemePanel=function(ev){
     ev&&ev.stopPropagation();
-    var host=document.querySelector('#chengyuApp .cy-theme-panel-host');
-    if(!host)return;
-    var old=document.querySelector('#chengyuApp .cy-theme-panel');
+    var old=document.querySelector('.cy-theme-panel');
     if(old){old.remove();return;}
     var themes=chengyuThemes();
-    var wrap=document.createElement('span');
+    var wrap=document.createElement('div');
     wrap.className='qf-panel cy-theme-panel open';
     var html='<label class="qf-shead"><input type="search" placeholder="搜索主题" oninput="chengyuFilterThemeOpts(this.value)"></label>';
     html+='<div class="cy-theme-opts">';
@@ -23558,19 +23668,23 @@ document.addEventListener('pageshow', function() {
       var opt=e.target.closest('.qf-opt');
       if(opt&&opt.dataset.theme!==undefined){window.chengyuSetTheme(opt.dataset.theme);}
     });
-    host.appendChild(wrap);
+    // [FIX 2026-12-01] 面板挂 body、走 qfPlacePanel：手机左右居中、桌面贴按钮，与主应用筛选面板一致
+    document.body.appendChild(wrap);
+    var btn=(ev&&ev.currentTarget)||document.querySelector('#chengyuApp .cy-theme-btn');
+    if(window.qfPlacePanel&&btn)qfPlacePanel(btn,wrap);
+    if(window.qfRegisterPanel&&window.qfCloseOtherPanels){qfRegisterPanel(wrap,function(){wrap.remove();});qfCloseOtherPanels(wrap);}
   };
   window.chengyuFilterThemeOpts=function(q){
     q=(q||'').trim().toLowerCase();
-    document.querySelectorAll('#chengyuApp .cy-theme-panel .qf-opt').forEach(function(o){
+    document.querySelectorAll('.cy-theme-panel .qf-opt').forEach(function(o){
       o.style.display=(!q||o.textContent.toLowerCase().indexOf(q)>=0)?'':'none';
     });
   };
-  // 点击面板外自动收起（全局只装一次）
+  // 点击面板外自动收起（全局只装一次；面板已挂 body，这里不能只看 .cy-theme-wrap）
   (function(){
     document.addEventListener('click',function(e){
-      if(!e.target.closest||!e.target.closest('.cy-theme-wrap')){
-        var p=document.querySelector('#chengyuApp .cy-theme-panel');if(p)p.remove();
+      if(!e.target.closest||(!e.target.closest('.cy-theme-wrap')&&!e.target.closest('.cy-theme-panel'))){
+        var p=document.querySelector('.cy-theme-panel');if(p)p.remove();
       }
     });
   })();

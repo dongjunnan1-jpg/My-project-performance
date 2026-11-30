@@ -58,7 +58,7 @@ function check(name, cond, extra) {
   await page.evaluate(() => chengyuToggleThemePanel());
   await page.waitForTimeout(300);
   const panel = await page.evaluate(() => {
-    const p = document.querySelector('#chengyuApp .cy-theme-panel');
+    const p = document.querySelector('.cy-theme-panel');
     if (!p) return null;
     const opts = Array.from(p.querySelectorAll('.qf-opt')).map(o => o.dataset.theme);
     return { isQf: p.classList.contains('qf-panel'), opts, hasSearch: !!p.querySelector('.qf-shead input') };
@@ -67,13 +67,13 @@ function check(name, cond, extra) {
   check('面板含搜索头', !!panel && panel.hasSearch, '');
   check('面板含 2 个主题+全部主题', !!panel && panel.opts.length === 3 && panel.opts.includes('all') && panel.opts.includes('心态相关') && panel.opts.includes('改革创新'), JSON.stringify(panel && panel.opts));
   // 搜索过滤
-  await page.evaluate(() => { const i = document.querySelector('#chengyuApp .cy-theme-panel .qf-shead input'); i.value = '改革'; chengyuFilterThemeOpts('改革'); });
-  const visible = await page.evaluate(() => Array.from(document.querySelectorAll('#chengyuApp .cy-theme-panel .qf-opt')).filter(o => o.style.display !== 'none').map(o => o.dataset.theme));
+  await page.evaluate(() => { const i = document.querySelector('.cy-theme-panel .qf-shead input'); i.value = '改革'; chengyuFilterThemeOpts('改革'); });
+  const visible = await page.evaluate(() => Array.from(document.querySelectorAll('.cy-theme-panel .qf-opt')).filter(o => o.style.display !== 'none').map(o => o.dataset.theme));
   check('搜索过滤主题', visible.length === 1 && visible[0] === '改革创新', JSON.stringify(visible));
   // 点选主题
-  await page.evaluate(() => document.querySelector('#chengyuApp .cy-theme-panel .qf-opt[data-theme=\'改革创新\']').click());
+  await page.evaluate(() => document.querySelector('.cy-theme-panel .qf-opt[data-theme=\'改革创新\']').click());
   await page.waitForTimeout(600);
-  const panelGone = await page.evaluate(() => !document.querySelector('#chengyuApp .cy-theme-panel'));
+  const panelGone = await page.evaluate(() => !document.querySelector('.cy-theme-panel'));
   check('选后面板收起', panelGone, '');
 
   // 选主题=改革创新 → 命中 4 条
