@@ -3974,8 +3974,8 @@ body.skin-dark .en-pagination button.active {
         <div class="header-pp" id="progressPanel">
             <div class="pp-card">
                 <span class="pp-label">📅 今日刷题</span>
-                <span class="pp-value" id="dailyCount">0</span> / <span id="dailyGoal" style="color:#fff;opacity:.85;">50</span>
-                <input type="number" class="pp-goal-input" id="dailyGoalInput" min="1" max="9999" value="50" onchange="setDailyGoal(this.value)" title="设置每日目标题数">
+                <span class="pp-value" id="dailyCount">0</span> / <span id="dailyGoal" style="color:#fff;opacity:.85;">240</span>
+                <input type="number" class="pp-goal-input" id="dailyGoalInput" min="1" max="9999" value="240" onchange="setDailyGoal(this.value)" title="设置每日目标题数">
                 <span id="dailyStatus"></span>
             </div>
             <div class="pp-card">
@@ -5139,7 +5139,7 @@ window.addEventListener('resize', function(){ updateAutoSolutionBtnState(); });
 // 错题集 / 收藏 / 每日任务 / 考试日期（均持久化到 IndexedDB）
 let wrongSet = { gk:{}, mk:{}, sy:{}, gj:{}, sl:{}, zy:{}, ms:{} };
 let favorites = { gk:{}, mk:{}, sy:{}, gj:{}, sl:{}, zy:{}, ms:{} };
-let daily = { date:'', count:0, goal:50 };
+let daily = { date:'', count:0, goal:240 };
 let examDate = '';
 
 // ============================================================
@@ -7124,10 +7124,10 @@ window.updateWrongCount = function() {
 };
 // —— 每日刷题任务 ——
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-async function loadDaily(){ const r=await idbGet('daily'); if(r) daily=r; if(!daily||typeof daily!=='object') daily={date:'',count:0,goal:50}; if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; saveDaily(); } if(!daily.goal||daily.goal<1) daily.goal=50; }
+async function loadDaily(){ const r=await idbGet('daily'); if(r) daily=r; if(!daily||typeof daily!=='object') daily={date:'',count:0,goal:240}; if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; saveDaily(); } if(!daily.goal||daily.goal<1) daily.goal=240; if(!daily._g240 && daily.goal===50){ daily.goal=240; daily._g240=1; saveDaily(); } }
 function saveDaily(){ return idbSet('daily', daily); }
 function incDaily(){ if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; } daily.count++; saveDaily(); renderProgressPanel(); }
-function setDailyGoal(v){ v=parseInt(v); if(isNaN(v)||v<1) v=50; if(v>9999) v=9999; daily.goal=v; saveDaily(); renderProgressPanel(); }
+function setDailyGoal(v){ v=parseInt(v); if(isNaN(v)||v<1) v=240; if(v>9999) v=9999; daily.goal=v; saveDaily(); renderProgressPanel(); }
 // —— 考试倒计时 ——
 async function loadExam(){ examDate=(await idbGet('exam'))||''; }
 function saveExam(){ return idbSet('exam', examDate); }
