@@ -219,7 +219,9 @@ window.qzBusyHide = function(zone){
     var cs = getComputedStyle(document.documentElement);
     var main = (cs.getPropertyValue('--main') || '').trim() || '#3a7ab0';
     var deep = (cs.getPropertyValue('--deep') || '').trim() || '#2c5f8a';
-    var stroke = lum(main) > 0.40 ? deep : main;
+    /* [FIX 2026-12-01] 暗夜皮肤筛选框改深底，深色图标在深底上不可见 → 换浅色线稿 */
+    var skinNow = document.documentElement.getAttribute('data-skin') || 'default';
+    var stroke = skinNow === 'dark' ? '#8fc1ed' : (lum(main) > 0.40 ? deep : main);
     var out = '';
     var caretUrl = 'url("data:image/svg+xml,' + encodeURIComponent(CARET.replace('__C__', stroke)) + '")';
     for (var i = 0; i < ICONS.length; i++){
@@ -2166,6 +2168,76 @@ body.skin-dark #progressPanel .pp-card:last-child .pp-mini-btn:hover {
     color: #e2e8f0 !important;
     border-color: #52627a !important;
 }
+
+/* [FIX 2026-12-01] 暗夜皮肤：控制栏/筛选栏/上传区的白底控件统一改深色。
+   此前 #controls 卡片、搜索框、筛选 select、正确率输入框、清除筛选/上传按钮全是写死白底，
+   在暗夜下是唯一亮块（用户实测截图反差强烈）。全部跟卡片同步为 #2d3748 深色。
+   ⚠ 筛选九宫格规则（body.pc-mode:not(.essay-zone) .filter-bar select，写死白底 #fff !important，
+     特异性 0,3,2）比普通 skin-dark 前缀高，必须镜像加 not 前缀并靠后声明才能压过它。 */
+body.skin-dark #controls { background: var(--surface) !important; }
+body.skin-dark #controls .search-row .search-box {
+  background-color: #2d3748 !important;
+  color: #e2e8f0 !important;
+  border-color: #4a5568 !important;
+}
+body.skin-dark #controls .search-row .search-box::placeholder { color: #a0aec0 !important; }
+body.skin-dark #controls .controls-grid .btn {
+  background: #2d3748 !important;
+  color: #e2e8f0 !important;
+  border-color: #4a5568 !important;
+}
+body.skin-dark:not(.essay-zone) .filter-bar select,
+body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar select,
+body.skin-dark.pc-mode:not(.essay-zone) .filter-bar select,
+body.skin-dark:not(.essay-zone) .filter-bar input,
+body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar input#sourceFilter,
+body.skin-dark.pc-mode:not(.essay-zone) .filter-bar input#sourceFilter,
+body.skin-dark:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-dark.pc-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-dark:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
+body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
+body.skin-dark.pc-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"] {
+  background-color: #2d3748 !important;
+  color: #e2e8f0 !important;
+  border-color: #4a5568 !important;
+}
+body.skin-dark .filter-bar select option { background: #2d3748; color: #e2e8f0; }
+body.skin-dark .filter-bar input::placeholder,
+body.skin-dark .filter-bar select::placeholder { color: #a0aec0 !important; }
+/* 反转 [FIX 20261001c] 的白底规则：暗夜下清除筛选/上传按钮与同区 select 一起改深 */
+body.skin-dark .filter-bar button[onclick*="clearFilters"],
+body.skin-dark .upload-zone #uploadButton {
+  background-color: #2d3748 !important;
+  color: #e2e8f0 !important;
+  border-color: #4a5568 !important;
+}
+body.skin-dark .upload-zone select,
+body.skin-dark .upload-zone input[type="file"] {
+  background: #2d3748 !important;
+  color: #e2e8f0 !important;
+  border-color: #4a5568 !important;
+}
+
+/* [FIX 2026-12-01] 护眼皮肤：同区控件与卡片同步淡绿，不再白底突兀（同镜像选择器） */
+body.skin-eye:not(.essay-zone) .filter-bar select,
+body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar select,
+body.skin-eye.pc-mode:not(.essay-zone) .filter-bar select,
+body.skin-eye:not(.essay-zone) .filter-bar input,
+body.skin-eye:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-eye:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
+body.skin-eye .upload-zone select,
+body.skin-eye .upload-zone #uploadButton {
+  background-color: #e8f5e9 !important;
+  color: #2d3748 !important;
+  border-color: #a5d6a7 !important;
+}
+body.skin-eye #controls { background: #e8f5e9 !important; }
+body.skin-eye #controls .search-row .search-box {
+  background-color: #e8f5e9 !important;
+  border-color: #a5d6a7 !important;
+}
+body.skin-eye #controls .controls-grid .btn { background: #e8f5e9 !important; }
 
 /* ====== 护眼皮肤 ====== */
 body.skin-eye { background:#c7edcc !important; color:#2d3748 !important; }
