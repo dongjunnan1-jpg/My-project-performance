@@ -23499,8 +23499,9 @@ document.addEventListener('pageshow', function() {
       // [UI 2026-12-01] 左侧分类栏 + 右侧内容（窄屏分类栏折成两列网格，不再横向滚动）
       content+='<div class="cy-layout"><aside class="cy-rail">'+chengyuCategoryNav()+'</aside><main class="cy-main">'+body+'</main></div>';
       root().innerHTML='<div id="chengyuApp">'+content+'</div>';
-      // [FIX 2026-12-01] 点分类/智能入口后直接滚到成语列表，不让用户再往下找
-      if(chengyuState._scrollBody){chengyuState._scrollBody=false;requestAnimationFrame(function(){try{var box=document.getElementById('toolFullscreen');var t=document.querySelector('#chengyuApp .cy-layout');if(box&&t){var top=t.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop;box.scrollTop=Math.max(0,top);}}catch(e){}});}
+      // [FIX 2026-12-01] 点分类/智能入口后直接滚到成语列表主体：手机上分类网格很高，
+      // 滚 .cy-layout 顶部仍只见分类，必须滚 .cy-main（列表主体）才能一眼看到成语
+      if(chengyuState._scrollBody){chengyuState._scrollBody=false;requestAnimationFrame(function(){try{var box=document.getElementById('toolFullscreen');var t=document.querySelector('#chengyuApp .cy-main')||document.querySelector('#chengyuApp .cy-layout');if(box&&t){var top=t.getBoundingClientRect().top-box.getBoundingClientRect().top+box.scrollTop;try{box.scrollTo({top:Math.max(0,top),behavior:'smooth'});}catch(e){box.scrollTop=Math.max(0,top);}}}catch(e){}});}
     });
   }
   function chengyuSetView(v){
