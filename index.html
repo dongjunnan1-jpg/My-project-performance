@@ -2930,7 +2930,11 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-card { padding:16px; border:1px solid var(--border); border-radius:10px; background:var(--surface); min-height:120px; }
 #chengyuApp .cy-word { color:var(--accent-text); font-size:24px; font-weight:700; margin-bottom:8px; }
 #chengyuApp .cy-meaning { color:var(--text); line-height:1.7; font-size:14px; }
-#chengyuApp .cy-tag { display:inline-block; margin-top:10px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
+#chengyuApp .cy-tag { display:inline-block; margin-top:10px; margin-right:6px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
+#chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.14); color:#7c3aed; }
+#chengyuApp .cy-theme-sel { padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text); font-size:13px; font-weight:600; max-width:100%; }
+#chengyuApp .cy-group-toggle .cy-theme-sel { margin-left:auto; }
+#chengyuApp .cy-group-toggle { flex-wrap:wrap; }
 #chengyuApp .cy-pager { display:flex; justify-content:center; gap:8px; margin-top:16px; }
 #chengyuApp .cy-upload { text-align:center; border:2px dashed var(--border); border-radius:12px; padding:34px 18px; }
 #chengyuApp .cy-upload input { display:none; }
@@ -23424,11 +23428,11 @@ document.addEventListener('pageshow', function() {
 
   var CHENGYU_STATE_KEY='chengyu_state';
   var chengyuDataLoaded=false;
-  var chengyuState={data:[],category:'all',mode:'browse',search:'',page:1,pageSize:20,mastered:{},wrong:{},reciteIndex:-1,reciteAnswer:false,test:null,view:'grouped'};
+  var chengyuState={data:[],category:'all',theme:'all',mode:'browse',search:'',page:1,pageSize:20,mastered:{},wrong:{},reciteIndex:-1,reciteAnswer:false,test:null,view:'grouped'};
   function chengyuLoadState(){
-    try{var saved=JSON.parse(localStorage.getItem(CHENGYU_STATE_KEY)||localStorage.getItem('training_chengyu_state')||'null');if(saved){chengyuState.mastered=saved.mastered||{};chengyuState.wrong=saved.wrong||{};chengyuState.view=(saved.view==='flat')?'flat':'grouped';}}catch(e){}
+    try{var saved=JSON.parse(localStorage.getItem(CHENGYU_STATE_KEY)||localStorage.getItem('training_chengyu_state')||'null');if(saved){chengyuState.mastered=saved.mastered||{};chengyuState.wrong=saved.wrong||{};chengyuState.view=(saved.view==='flat')?'flat':'grouped';chengyuState.theme=(typeof saved.theme==='string'&&saved.theme)?saved.theme:'all';}}catch(e){}
   }
-  function chengyuSave(){try{localStorage.setItem(CHENGYU_STATE_KEY,JSON.stringify({mastered:chengyuState.mastered,wrong:chengyuState.wrong,view:chengyuState.view}));}catch(e){}}
+  function chengyuSave(){try{localStorage.setItem(CHENGYU_STATE_KEY,JSON.stringify({mastered:chengyuState.mastered,wrong:chengyuState.wrong,view:chengyuState.view,theme:chengyuState.theme}));}catch(e){}}
   function chengyuLoadData(){
     if(chengyuDataLoaded) return Promise.resolve(chengyuState.data);
     return idbGet('chengyu_data').then(function(data){
@@ -23455,15 +23459,19 @@ document.addEventListener('pageshow', function() {
     if(!item||typeof item!=='object')return null;
     var word=String(item['成语']||item.word||'').trim(), meaning=String(item['释义']||item.meaning||'').trim();
     if(!word||!meaning)return null;
-    return {id:String(index)+'_'+word,word:word,meaning:meaning,major:String(item['大类']||item.major||'未分类').trim()||'未分类',minor:String(item['小类']||item.minor||'').trim()};
+    return {id:String(index)+'_'+word,word:word,meaning:meaning,major:String(item['大类']||item.major||'未分类').trim()||'未分类',minor:String(item['小类']||item.minor||'').trim(),theme:String(item['主题']||item.theme||'').trim()};
   }
   function chengyuPersistData(){return chengyuSaveData(chengyuState.data);}
+  function chengyuFreqOf(name){ var m=name.match(/(\d+)\s*[-–~至]\s*\d+\s*次/)||name.match(/(\d+)\s*次以上/)||name.match(/仅考\s*(\d+)\s*次/)||name.match(/(\d+)\s*次/); return m?parseInt(m[1],10):null; }
   function chengyuCategories(){var counts={};chengyuState.data.forEach(function(item){counts[item.major]=(counts[item.major]||0)+1;});
-    // [SMART 2026-12-01] 分类排序：超高频 > 高频 > 次高频 > 其他（按名称）
-    var rank=function(name){ if(name.indexOf('超高频')>=0)return 0; if(name.indexOf('高频 30')>=0)return 1; if(name.indexOf('次高频')>=0)return 2; return 3; };
-    return Object.keys(counts).sort(function(a,b){ var ra=rank(a),rb=rank(b); return ra!==rb ? ra-rb : String(a).localeCompare(String(b),'zh-CN'); }).map(function(name){return {name:name,count:counts[name]};});
+    // [SORT 2026-12-01] 频次档按「最多次数」降序：从名称里抽数字（51次以上/31-50次/仅考2次），
+    //   无数字的语义分类排在这些后面，按拼音序。
+    return Object.keys(counts).sort(function(a,b){ var fa=chengyuFreqOf(a),fb=chengyuFreqOf(b); if(fa!==null&&fb!==null)return fb-fa; if(fa!==null)return -1; if(fb!==null)return 1; return String(a).localeCompare(String(b),'zh-CN'); }).map(function(name){return {name:name,count:counts[name]};});
   }
-  function chengyuFiltered(){var query=chengyuState.search.trim().toLowerCase();return chengyuState.data.filter(function(item){return (chengyuState.category==='all'||item.major===chengyuState.category)&&(!query||(item.word+' '+item.meaning+' '+item.minor).toLowerCase().indexOf(query)>=0);});}
+  function chengyuThemes(){var counts={};chengyuState.data.forEach(function(item){if(item.theme)counts[item.theme]=(counts[item.theme]||0)+1;});
+    return Object.keys(counts).sort(function(a,b){return counts[b]-counts[a]||String(a).localeCompare(String(b),'zh-CN');}).map(function(name){return {name:name,count:counts[name]};});
+  }
+  function chengyuFiltered(){var query=chengyuState.search.trim().toLowerCase();return chengyuState.data.filter(function(item){return (chengyuState.category==='all'||item.major===chengyuState.category)&&(chengyuState.theme==='all'||item.theme===chengyuState.theme)&&(!query||(item.word+' '+item.meaning+' '+item.minor+' '+item.theme).toLowerCase().indexOf(query)>=0);});}
   function chengyuStats(){var mastered=Object.keys(chengyuState.mastered).length,wrong=Object.keys(chengyuState.wrong).length;var pct=chengyuState.data.length?Math.round(mastered/chengyuState.data.length*100):0;return '<div class="cy-stat-grid"><span class="cy-stat"><strong>'+chengyuState.data.length+'</strong>条成语</span><span class="cy-stat"><strong>'+mastered+'</strong>已掌握</span><span class="cy-stat"><strong>'+wrong+'</strong>错题</span><div class="cy-mastery" aria-hidden="true"><div style="width:'+pct+'%"></div></div><span class="cy-mastery-label">掌握 '+pct+'%</span></div>';}
   function chengyuModeNav(){return '<div class="cy-mode-tabs"><button class="btn '+(chengyuState.mode==='browse'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'browse\')">📖 浏览</button><button class="btn '+(chengyuState.mode==='recite'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'recite\')">🧠 背诵</button><button class="btn '+(chengyuState.mode==='test'?'btn-primary':'btn-outline')+'" onclick="chengyuSetMode(\'test\')">📝 测试</button></div><div class="cy-actions"><button class="btn btn-outline" onclick="chengyuImportClick()">📥 导入</button><button class="btn btn-outline" onclick="chengyuClearData()">🗑️ 清除数据</button></div>';}
   window.chengyuImportClick=function(){var input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.onchange=function(){chengyuReadFile(this.files[0]);};input.click();};
@@ -23493,7 +23501,7 @@ document.addEventListener('pageshow', function() {
       var content=chengyuStats()+chengyuModeNav();
       var body;
       if(chengyuState.mode==='browse'){
-        body='<div class="cy-group-toggle"><button type="button" class="'+(chengyuState.view==='grouped'?'active':'')+'" onclick="chengyuSetView(\'grouped\')">📇 分组视图</button><button type="button" class="'+(chengyuState.view==='flat'?'active':'')+'" onclick="chengyuSetView(\'flat\')">📄 平铺视图</button></div>';
+        body='<div class="cy-group-toggle"><button type="button" class="'+(chengyuState.view==='grouped'?'active':'')+'" onclick="chengyuSetView(\'grouped\')">📇 分组视图</button><button type="button" class="'+(chengyuState.view==='flat'?'active':'')+'" onclick="chengyuSetView(\'flat\')">📄 平铺视图</button>'+chengyuThemeSelect()+'</div>';
         body+=chengyuState.view==='grouped'?chengyuRenderGrouped():chengyuRenderBrowse();
       }else if(chengyuState.mode==='recite')body=chengyuRenderRecite();else body=chengyuRenderTest();
       // [UI 2026-12-01] 左侧分类栏 + 右侧内容（窄屏分类栏折成两列网格，不再横向滚动）
@@ -23510,6 +23518,15 @@ document.addEventListener('pageshow', function() {
     renderChengyu();
   }
   window.chengyuSetView = chengyuSetView;
+  // [THEME 2026-12-01] 主题筛选（旧语义分类的第二维度）：与频次分组叠加，背诵/测试同样生效
+  function chengyuThemeSelect(){
+    var themes=chengyuThemes();
+    if(!themes.length)return '';
+    var opts='<option value="all"'+(chengyuState.theme==='all'?' selected':'')+'>🏷️ 主题：全部（'+chengyuState.data.length+'）</option>';
+    themes.forEach(function(t){opts+='<option value="'+esc(t.name)+'"'+(chengyuState.theme===t.name?' selected':'')+'>'+esc(t.name)+'（'+t.count+'）</option>';});
+    return '<select class="cy-theme-sel" onchange="chengyuSetTheme(this.value)">'+opts+'</select>';
+  }
+  window.chengyuSetTheme=function(t){chengyuState.theme=t||'all';chengyuState.page=1;chengyuState.reciteIndex=-1;chengyuState.test=null;chengyuSave();renderChengyu();};
   function chengyuRenderGrouped(){
     var list = chengyuFiltered();
     var groups = {};
@@ -23518,19 +23535,18 @@ document.addEventListener('pageshow', function() {
       if(!groups[m]) groups[m] = [];
       groups[m].push(item);
     });
-    // [SMART 2026-12-01] 分组排序与分类列表一致：超高频 > 高频 > 次高频 > 其他
-    var rank=function(name){ if(name.indexOf('超高频')>=0)return 0; if(name.indexOf('高频 30')>=0)return 1; if(name.indexOf('次高频')>=0)return 2; return 3; };
-    var names = Object.keys(groups).sort(function(a,b){ var ra=rank(a),rb=rank(b); return ra!==rb ? ra-rb : String(a).localeCompare(String(b),'zh-CN'); });
+    // [SORT 2026-12-01] 分组排序与侧栏一致：频次档按最多次数降序，语义分类在后
+    var names = Object.keys(groups).sort(function(a,b){ var fa=chengyuFreqOf(a),fb=chengyuFreqOf(b); if(fa!==null&&fb!==null)return fb-fa; if(fa!==null)return -1; if(fb!==null)return 1; return String(a).localeCompare(String(b),'zh-CN'); });
     if(!names.length) return '<div class="tool-panel">没有匹配的成语。</div>';
     return '<div class="cy-group-wrap">' + names.map(function(m){
       var arr = groups[m];
       var itemsHtml = arr.map(function(item){
-        return '<div class="cy-group-box-item"><span class="cy-gw">'+esc(item.word)+'</span><span class="cy-gm">'+esc(item.meaning)+'</span></div>';
+        return '<div class="cy-group-box-item"><span class="cy-gw">'+esc(item.word)+'</span><span class="cy-gm">'+esc(item.meaning)+(item.theme?' <span class="cy-theme-tag">'+esc(item.theme)+'</span>':'')+'</span></div>';
       }).join('');
       return '<div class="cy-group-box"><div class="cy-group-box-title"><span>'+esc(m)+' ('+arr.length+')</span><button class="btn btn-outline" style="padding:3px 12px;font-size:12px;" onclick="chengyuStartRecite(\''+esc(m)+'\')">▶ 开始背</button></div>'+itemsHtml+'</div>';
     }).join('') + '</div>';
   }
-  function chengyuRenderBrowse(){var list=chengyuFiltered(),pages=Math.max(1,Math.ceil(list.length/chengyuState.pageSize));chengyuState.page=Math.min(chengyuState.page,pages);var start=(chengyuState.page-1)*chengyuState.pageSize,items=list.slice(start,start+chengyuState.pageSize);var html='<div class="cy-toolbar"><input class="cy-search" value="'+esc(chengyuState.search)+'" placeholder="搜索成语、释义或小类" oninput="chengyuSearch(this.value)"><span class="cy-count">共 '+list.length+' 条</span></div><div class="cy-cards">';items.forEach(function(item){html+='<article class="cy-card"><div class="cy-word">'+esc(item.word)+'</div><div class="cy-meaning">'+esc(item.meaning)+'</div>'+(item.minor?'<span class="cy-tag">'+esc(item.minor)+'</span>':'')+'</article>';});if(!items.length)html+='<div class="tool-panel">没有匹配的成语。</div>';html+='</div><div class="cy-pager"><button class="btn btn-outline" onclick="chengyuPage(-1)" '+(chengyuState.page<=1?'disabled':'')+'>上一页</button><span class="tool-muted">第 '+chengyuState.page+' / '+pages+' 页</span><button class="btn btn-outline" onclick="chengyuPage(1)" '+(chengyuState.page>=pages?'disabled':'')+'>下一页</button></div>';return html;}
+  function chengyuRenderBrowse(){var list=chengyuFiltered(),pages=Math.max(1,Math.ceil(list.length/chengyuState.pageSize));chengyuState.page=Math.min(chengyuState.page,pages);var start=(chengyuState.page-1)*chengyuState.pageSize,items=list.slice(start,start+chengyuState.pageSize);var html='<div class="cy-toolbar"><input class="cy-search" value="'+esc(chengyuState.search)+'" placeholder="搜索成语、释义或小类" oninput="chengyuSearch(this.value)"><span class="cy-count">共 '+list.length+' 条</span></div><div class="cy-cards">';items.forEach(function(item){html+='<article class="cy-card"><div class="cy-word">'+esc(item.word)+'</div><div class="cy-meaning">'+esc(item.meaning)+'</div>'+((item.minor?'<span class="cy-tag">'+esc(item.minor)+'</span>':'')+(item.theme?'<span class="cy-tag cy-theme-tag">'+esc(item.theme)+'</span>':''))+'</article>';});if(!items.length)html+='<div class="tool-panel">没有匹配的成语。</div>';html+='</div><div class="cy-pager"><button class="btn btn-outline" onclick="chengyuPage(-1)" '+(chengyuState.page<=1?'disabled':'')+'>上一页</button><span class="tool-muted">第 '+chengyuState.page+' / '+pages+' 页</span><button class="btn btn-outline" onclick="chengyuPage(1)" '+(chengyuState.page>=pages?'disabled':'')+'>下一页</button></div>';return html;}
   function chengyuReciteItem(){var list=chengyuFiltered();if(!list.length)return null;if(chengyuState.reciteIndex<0||chengyuState.reciteIndex>=list.length)chengyuState.reciteIndex=Math.floor(Math.random()*list.length);return list[chengyuState.reciteIndex];}
   function chengyuRenderRecite(){var item=chengyuReciteItem();if(!item)return '<div class="tool-panel">当前分类没有成语。</div>';var mastered=Object.keys(chengyuState.mastered).length,html='<div class="tool-row" style="justify-content:space-between"><span>已掌握 '+mastered+' / '+chengyuState.data.length+'</span><span class="tool-muted">'+(chengyuState.category==='all'?'全部':esc(chengyuState.category))+'</span></div><div class="tool-panel"><div class="cy-recite-word">'+esc(item.word)+'</div>';if(chengyuState.reciteAnswer)html+='<div class="cy-recite-answer">'+esc(item.meaning)+(item.minor?'<br><span class="cy-tag">'+esc(item.minor)+'</span>':'')+'</div>';html+='<div class="cy-actions" style="justify-content:center;margin-top:16px;">'+(!chengyuState.reciteAnswer?'<button class="btn btn-primary" onclick="chengyuShowAnswer()">👁️ 显示答案</button>':'<button class="btn btn-outline" onclick="chengyuMark(false)">🔁 不认识</button><button class="btn btn-primary" onclick="chengyuMark(true)">✅ 认识</button>')+'</div></div>';return html;}
   function chengyuMakeTest(){var pool=chengyuFiltered();if(pool.length<4)pool=chengyuState.data.slice();pool=shuffle(pool.slice());return pool.slice(0,10).map(function(item){var same=chengyuState.data.filter(function(x){return x.id!==item.id&&x.major===item.major;});var others=shuffle((same.length>=3?same:chengyuState.data.filter(function(x){return x.id!==item.id;})).slice()).slice(0,3);return {item:item,options:shuffle([item].concat(others)).map(function(x){return x.meaning;}),answer:item.meaning,selected:null};});}
@@ -23583,14 +23599,14 @@ document.addEventListener('pageshow', function() {
         if(map[it.word]){
           // 已存在：就地刷新释义/分类（位置不变 → id 与背诵进度键不变）
           var old=map[it.word];
-          if(old.meaning!==it.meaning||old.major!==it.major||old.minor!==it.minor){old.meaning=it.meaning;old.major=it.major;old.minor=it.minor;fresh++;}
+          if(old.meaning!==it.meaning||old.major!==it.major||old.minor!==it.minor||old.theme!==it.theme){old.meaning=it.meaning;old.major=it.major;old.minor=it.minor;old.theme=it.theme;fresh++;}
           dup++;return;
         }
         added.push(it);
       });
       var base=chengyuState.data.length;
       var merged=chengyuState.data.concat(added.map(function(it,i){ it.id=(base+i)+'_'+it.word; return it; }));
-      chengyuState.category='all';chengyuState.search='';
+      chengyuState.category='all';chengyuState.search='';chengyuState.theme='all';
       chengyuSaveData(merged).then(function(){chengyuSave();renderChengyu();
         alert('导入完成：新增 '+added.length+' 条'+(fresh?('，更新 '+fresh+' 条已有释义'):'')+'，重复跳过共 '+dup+' 条（原有成语与背诵进度原样保留）。');});
     }).catch(function(e){var st=document.getElementById('chengyuUploadStatus');if(st)st.textContent='❌ 导入失败：'+e.message;});
