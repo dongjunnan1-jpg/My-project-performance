@@ -15696,6 +15696,9 @@ async function importBackupFromObject(data){
 
     // 显示恢复结果
     let resultMsg = `✅ 恢复完成！\n匹配成功 ${matchedCount} 题，跳过 ${skippedCount} 题（未找到对应题目）\n恢复错题集 ${wrongSetRestored} 题；恢复收藏 ${favoritesRestored} 题；恢复做题次数 ${attemptsRestored} 题；恢复AI对话 ${chatRestored} 条；恢复AI简化解析 ${simplifyRestored} 条${simplifyKept ? '（另有 ' + simplifyKept + ' 条独立库已存在，未覆盖）' : ''}；恢复心得 ${notesRestored} 条；恢复申论笔记 ${essayNotesRestored} 条`;
+    if (matchedCount === 0 && skippedCount > 0) {
+      resultMsg += `\n\n⚠️ 一道都没匹配上：这份是「做题备份」，只含做题记录、不含题目文件。\n请先确认：① 题库文件已导入且为本机最新版页面（彻底关闭后重新打开一次）；② 再重新导入本备份。`;
+    }
     if (notesSkipped > 0) resultMsg += `\n（${notesSkipped} 条心得因题目未找到已跳过）`;
     if(answerTimeRestoreFailed) resultMsg += '\n作答时间戳写入失败，其他做题记录已恢复';
     alert(resultMsg);
