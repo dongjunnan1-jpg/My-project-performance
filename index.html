@@ -2465,6 +2465,16 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
 #sidebarResetTimer:hover { background:rgba(255,255,255,0.12); color:rgba(255,255,255,0.95); border-color:rgba(255,255,255,0.3); }
 #sidebarResetTimer:active { transform:scale(0.96); }
 #pomodoroCard { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px 12px; margin-bottom:14px; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+/* ====== 做题统计卡片（番茄钟下方 · 按大模块） 2026-12-01 ====== */
+#sidebarDoneCard { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px 12px; margin-bottom:14px; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+#sidebarDoneRows { display:flex; flex-direction:column; gap:7px; max-height:230px; overflow-y:auto; overscroll-behavior:contain; }
+.sd-row { display:grid; grid-template-columns:64px 1fr 56px; align-items:center; gap:8px; }
+.sd-name { font-size:10.5px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.sd-bar { height:5px; border-radius:3px; background:rgba(255,255,255,0.08); overflow:hidden; }
+.sd-fill { height:100%; border-radius:3px; width:0; transition:width .5s cubic-bezier(0.22,1,0.36,1); }
+.sd-num { font-size:11px; font-weight:bold; font-variant-numeric:tabular-nums; color:#e2e8f0; text-align:right; line-height:1; }
+.sd-empty { font-size:10.5px; color:#64748b; text-align:center; padding:8px 0; }
+#sidebarDoneTotal { font-size:10px; color:#94a3b8; margin-bottom:8px; font-variant-numeric:tabular-nums; }
 .pomodoro-title { font-size:11px; color:#94a3b8; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; }
 #pomodoroTime { text-align:center; font:24px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace; color:#f8fafc; transition:opacity .2s ease,color .2s ease; }
 #pomodoroCard.paused #pomodoroTime { opacity:.5; }
@@ -8898,7 +8908,7 @@ function preparedFile(zone, f){
 // 用「作答版本号」做闸门：只有真正写过进度之后才扫一遍，避免每次取快照都空跑整个分区。
 var _ansStamp = 0;
 var _ansStampByZone = { gk:-1, mk:-1, sy:-1, gj:-1, sl:-1, zy:-1, ms:-1 };
-function markAnswersDirty(){ _ansStamp = (_ansStamp || 0) + 1; }
+function markAnswersDirty(){ _ansStamp = (_ansStamp || 0) + 1; _doneStatsStamp = (_doneStatsStamp || 0) + 1; }   // _doneStatsStamp：侧边栏做题统计缓存失效
 function refreshAnsweredCache(zone, arr){
   if(_ansStampByZone[zone] === _ansStamp) return;
   var zoneDb = db[zone];
@@ -13209,6 +13219,7 @@ function saveNote(key, content){
   if(String(content||'').trim()) essayNotesCache[key] = content;
   else delete essayNotesCache[key];
   idbSet('essay_notes', essayNotesCache);
+  _doneStatsStamp = (_doneStatsStamp || 0) + 1;   // 申论/综应做题统计（笔记口径）失效
 }
 function countNoteChars(text){
   // 字数统计：不统计空格/换行/Tab，只统计实际文字、数字、标点
@@ -20711,6 +20722,12 @@ if (window.renderQuestions) window.renderQuestions();
       <div id="pomodoroStatus">⏳ 就绪</div>
     </div>
 
+    <div id="sidebarDoneCard">
+      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">📊 做题统计</div>
+      <div id="sidebarDoneTotal">—</div>
+      <div id="sidebarDoneRows"><div class="sd-empty">…</div></div>
+    </div>
+
     <div style="margin-bottom:14px;padding:10px 12px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
       <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">🧰 专项训练</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
@@ -20825,6 +20842,158 @@ function setupPomodoroCard(){
   reset.onclick=function(){ stopAllSounds(); resetPomodoroCard(); };
   duration.onchange=function(){ if(!(isSoundPlaying&&currentSoundType==='pomodoro')) resetPomodoroCard(); };
   resetPomodoroCard();
+}
+
+// ============================================================
+// 做题统计（按大模块）· 2026-12-01
+// ------------------------------------------------------------
+// 口径：
+//   · 普通分区（国省考/模考/事业单位/公基/面试）= answered 记录数（启动期已全量水合，
+//     正文壳上也保留 answered 内存视图，无需加载题库正文）
+//   · 申论/综应 = 笔记非空的题数（与「掌握度」同一口径：无判分，笔记是唯一作答记录）
+// 归属优先级：
+//   ① 正文在内存 → 逐题按 bigCategory/category 精确归属（混合卷如模考最准）
+//   ② 轻量壳 + index.module 本身就是大模块（如「判断推理_14254题」）→ 整文件归入
+//   ③ 轻量壳 + 混合卷 → 读该文件的 meta 索引（items 里存有 进度键→模块 映射，
+//      META_INCLUDE_SEARCH_TEXT=false 所以 meta 很轻），只对「做过题的文件」读
+// ============================================================
+var _doneStatsStamp = 0;          // markAnswersDirty / saveNote 时 +1，触发重算
+var _doneStatsCache = null;       // { stamp, rows:[{name,count,color}], total }
+var DONE_MODULE_COLORS = {
+  '常识判断':'#34d399', '政治理论':'#f87171', '言语理解':'#60a5fa', '数量关系':'#f59e0b',
+  '判断推理':'#a78bfa', '资料分析':'#38bdf8', '公基':'#818cf8', '事业单位':'#facc15',
+  '申论':'#c4b5fd', '综应':'#22d3ee', '面试':'#10b981'
+};
+var DONE_FALLBACK_COLORS = ['#f472b6','#fb923c','#4ade80','#e879f9','#facc15','#2dd4bf'];
+var DONE_ZONE_NAMES = { gk:'国省考', mk:'模考', sy:'事业单位', gj:'公基', sl:'申论', zy:'综应', ms:'面试' };
+
+function doneModuleNorm(name, zone){
+  if(!name || name==='auto' || name==='行测') name = DONE_ZONE_NAMES[zone] || '其他';
+  if(name==='言语理解与表达') name='言语理解';
+  return name;
+}
+function doneModuleColor(name, idx){
+  return DONE_MODULE_COLORS[name] || DONE_FALLBACK_COLORS[idx % DONE_FALLBACK_COLORS.length];
+}
+
+async function computeDoneStats(){
+  var byMod = {};
+  function add(name, n){
+    if(!n) return;
+    name = name || '其他';
+    byMod[name] = (byMod[name] || 0) + n;
+  }
+
+  // 申论/综应：笔记非空即「已练」，整区一档（与掌握度口径一致）
+  try{
+    if(typeof loadNotesAsync === 'function') await loadNotesAsync();
+  }catch(e){}
+  var notes = (typeof essayNotesCache === 'object' && essayNotesCache) ? essayNotesCache : {};
+  // 键形如 f<fid>_...，靠「fid 是否在该分区的 index 里」区分申论/综应
+  function countNotesInZone(zone){
+    var ids = {}; (index[zone]||[]).forEach(function(m){ ids[m.id]=1; });
+    var c = 0;
+    for(var k in notes){
+      if(!String(notes[k]||'').trim()) continue;
+      var mm = /^f([^_]+)_/.exec(k);
+      if(mm && ids[mm[1]]) c++;
+    }
+    return c;
+  }
+  byMod['申论'] = countNotesInZone('sl') || undefined;
+  byMod['综应'] = countNotesInZone('zy') || undefined;
+
+  for(var zi=0; zi<ZONE_IDS.length; zi++){
+    var zone = ZONE_IDS[zi];
+    if(zone==='sl' || zone==='zy') continue;    // 上面已按笔记口径处理
+    var list = index[zone] || [];
+    for(var mi=0; mi<list.length; mi++){
+      var m = list[mi];
+      var f = db[zone] ? db[zone][m.id] : null;
+      var keys = [];
+      if(f && f.answered){
+        var pre = 'f'+m.id+'_';
+        for(var ak in f.answered){
+          if(f.answered[ak]!==undefined && f.answered[ak]!==null && ak.indexOf(pre)===0) keys.push(ak);
+        }
+      }
+      if(!keys.length) continue;
+      if(f && f[BODY_SHELL_MARK]!==true && Array.isArray(f.questions)){
+        // ① 正文在内存：逐题精确归属
+        for(var ki=0; ki<keys.length; ki++){
+          var mm2 = /_q(\d+)$/.exec(keys[ki]);
+          var q = mm2 ? f.questions[+mm2[1]] : null;
+          add(doneModuleNorm(q && (q.bigCategory || q.category), zone), 1);
+        }
+      } else {
+        // ② 壳：先读 meta 索引逐键归属（items 里存有 进度键→模块 映射，meta 很轻；
+        //    只对做过的文件读）。注意 index.module 是「文件多数科目」，混合卷
+        //    （如模考）不能整文件归入，否则会把所有答案记到同一个模块名下。
+        // ③ meta 缺失/读取失败才退回文件级模块（单一科目文件此时仍准确）。
+        var done = false;
+        try{
+          var meta = await loadMetaIndex(zone, m.id);
+          if(meta && Array.isArray(meta.items) && meta.items.length){
+            var kmap = {};
+            meta.items.forEach(function(it){ kmap[it.k] = it.m; });
+            for(var ki3=0; ki3<keys.length; ki3++){
+              add(doneModuleNorm(kmap[keys[ki3]], zone), 1);
+            }
+            done = true;
+          }
+        }catch(e){}
+        if(!done) add(doneModuleNorm(m.module, zone), keys.length);
+      }
+    }
+  }
+  var rows = [], total = 0, fi = 0;
+  Object.keys(byMod).forEach(function(name){
+    var c = byMod[name]; if(!c) return;
+    total += c; rows.push({ name:name, count:c, color:doneModuleColor(name, fi++) });
+  });
+  rows.sort(function(a,b){ return b.count - a.count; });
+  return { rows:rows, total:total };
+}
+
+function renderDoneStats(stats){
+  var totalEl = document.getElementById('sidebarDoneTotal');
+  var rowsEl = document.getElementById('sidebarDoneRows');
+  if(!totalEl || !rowsEl) return;
+  if(!stats.rows.length){
+    totalEl.textContent = '全部分区 · 已做 0 题';
+    rowsEl.innerHTML = '<div class="sd-empty">还没有做题记录，去题库里练几题吧</div>';
+    return;
+  }
+  totalEl.textContent = '全部分区 · 已做 ' + stats.total.toLocaleString('zh-CN') + ' 题';
+  var max = stats.rows[0].count;
+  rowsEl.innerHTML = stats.rows.map(function(r){
+    var w = Math.max(4, Math.round(r.count / max * 100));
+    return '<div class="sd-row" title="'+r.name+'：'+r.count.toLocaleString('zh-CN')+' 题">'
+      + '<span class="sd-name">'+r.name+'</span>'
+      + '<div class="sd-bar"><div class="sd-fill" style="width:'+w+'%;background:'+r.color+'"></div></div>'
+      + '<span class="sd-num">'+r.count.toLocaleString('zh-CN')+'</span>'
+      + '</div>';
+  }).join('');
+}
+
+var _doneStatsRunning = false;
+async function refreshSidebarDoneStats(){
+  var card = document.getElementById('sidebarDoneCard');
+  if(!card || _doneStatsRunning) return;
+  if(_doneStatsCache && _doneStatsCache.stamp === _doneStatsStamp){
+    renderDoneStats(_doneStatsCache.stats);
+    return;
+  }
+  _doneStatsRunning = true;
+  try{
+    var stats = await computeDoneStats();
+    _doneStatsCache = { stamp:_doneStatsStamp, stats:stats };
+    renderDoneStats(stats);
+  }catch(e){
+    var rowsEl = document.getElementById('sidebarDoneRows');
+    if(rowsEl) rowsEl.innerHTML = '<div class="sd-empty">统计加载失败，重开侧边栏再试</div>';
+  }
+  _doneStatsRunning = false;
 }
 
 function saveSoundState() {
@@ -21582,6 +21751,7 @@ function openSidebar(){
     contentArea.style.boxSizing = 'border-box';
   }
   if (toggleBtn) toggleBtn.classList.add('hidden');
+  try{ refreshSidebarDoneStats(); }catch(e){}   // 打开侧边栏时刷新做题统计（缓存命中则零开销）
 }
 function closeSidebar(){
   isSidebarOpen = false;
