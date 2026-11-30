@@ -3006,7 +3006,10 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 .sidebar-tool-btn { padding:7px 4px; border:1px solid #334155; border-radius:5px; background:#0f172a; color:#e2e8f0; cursor:pointer; font-size:11px; transition:.15s; }
 .sidebar-tool-btn:hover, .sidebar-tool-btn.active { border-color:#60a5fa; background:#1e3a5f; color:#bfdbfe; }
 /* [UI 2026-12-01] 成语小助手改版：分段模式切换 + 左侧分类栏（取代横向滚动 chips）+ 紧凑统计条 */
-#chengyuApp .cy-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+#chengyuApp .cy-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+/* [UI 2026-12-01b] 动作行紧凑化：按钮不再撑满/挤到独占一行，主题超长时省略号收缩 */
+#chengyuApp .cy-actions .btn { flex:0 0 auto; padding:7px 10px; font-size:12px; white-space:nowrap; }
+#chengyuApp .cy-actions .cy-theme-wrap { flex:0 1 auto; min-width:0; max-width:100%; }
 #chengyuApp .cy-mode-tabs { display:inline-flex; gap:2px; flex-wrap:nowrap; align-items:center; margin:0; padding:3px; border:1px solid var(--border); border-radius:999px; background:var(--surface); overflow-x:auto; max-width:100%; }
 #chengyuApp .cy-mode-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:14px; }
 #chengyuApp .cy-mode-tabs .btn { border:0; background:transparent; color:var(--text); padding:7px 14px; border-radius:999px; font-size:13px; font-weight:600; white-space:nowrap; box-shadow:none; }
@@ -3044,8 +3047,8 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-meaning { color:var(--text); line-height:1.7; font-size:14px; }
 #chengyuApp .cy-tag { display:inline-block; margin-top:10px; margin-right:6px; padding:3px 8px; border-radius:99px; background:var(--light); color:var(--text); font-size:11px; }
 #chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.14); color:#7c3aed; }
-#chengyuApp .cy-theme-wrap { position:relative; display:inline-block; }
-#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border:2px solid var(--main); border-radius:10px; background:#fff; color:var(--accent-text); font-size:13px; font-weight:bold; cursor:pointer; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chengyuApp .cy-theme-wrap { position:relative; display:inline-block; min-width:0; max-width:100%; }
+#chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:4px; padding:7px 10px; border:2px solid var(--main); border-radius:10px; background:#fff; color:var(--accent-text); font-size:12px; font-weight:bold; cursor:pointer; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
 #chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
 /* [FIX 2026-12-01] 搜索头线条修复：负 margin+sticky 在 iOS 放大渲染下会把
@@ -15233,7 +15236,7 @@ function showImportProgress(text, pct){
     +'<div style="font-size:15px;font-weight:600;color:#1f2430;margin-bottom:3px;">正在导入做题备份</div>'
     +'<div style="font-size:12px;color:#9aa1ab;margin-bottom:14px;">请不要关闭页面</div>'
     +'<div style="height:8px;background:#e8ebf0;border-radius:99px;overflow:hidden;">'
-    +'<div class="ip-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#4a8cf7,#2f6fe0);transition:width .3s ease;"></div></div>'
+    +'<div class="ip-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#4a8cf7,#2f6fe0);"></div></div>'
     +'<div style="display:flex;justify-content:space-between;margin-top:10px;font-size:12px;color:#6b7280;">'
     +'<span class="ip-text">准备中…</span><span class="ip-pct">0%</span></div></div>';
   document.body.appendChild(m);
@@ -19096,8 +19099,8 @@ async function openChatHistory() {
   panel.className = 'chat-history-panel';
   let headerHtml = '<div class="chat-history-header" style="display:flex;align-items:center;gap:8px;padding:8px 10px;">';
   headerHtml += '<button class="chat-history-close" style="font-size:16px;padding:0 4px;flex-shrink:0;" onclick="this.closest(\'.chat-history-panel\').remove()">✕</button>';
-  headerHtml += '<span style="flex:1;font-size:12px;display:flex;align-items:center;justify-content:center;white-space:nowrap;">💬 对话记录 (' + keys.length + ')</span>';
-  headerHtml += '<button class="chat-history-export-btn" style="padding:4px 6px;font-size:11px;flex-shrink:0;" onclick="exportAllChats()">📥 一键导出</button>';
+  headerHtml += '<span style="flex:0 1 auto;min-width:0;font-size:12px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">💬 对话记录 (' + keys.length + ')</span>';
+  headerHtml += '<button class="chat-history-export-btn" style="padding:4px 6px;font-size:11px;flex-shrink:0;margin-left:auto;" onclick="exportAllChats()">📥 一键导出</button>';
   headerHtml += '</div>';
   let listHtml = '<div class="chat-history-list">';
   if (!keys.length) {
@@ -21036,11 +21039,9 @@ if (window.renderQuestions) window.renderQuestions();
 
     <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
       <div class="module-title" style="font-size:10px;color:#64748b;margin-bottom:4px;">📁 自定义背景音</div>
-      <div style="display:flex;gap:4px;align-items:center;">
-        <label for="customSoundInput" style="flex:1;padding:8px 12px;border:1px solid #8b5cf6;border-radius:4px;background:#0f172a;color:#a78bfa;cursor:pointer;font-size:10px;text-align:center;min-height:36px;display:flex;align-items:center;justify-content:center;">📤 上传音频</label>
-        <input type="file" id="customSoundInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" style="display:none;" onchange="uploadCustomSound(this)">
-        <button id="clearCustomSoundsBtn" style="padding:4px 8px;border:1px solid #ef4444;border-radius:4px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;min-height:36px;">🗑️</button>
-      </div>
+      <label for="customSoundInput" style="display:flex;padding:8px 12px;border:1px solid #8b5cf6;border-radius:4px;background:#0f172a;color:#a78bfa;cursor:pointer;font-size:10px;text-align:center;min-height:36px;align-items:center;justify-content:center;">📤 上传音频</label>
+      <input type="file" id="customSoundInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" style="display:none;" onchange="uploadCustomSound(this)">
+      <div style="margin-top:6px;"><button id="clearCustomSoundsBtn" style="padding:4px 8px;border:1px solid #ef4444;border-radius:4px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;min-height:36px;">🗑️</button></div>
       <div id="customSoundList" style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;max-height:80px;overflow-y:auto;"></div>
     </div>
 
