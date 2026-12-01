@@ -2536,7 +2536,7 @@ body.skin-dark .ms-record-time { color:#94a3b8 !important; }
 .en-file-item.selected{border-color:var(--main);background:rgba(91,155,213,.08);}
 body.skin-dark .en-file-item{background:#0f172a;border-color:#334155;}
 body.skin-dark .en-file-item.selected{background:rgba(91,155,213,.15);}
-.en-file-checkbox{flex-shrink:0;width:18px;height:18px;accent-color:var(--main);cursor:pointer;}
+.en-file-checkbox{flex-shrink:0;width:18px;height:18px;accent-color:var(--accent-text);cursor:pointer;}
 .en-file-info{flex:1;cursor:pointer;min-width:0;}
 .en-file-title{font-weight:600;font-size:14px;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 body.skin-dark .en-file-title{color:#e2e8f0;}
@@ -15073,16 +15073,16 @@ function exportBackup(){
   ov.style.cssText = 'position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--overlay);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
   const boxes = ZONE_IDS.map(z =>
     '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;">'+
-    '<input type="checkbox" class="bk-zone-pick" value="'+z+'"'+(z===cur?' checked':'')+'>'+zoneNameOf(z)+'</label>'
+    '<input type="checkbox" class="bk-zone-pick" value="'+z+'"'+(z===cur?' checked':'')+' style="accent-color:var(--accent-text);">'+zoneNameOf(z)+'</label>'
   ).join('');
   const box = document.createElement('div');
   box.className = 'inline-confirm-box';
   box.style.width = 'min(320px,100%)';
   box.innerHTML =
     '<div style="font-weight:700;font-size:16px;margin-bottom:12px;">导出备份范围</div>'+
-    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="all" checked>全库导出（所有分区）</label>'+
-    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="cur">仅当前分区（'+zoneNameOf(cur)+'）</label>'+
-    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="pick">自选分区：</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="all" checked style="accent-color:var(--accent-text);">全库导出（所有分区）</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="cur" style="accent-color:var(--accent-text);">仅当前分区（'+zoneNameOf(cur)+'）</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="pick" style="accent-color:var(--accent-text);">自选分区：</label>'+
     '<div style="margin:2px 0 8px 24px;">'+boxes+'</div>'+
     '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">'+
     '<button class="btn btn-outline" id="bkScopeCancel" type="button">取消</button>'+
