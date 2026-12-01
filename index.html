@@ -1259,6 +1259,15 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
 #qfSourcePanel .qf-opt { padding: 8px 10px; font-size: 13px; align-items: center; }
 #qfSourcePanel .qf-name { line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 #qfSourcePanel .qf-cnt { flex: 0 0 auto; }
+#qfSourcePanel .qf-sact {
+  flex: 0 0 auto; display: none; padding: 2px 2px 4px;
+}
+#qfSourcePanel .qf-sact.on { display: block; }
+/* 复用 .qf-pgbtn 的皮（含 body.skin-dark 覆盖），只把宽度撑满、字号收一点 */
+#qfSourcePanel .qf-selall {
+  display: block; width: 100%; min-width: 0; height: 32px;
+  font-size: 12.5px; line-height: 30px;
+}
 #qfSourcePanel .qf-spager {
   flex: 0 0 auto; display: none; align-items: center; gap: 6px;
   padding: 7px 2px 1px; margin-top: 3px;
@@ -16987,6 +16996,7 @@ function qfCloseOtherPanels(keepEl){
   panel.setAttribute('aria-multiselectable', 'true');
   panel.innerHTML = '<div class="qf-shead"><input type="search" class="qf-search-input"'
     + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源"></div>'
+    + '<div class="qf-sact" role="group" aria-label="搜索结果批量选择"></div>'
     + '<div class="qf-slist"></div>'
     + '<div class="qf-spager" role="group" aria-label="来源翻页"></div>';
   document.body.appendChild(panel);
@@ -16994,6 +17004,7 @@ function qfCloseOtherPanels(keepEl){
   qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥 */
 
   var searchEl = panel.querySelector('.qf-search-input');
+  var actEl = panel.querySelector('.qf-sact');
   var listEl = panel.querySelector('.qf-slist');
   var pagerEl = panel.querySelector('.qf-spager');
   var keyword = '';
@@ -17031,6 +17042,29 @@ function qfCloseOtherPanels(keepEl){
     return out;
   }
 
+  /* [FEATURE 2026-12-01b] 搜索命中后的「全选结果」操作条。
+     用户诉求：搜到一堆来源时能一键勾上**这些命中的**，而不是一键把全部来源全选。
+     因此只在关键词非空时出现；作用范围 = 当前关键词下的全部命中（跨页），
+     已选的其他来源原样保留；再次点击 = 取消这批命中项的勾选。 */
+  function hitsAllSelected(rows, cur){
+    if(!rows.length) return false;
+    for(var i = 0; i < rows.length; i++){ if(cur.indexOf(rows[i].v) < 0) return false; }
+    return true;
+  }
+  function renderAct(rows, cur){
+    if(!keyword.trim() || !rows.length){
+      actEl.classList.remove('on');
+      actEl.innerHTML = '';
+      return;
+    }
+    var on = hitsAllSelected(rows, cur);
+    actEl.classList.add('on');
+    actEl.innerHTML = '<button type="button" class="qf-pgbtn qf-selall" data-act="cur"'
+      + ' aria-pressed="' + (on ? 'true' : 'false') + '">'
+      + (on ? '取消选中结果 · ' + rows.length + ' 项' : '全选结果 · ' + rows.length + ' 项')
+      + '</button>';
+  }
+
   function renderList(){
     var rows = collect();
     var cur = curList();
@@ -17056,6 +17090,7 @@ function qfCloseOtherPanels(keepEl){
         + '<span class="qf-cnt">' + r.c + '题</span></div>';
     }).join('');
     if(!rows.length) html += '<div class="qf-empty">没有匹配的来源</div>';
+    renderAct(rows, cur);
     listEl.innerHTML = html;
     listEl.scrollTop = keepScroll;
 
@@ -17116,6 +17151,29 @@ function qfCloseOtherPanels(keepEl){
     page += (b.getAttribute('data-pg') === 'next' ? 1 : -1);
     renderList();
     listEl.scrollTop = 0;
+  });
+
+  /* 「全选结果」：只增删当前关键词命中的来源，其他已选项不动。面板保持打开。 */
+  actEl.addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.qf-selall') : null;
+    if(!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var rows = collect();
+    if(!rows.length) return;
+    var cur = curList().slice();
+    if(hitsAllSelected(rows, cur)){
+      var drop = {};
+      rows.forEach(function(r){ drop[r.v] = 1; });
+      cur = cur.filter(function(v){ return !drop[v]; });
+    }else{
+      rows.forEach(function(r){ if(cur.indexOf(r.v) < 0) cur.push(r.v); });
+    }
+    syncState(cur);
+    currentPage = 1;
+    try{ saveView(); }catch(e){}
+    try{ if(typeof refreshFilterCounters === 'function') refreshFilterCounters(); }catch(e){}
+    try{ renderQuestions(); }catch(e){}
+    renderList();
   });
 
   listEl.addEventListener('click', function(e){
