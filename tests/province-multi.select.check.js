@@ -250,12 +250,17 @@ const act = (p, a) => p.evaluate(a => {
   console.log('  切分区往返:', JSON.stringify({ prov: s7.prov.slice(0, 30), year: s7.year, n: s7.n }));
   check('⑥ 切分区往返后地区集合不变', s7.prov === before, before.slice(0, 30) + ' vs ' + s7.prov.slice(0, 30));
 
-  // ⑦ 点外部关闭
+  // ⑦ 点空白不关闭，只有再点地区格才关闭（2026-12-01 用户要求）
   await openProvincePanel(p);
   check('⑦ 面板已打开', await panelOpen(p));
   await p.mouse.click(30, 30);
   await sleep(400);
-  check('⑦ 点面板外部后面板收起', !(await panelOpen(p)));
+  check('⑦ 点面板外部后仍打开', await panelOpen(p));
+  /* 「再点同一个按钮才关」由 tests/picker-click-outside-no-close.check.js 专项覆盖；
+     这里实测到「点空白不关」即可，随后用 Esc 收掉，避免面板挡住后续点击。 */
+  await p.keyboard.press('Escape');
+  await sleep(400);
+  check('⑦ Esc 能收起面板', !(await panelOpen(p)));
   await openProvincePanel(p);
   await p.keyboard.press('Escape');
   await sleep(300);

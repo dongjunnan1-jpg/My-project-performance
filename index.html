@@ -14054,6 +14054,9 @@ function switchFile(id){
 }
 function switchZone(z){
   stopSpeaking();
+  /* [FEATURE 2026-12-01] 切分区先收掉所有筛选面板：面板已改成「点空白不关」，
+     不收的话切完分区还挂着上一个分区的年份/来源列表，看着像没切成功。 */
+  try{ if(typeof qfCloseAllPanels === 'function') qfCloseAllPanels(); }catch(e){}
   /* [FIX 2026-11-07b] 切换分区也要盖「正在加载」。
      原因：本函数会先丢掉目标分区的视图与正文（下一段 release*），新视图只能异步重建；
      而 body 的分区类、主题、筛选栏状态在本函数里已经立刻切成新分区，列表 DOM 却还是
@@ -16685,6 +16688,16 @@ function qfCloseOtherPanels(keepEl){
     if(p.el.classList.contains('open')) p.close();
   }
 }
+/* [FEATURE 2026-12-01] 关闭所有筛选面板。2026-12-01 起「点空白 / 滚动」都不再关面板，
+   只剩「再点原按钮」和 Esc 两条路径，切换分区就成了唯一会让面板挂着旧数据的地方，
+   所以 switchZone 开头显式收一次（这不算误触，属于换场景）。 */
+function qfCloseAllPanels(){
+  for(var i = 0; i < QF_PANEL_CLOSERS.length; i++){
+    var p = QF_PANEL_CLOSERS[i];
+    if(p.el && p.el.classList.contains('open')) p.close();
+  }
+}
+window.qfCloseAllPanels = qfCloseAllPanels;
 
 (function installMultiPickers(){
   var bar = document.getElementById('filterBar');
@@ -16953,15 +16966,10 @@ function qfCloseOtherPanels(keepEl){
       if((atTop && dy > 0) || (atBottom && dy < 0)) e.preventDefault();
     }, { passive: false });
 
-    /* 点面板外部关闭：用 pointerdown 捕获阶段，避免被题目卡片等处的 stopPropagation 吞掉
-       （实测 click 冒泡监听在桌面端点外部关不掉）。点该格本身要放行，交给上面的 toggle。
-       两个面板各自注册一个：点年份格时地区面板会在这里被关掉，反之亦然。 */
-    document.addEventListener('pointerdown', function(e){
-      if(!panel.classList.contains('open')) return;
-      if(panel.contains(e.target)) return;
-      if(hitSelect(e.clientX, e.clientY)) return;
-      closePanel();
-    }, true);
+    /* [FIX 2026-12-01] 点空白处不再关闭面板。用户要求：筛选栏九个面板一律
+       「再点原来那个按钮才收起，点别处不关」，手机上点空白很容易误触关掉。
+       面板之间仍然互斥：打开另一个筛选面板会先把它关掉（qfCloseOtherPanels）。
+       页面滚动时下面改成重贴位置，也不再收起。 */
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePanel(); });
 
     /* 只有「宽度变了」（横竖屏 / 窗口缩放）才必须收起；
@@ -16977,14 +16985,14 @@ function qfCloseOtherPanels(keepEl){
       placePanel();
     });
 
-    /* 页面滚动：面板内滚动一律放行；页面真的滚了就收起（用户是在看别的，不是在勾选项）。 */
+    /* 页面滚动：面板内滚动一律放行；页面真的滚了就把面板重贴到按钮上（不再收起）。 */
     window.addEventListener('scroll', function(e){
       if(!panel.classList.contains('open')) return;
       var t = e.target;
       if(t === panel) return;
       if(t && t.nodeType === 1 && panel.contains(t)) return;   /* 面板内的子元素滚动 */
       if(Date.now() < silentUntil) return;                     /* 自己重排引起的夹取滚动 */
-      closePanel();
+      placePanel();
     }, { passive: true, capture: true });
 
     /* 各处重建 select 的 options 后摘要文本会丢，返回一个同步入口给重建处调用 */
@@ -17227,12 +17235,8 @@ function qfCloseOtherPanels(keepEl){
   searchEl.addEventListener('focus', function(){ typing = true; });
   searchEl.addEventListener('blur', function(){ typing = false; });
 
-  document.addEventListener('pointerdown', function(e){
-    if(!panel.classList.contains('open')) return;
-    if(panel.contains(e.target)) return;
-    if(hitInput(e.clientX, e.clientY)) return;
-    closePanel();
-  }, true);
+  /* [FIX 2026-12-01] 点空白处不再关闭面板：只有再点「全部来源」这一格才收起
+     （用户要求，和年份/地区等九个筛选面板统一）。滚动改成重贴位置，见下面 scroll 监听。 */
   document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closePanel(); });
 
   /* 与 .qf-panel 其余实例一致：宽度变了收起，只变高度重贴，页面真滚才收起。
@@ -17246,12 +17250,13 @@ function qfCloseOtherPanels(keepEl){
     if(dw > 2 && !typing){ closePanel(); return; }
     placePanel();
   });
+  /* 页面滚动：面板内滚动放行；页面真的滚了就把面板重贴到「全部来源」格上，不再收起
+     （原先一滚就关，配合「点空白不关」的新交互会显得自相矛盾）。 */
   window.addEventListener('scroll', function(e){
     if(!panel.classList.contains('open')) return;
     var t = e.target;
     if(t === panel || (t && t.nodeType === 1 && panel.contains(t))) return;
-    if(typing){ placePanel(); return; }
-    closePanel();
+    placePanel();
   }, { passive: true, capture: true });
   /* 手机键盘弹起/收起会改 visualViewport 尺寸，重贴一次保证面板不被顶出可视区 */
   if(window.visualViewport){
@@ -17388,16 +17393,8 @@ function qfCloseOtherPanels(keepEl){
       if((atTop && dy > 0) || (atBottom && dy < 0)) e.preventDefault();
     }, { passive: false });
 
-    document.addEventListener('pointerdown', function(e){
-      if(!panel.classList.contains('open')) return;
-      if(panel.contains(e.target)) return;
-      var sel = selById(id);
-      if(sel){
-        var r = sel.getBoundingClientRect();
-        if(e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
-      }
-      close();
-    }, true);
+    /* [FIX 2026-12-01] 点空白处不再关闭：只有再点原来那个格子才收起（九个面板统一口径）。
+       面板互斥仍由 qfCloseOtherPanels 保证。 */
     document.addEventListener('keydown', function(e){ if(e.key === 'Escape') close(); });
 
     var _lastW = window.innerWidth;
@@ -17417,7 +17414,8 @@ function qfCloseOtherPanels(keepEl){
       if(t === panel) return;
       if(t && t.nodeType === 1 && panel.contains(t)) return;
       if(Date.now() < o.silentUntil) return;
-      close();
+      var sel = selById(id);
+      if(sel) qfPlacePanel(sel, panel);   /* 滚动只重贴，不收起（2026-12-01 起九个面板统一） */
     }, { passive: true, capture: true });
   }
 
@@ -25896,14 +25894,14 @@ window.mlImport = async function(input){
     var t = e.target;
     if(t === panel) return;
     if(t && t.nodeType === 1 && panel.contains(t)) return;
-    closePanel();
+    placePanel();   /* 滚动只重贴，不收起（2026-12-01 起九个面板统一） */
   }, { passive: true, capture: true });
 
   btn.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); togglePanel(); });
   // 点击面板内部不关闭
   panel.addEventListener('click', function(ev){ ev.stopPropagation(); });
-  // 点击外部关闭
-  document.addEventListener('click', function(){ if(panel.classList.contains('open')) closePanel(); });
+  /* [FIX 2026-12-01] 原先这里挂着「点页面任何地方都关」的 click 监听，删掉：
+     排序/正确率面板同样只有再点自己的按钮才收起。 */
   document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape') closePanel(); });
 
   // 选项点击：写回 filterState，并触发与原生下拉一致的刷新流程

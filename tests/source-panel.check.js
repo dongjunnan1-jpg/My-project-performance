@@ -13,7 +13,7 @@
  *   ④ 面板顶部有搜索框，输入关键词后列表只剩匹配项；
  *   ⑤ 点一项 → filterState.source 生效、input.value 同步、题目数变对、面板保持打开（多选）；
  *   ⑥ 再点另一项 → 两个来源并集；点「全部来源」→ 清空；
- *   ⑦ 页面滚动 → 面板收起；
+ *   ⑦ 页面滚动 → 面板不收起（2026-12-01 起滚动只重贴位置）；
  *   ⑧ 全程无 JS 报错。
  *
  * 跑法：
@@ -132,7 +132,7 @@ const items = p => p.evaluate(() => {
   const open1 = await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open'));
   check('② 点击来源格弹出 #qfSourcePanel', open1);
   const srcR = await rectOf(p, '#qfSourcePanel.open');
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
   await p.evaluate(() => document.getElementById('yearFilter').scrollIntoView({ block: 'center' }));
   await sleep(250);
@@ -147,7 +147,7 @@ const items = p => p.evaluate(() => {
   check('② 与年份面板同宽', !!srcR && srcR.w === yearR.w, (srcR && srcR.w) + ' vs ' + yearR.w);
   check('② 与年份面板左边缘一致（居中）', !!srcR && Math.abs(srcR.left - yearR.left) <= 1,
     (srcR && srcR.left) + ' vs ' + yearR.left);
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
 
   // ③ 只列有题来源
@@ -167,7 +167,7 @@ const items = p => p.evaluate(() => {
     window._sourceCount = window._sourceCount || {};
     window._sourceCount['2019年零题来源测试'] = 0;
   });
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(250);
   await openSourcePanel(p);
   list = await items(p);
@@ -257,14 +257,19 @@ const items = p => p.evaluate(() => {
     cleared.source === 'all' && cleared.n === 40 && cleared.inputVal === '',
     JSON.stringify(cleared));
 
-  // ⑦ 滚动关闭（⑥ 结束时面板还开着，先点空白处收起再重开）
-  await p.mouse.click(5, 5);
+  // ⑦ 滚动不收起（2026-12-01 起：点空白、滚页面都不关，只有再点来源格才关）
+  await p.keyboard.press('Escape');
   await sleep(250);
   await openSourcePanel(p);
   check('⑦ 重新打开成功', await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open')));
   await p.evaluate(() => window.scrollBy(0, 300));
   await sleep(500);
-  check('⑦ 页面滚动后收起', await p.evaluate(() => !document.querySelector('#qfSourcePanel.open')));
+  check('⑦ 页面滚动后面板不收起', await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open')));
+  check('⑦ 滚动后面板仍贴在来源格下方', await p.evaluate(() => {
+    const inp = document.getElementById('sourceFilter').getBoundingClientRect();
+    const pn = document.querySelector('#qfSourcePanel').getBoundingClientRect();
+    return Math.abs(pn.top - (inp.bottom + 6)) <= 3;
+  }));
 
   /* ⑨ 外观：来源格必须和其它筛选格一样带下拉箭头（图标 + caret 两张背景图），
      且左右 padding 要为它们留位。padding 那两条曾被 .mobile-mode 前缀的

@@ -100,7 +100,7 @@ const clickByBox = async (p, sel) => {
     const { p, errs } = await boot(b, 390, 844, fixture);
     await clickByBox(p, '#yearFilter');
     const yearR = await rectOf(p, '.qf-panel.open');
-    await p.mouse.click(5, 5);
+    await p.keyboard.press('Escape');
     await sleep(300);
     await clickByBox(p, '#sfMultiBtn');
     const sortR = await rectOf(p, '#sfMultiPanel.open');
@@ -124,12 +124,12 @@ const clickByBox = async (p, sel) => {
     check('④ 选「正确率高到低」写入 filterState 并收起面板',
       st.sortBy === 'ratioDesc' && !st.open, JSON.stringify(st));
 
-    // ⑤ 滚动关闭
+    // ⑤ 滚动不关闭（2026-12-01 起九个筛选面板都只有再点自己按钮才关）
     await clickByBox(p, '#sfMultiBtn');
     check('⑤ 重新打开成功', await p.evaluate(() => !!document.querySelector('#sfMultiPanel.open')));
     await p.evaluate(() => window.scrollBy(0, 300));
     await sleep(500);
-    check('⑤ 页面滚动后排序面板收起', await p.evaluate(() => !document.querySelector('#sfMultiPanel.open')));
+    check('⑤ 页面滚动后排序面板不收起', await p.evaluate(() => !!document.querySelector('#sfMultiPanel.open')));
 
     check('⑥ 手机无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
     await p.close();

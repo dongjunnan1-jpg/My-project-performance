@@ -175,13 +175,13 @@ const onChips = p => p.evaluate(() => {
   check('① 初始没有就地提示条', await p.evaluate(() => !document.querySelector('.qf-panel.open .qf-note')));
 
   // ② 只在年份面板追加
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
   await openPanel(p, 'provinceFilter');
   const provInfo = await quickInfo(p);
   check('② 地区面板没有快捷按钮', !!provInfo && provInfo.quick.length === 0,
     provInfo && JSON.stringify(provInfo.labels));
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
 
   // ③ 点 3年

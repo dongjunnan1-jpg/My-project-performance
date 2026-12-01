@@ -14,7 +14,7 @@
  *   ④ 点一项 = 选中 + 触发原 change（filterState 更新、题目列表重绘）+ 面板关闭；
  *      再打开时该项带 .selected；点面板头部「全部模块」回到 all；
  *   ⑤ 做题状态下拉同样走这套面板，选中后 filterState.status 生效；
- *   ⑥ 面板打开时页面滚动 → 面板收起（与年份面板一致）；
+ *   ⑥ 面板打开时页面滚动 → 面板不收起（2026-12-01 起九个面板统一）；
  *   ⑦ 动态插入的 select（模拟申论 / 综应 rebuild）也能被接管；
  *   ⑧ 全程无 JS 运行时报错。
  *
@@ -232,13 +232,17 @@ async function main() {
       check('选「只显示未做」→ filterState.status = unanswered', false, 'option missing');
     }
 
-    // 滚动收起
+    // 滚动不收起（2026-12-01 起滚动只重贴位置）
     await tap(p, 'moduleFilter');
     const beforeScroll = await p.evaluate(() => document.getElementById('moduleFilterPanel').classList.contains('open'));
     await p.evaluate(() => window.scrollBy(0, 260));
     await sleep(500);
     const afterScroll = await p.evaluate(() => document.getElementById('moduleFilterPanel').classList.contains('open'));
-    check('面板打开时页面滚动 → 面板收起', beforeScroll === true && afterScroll === false);
+    check('面板打开时页面滚动 → 面板不收起', beforeScroll === true && afterScroll === true);
+
+    // 先收掉上一步留着打开的面板（2026-12-01 起滚动不再自动关，面板会挡住新格子）
+    await p.keyboard.press('Escape');
+    await sleep(300);
 
     // 动态 select（模拟申论 / 综应 updateEssaySelects 插入的控件）
     const dyn = await p.evaluate(() => {

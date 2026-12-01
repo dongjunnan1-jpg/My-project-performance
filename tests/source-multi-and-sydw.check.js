@@ -139,7 +139,7 @@ function buildFixture() {
   check('③ 省考下来源面板已打开', srcUnderShengkao === 'open', srcUnderShengkao);
   check('③ 面板含省考卷', srcList.includes(SRC_B), JSON.stringify(srcList));
   check('③ 面板不含事业单位卷', !srcList.includes(SRC_C), JSON.stringify(srcList));
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
   await setSel('provinceFilter', 'all');
   await sleep(600);
@@ -190,7 +190,7 @@ function buildFixture() {
     st.src === 'all' && st.n === 15 && st.val === '', JSON.stringify(st));
 
   // 关闭面板（点空白处）
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(300);
 
   // ---------- ⑤ 无 JS 报错 ----------

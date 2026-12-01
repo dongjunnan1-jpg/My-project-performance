@@ -225,7 +225,7 @@ const clickPager = async (p, which) => {
   // ⑥ 搜索 → 分页条隐藏（⑧ 后面板还开着，先点空白收起再重开）
   await p.evaluate(() => { filterState.source = 'all'; document.getElementById('sourceFilter').value = ''; renderQuestions(); });
   await sleep(300);
-  await p.mouse.click(5, 5);
+  await p.keyboard.press('Escape');
   await sleep(250);
   await openPanel(p);
   let s1 = await panelState(p);
@@ -242,7 +242,7 @@ const clickPager = async (p, which) => {
   check('⑥ 结果不足 20 条时分页条隐藏', s1.pagerShown === false);
 
   // ⑦ 关闭再打开 → 第 1 页、搜索框清空
-  await p.evaluate(() => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+  await p.keyboard.press('Escape');
   await sleep(250);
   await openPanel(p);
   const s2 = await panelState(p);
@@ -265,14 +265,14 @@ const clickPager = async (p, which) => {
   check('⑬ 搜索框聚焦时滚动/尺寸变化不关面板', openedBefore && openedAfter,
     openedBefore + ' → ' + openedAfter);
 
-  // ⑭ 失焦后页面滚动仍会收起（保留原有「滚页面收面板」行为）
+  // ⑭ 失焦 + 页面滚动：仍不收起（2026-12-01 起滚动只重贴，不再关面板）
   await p.evaluate(() => {
     document.querySelector('#qfSourcePanel.open .qf-search-input').blur();
     window.dispatchEvent(new Event('scroll'));
   });
   await sleep(300);
-  check('⑭ 失焦后滚动仍会收起面板',
-    !(await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open'))));
+  check('⑭ 失焦后滚动仍不收起面板',
+    await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open')));
 
   // ⑩ 无报错
   check('⑩ 全程无 JS 报错', errs.length === 0, errs.join(' | '));
