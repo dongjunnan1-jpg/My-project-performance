@@ -812,7 +812,11 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .pp-date-input { padding: 3px 6px; border: 1px solid var(--light); border-radius: 6px; font-size: 13px; }
 .pp-mini-btn { background: var(--light); border: none; border-radius: 6px; padding: 3px 8px; font-size: 12px; cursor: pointer; color: var(--deep); }
 .pp-mini-btn:hover { background: var(--mid); color: var(--on-main); }
-.q-fav { cursor: pointer; font-size: 16px; margin-left: 6px; user-select: none; display: inline-block; }
+/* [FAV 2026-12-01] 收藏星与旁边 🔊 语音讲解按钮（.q-speak-btn，32×32 圆形 15px）同规格：
+   用户明确要求两个图标比例大小一致。原 16px 裸字符改为同款圆形按钮壳。 */
+.q-fav { cursor: pointer; width:32px; height:32px; margin-left:6px; padding:0; border:1px solid var(--main); border-radius:50%; background:#fff; color:var(--deep); font-size:15px; line-height:1; user-select:none; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .15s, transform .15s; }
+.q-fav:hover { background:var(--light); transform:scale(1.06); }
+.q-fav.faved { color:var(--main); }
 /* 含评论徽章：颜色跟主题走（--deep / --light 都是主题变量，深浅两套都读得清） */
 .q-title .q-cmt { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:10px;
   font-size:11.5px; font-weight:600; color:var(--deep); background:var(--light);
