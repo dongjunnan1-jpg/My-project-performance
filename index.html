@@ -3150,6 +3150,19 @@ body.skin-shenburen #toolFullscreen .tool-muted { color:#8a7a4a; }
 #chengyuApp .cy-theme-btn { display:inline-flex; align-items:center; gap:4px; padding:7px 10px; border:2px solid var(--main); border-radius:10px; background:#fff; color:var(--accent-text); font-size:12px; font-weight:bold; cursor:pointer; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #chengyuApp .cy-theme-btn:hover { border-color:var(--main); }
 #chengyuApp .cy-theme-caret { font-size:10px; opacity:.7; font-style:normal; }
+/* [FIX 2026-12-01d] 暗夜皮肤成语小助手适配：计数/标签/主题按钮/背诵答案区提亮。
+   根因：--light 在暗夜下仍是浅蓝 #dbeafe，而 --text 变浅色 ⇒ cy-tag、cy-recite-answer
+   变成「浅底浅字」；cy-n 的 opacity:.75 与 cy-hot 的深琥珀 #b45309 在深底上发暗。 */
+body.skin-dark #chengyuApp .cy-category-list .btn .cy-n { opacity:1; color:#c9d6e6; }
+body.skin-dark #chengyuApp .cy-category-list .btn.btn-primary .cy-n { color:#f0f6fc; }
+body.skin-dark #chengyuApp .cy-category-list .btn.cy-hot { color:#fdba74; background:rgba(245,158,11,0.16); border-color:rgba(251,146,60,0.65); }
+body.skin-dark #chengyuApp .cy-category-list .btn.cy-hot .cy-n { color:#fcd34d; }
+body.skin-dark #chengyuApp .cy-tag { background:rgba(143,193,237,0.16); color:#a9ccef; border:1px solid rgba(143,193,237,0.3); }
+body.skin-dark #chengyuApp .cy-theme-tag { background:rgba(167,139,250,0.22); color:#c4b5fd; }
+body.skin-dark #chengyuApp .cy-theme-btn { background:var(--surface); border-color:var(--border); color:#8fc1ed; }
+body.skin-dark #chengyuApp .cy-recite-answer { background:#243044; color:#e6edf5; }
+body.skin-dark #chengyuApp .cy-mode-tabs .btn:hover,
+body.skin-dark #chengyuApp .cy-category-list .btn:hover { background:rgba(255,255,255,0.06); }
 /* [FIX 2026-12-01] 搜索头线条修复：负 margin+sticky 在 iOS 放大渲染下会把
    border-bottom 断成几截（实测截图），改成不用分隔线——搜索框自身圆角边框即分隔；
    sticky 也取消（主题最多几十条，无需吸顶）。
