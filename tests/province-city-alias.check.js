@@ -145,7 +145,11 @@ const texts = p => p.evaluate(() => {
   check('B2 地区未知只剩「联考 + 北海机构 + 空 source」3 题', t['地区未知'] && t['地区未知'].n === fx.unknown, t['地区未知'] && t['地区未知'].n);
   check('B3 北京 1 题', t['北京'] && t['北京'].n === fx.bj, t['北京'] && t['北京'].n);
   check('B4 国考 1 题', t['国考'] && t['国考'].n === fx.gk, t['国考'] && t['国考'].n);
-  check('B5 省考 == 全部 - 国考', t['省考'] && t['省考'].n === fx.total - fx.gk, t['省考'] && t['省考'].n);
+  /* [FIX 2026-12-01] 省考 = 全部 - 国考 - 事业单位卷（事业单位卷单列聚合项，不再混入省考）。
+     本夹具里北海航海保障中心事业单位卷 1 题就是事业单位卷。 */
+  const sydwN = (t['事业单位'] && t['事业单位'].n) || 0;
+  check('B5 省考 == 全部 - 国考 - 事业单位',
+    t['省考'] && t['省考'].n === fx.total - fx.gk - sydwN, t['省考'] && t['省考'].n);
 
   // —— C：点进去看内容 ——
   const pick = async (val) => {
@@ -174,11 +178,18 @@ const texts = p => p.evaluate(() => {
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await sleep(700);
-  const provKeys = Object.keys(t2).filter(k => k !== '省考' && k !== '国考' && k !== '地区未知');
+  const provKeys = Object.keys(t2).filter(k => k !== '省考' && k !== '国考' && k !== '地区未知' && k !== '事业单位');
   const sumProv = provKeys.reduce((s, k) => s + (t2[k].n || 0), 0) + (t2['地区未知'] ? t2['地区未知'].n : 0);
-  check('D1 各省相加 + 地区未知 == 省考', sumProv === (t2['省考'] && t2['省考'].n), sumProv + ' vs ' + (t2['省考'] && t2['省考'].n));
+  /* [FIX 2026-12-01] 新账目：省份与地区未知仍包含事业单位卷（单省筛选行为不变），
+     所以 各省相加 + 地区未知 + 国考 == 全部；省考（排除事业单位卷）不再等于各省相加。 */
+  const totalAll = await p.evaluate(() => getZoneQuestions('gk', '__all__').length);
+  check('D1 各省相加 + 地区未知 + 国考 == 全部',
+    sumProv + (t2['国考'] ? t2['国考'].n : 0) === totalAll,
+    sumProv + '+' + (t2['国考'] ? t2['国考'].n : 0) + ' vs ' + totalAll);
   const total = await p.evaluate(() => getFiltered(true).length);
-  check('D2 省考 + 国考 == 全部', (t2['省考'].n + t2['国考'].n) === total, t2['省考'].n + '+' + t2['国考'].n + ' vs ' + total);
+  check('D2 省考 + 国考 + 事业单位 == 全部',
+    (t2['省考'].n + t2['国考'].n + (t2['事业单位'] ? t2['事业单位'].n : 0)) === total,
+    t2['省考'].n + '+' + t2['国考'].n + '+' + (t2['事业单位'] ? t2['事业单位'].n : 0) + ' vs ' + total);
 
   check('E1 无 JS 报错', errs.length === 0, errs.join(' | '));
 

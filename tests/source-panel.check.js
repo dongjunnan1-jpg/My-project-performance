@@ -11,8 +11,8 @@
  *   ② 点它能弹出 #qfSourcePanel，位置与年份面板一致（手机居中同宽同左）；
  *   ③ 列表只含有题来源：注入一个 0 题来源后它不出现；每项都带「N题」；
  *   ④ 面板顶部有搜索框，输入关键词后列表只剩匹配项；
- *   ⑤ 点一项 → filterState.source 生效、input.value 同步、题目数变对、面板收起；
- *   ⑥ 再打开时该项 selected；点「全部来源」→ source 回到 all；
+ *   ⑤ 点一项 → filterState.source 生效、input.value 同步、题目数变对、面板保持打开（多选）；
+ *   ⑥ 再点另一项 → 两个来源并集；点「全部来源」→ 清空；
  *   ⑦ 页面滚动 → 面板收起；
  *   ⑧ 全程无 JS 报错。
  *
@@ -208,14 +208,41 @@ const items = p => p.evaluate(() => {
   check('⑤ filterState.source 生效', after.source === target, after.source);
   check('⑤ input.value 已同步（其它逻辑仍读它）', after.inputVal === target, after.inputVal);
   check('⑤ 题目数 = 10', after.n === 10, String(after.n));
-  check('⑤ 选完自动收起', after.open === false);
+  /* [FEATURE 2026-12-01] 多选交互：面板保持打开，方便连续勾选 */
+  check('⑤ 面板保持打开', after.open === true);
 
-  // ⑥ 重开时选中态 / 全部来源
-  await openSourcePanel(p);
+  // ⑥ 多选：清掉搜索词 → 再点另一项 → 并集；点「全部来源」→ 清空
+  /* [FEATURE 2026-12-01] 多选下面板不再收起，④ 的搜索词「江苏」还挂着，
+     会把候选压到只剩 1 个 —— 先清空搜索再选第二个。 */
+  await p.evaluate(() => {
+    const el = document.querySelector('#qfSourcePanel.open .qf-search-input');
+    el.value = '';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await sleep(350);
   const list2 = await items(p);
-  check('⑥ 重开时该项带 selected',
-    list2.some(i => i.v === target && i.selected === true),
-    JSON.stringify(list2.filter(i => i.selected).map(i => i.v)));
+  const second = list2.filter(i => i.v && i.v !== target)[0].v;
+  const secondCnt = list2.filter(i => i.v === second)[0].cnt || 0;
+  const targetCnt = list2.filter(i => i.v === target)[0].cnt || 0;
+  await p.evaluate(v => {
+    const o = [...document.querySelectorAll('#qfSourcePanel.open .qf-opt')].find(x => x.getAttribute('data-v') === v);
+    if (o) o.click();
+  }, second);
+  await sleep(800);
+  const multi = await p.evaluate(() => ({
+    source: filterState.source,
+    inputVal: document.getElementById('sourceFilter').value,
+    n: getFiltered().length
+  }));
+  console.log('  多选第二个:', JSON.stringify(multi));
+  check('⑥ 两个来源并集写入', multi.source === target + ',' + second, multi.source);
+  check('⑥ 摘要「已选2个来源」', multi.inputVal === '已选2个来源', multi.inputVal);
+  check('⑥ 题目数 = 两来源之和 ' + (targetCnt + secondCnt),
+    multi.n === targetCnt + secondCnt, String(multi.n));
+  const selNow = await items(p);
+  check('⑥ 面板里两项都带 selected',
+    selNow.filter(i => i.v === target || i.v === second).every(i => i.selected === true),
+    JSON.stringify(selNow.filter(i => i.selected).map(i => i.v)));
   await p.evaluate(() => {
     const o = [...document.querySelectorAll('#qfSourcePanel.open .qf-opt')].find(x => x.getAttribute('data-v') === '');
     if (o) o.click();
@@ -230,7 +257,9 @@ const items = p => p.evaluate(() => {
     cleared.source === 'all' && cleared.n === 40 && cleared.inputVal === '',
     JSON.stringify(cleared));
 
-  // ⑦ 滚动关闭
+  // ⑦ 滚动关闭（⑥ 结束时面板还开着，先点空白处收起再重开）
+  await p.mouse.click(5, 5);
+  await sleep(250);
   await openSourcePanel(p);
   check('⑦ 重新打开成功', await p.evaluate(() => !!document.querySelector('#qfSourcePanel.open')));
   await p.evaluate(() => window.scrollBy(0, 300));

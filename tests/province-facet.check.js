@@ -21,12 +21,40 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 
 const APP = 'file://' + encodeURI(path.join(__dirname, '..', 'index.html'));
-const MK_FILE = process.env.MK_FILE
-  || '/Users/helium/Library/Mobile Documents/com~apple~CloudDocs/题库/总库/粉笔模考/模考第四十三季-省考下半年第三十五季_收藏题_已分类_246题_20261115.json';
-const SY_FILE = process.env.SY_FILE
-  || '/Users/helium/Library/Mobile Documents/com~apple~CloudDocs/题库/总库/事业单位总库/事业单位_2025-2026_5249题.json';
+
+/* [2026-12-01] 原夹具（总库/粉笔模考/…246题）已随题库重排移除，改为内置合成夹具，
+   题量可预期：mk = 国考3 + 江苏5 + 广东4 + 事业单位6（共 18）；
+   sy = 带省名的事业单位卷 8 题（山东4 + 广东4，都不含「国考」）。 */
+function buildFixture(kind) {
+  const qs = [];
+  const mk = (tpl, n) => {
+    for (let i = 1; i <= n; i++) {
+      qs.push({
+        id: kind + qs.length,
+        content: tpl + '测试第' + i + '题：下列说法正确的是？',
+        options: ['甲', '乙', '丙', '丁'], answer: 'A', type: 1,
+        source: tpl + '第' + i + '题'
+      });
+    }
+  };
+  if (kind === 'mk') {
+    mk('2026年国考第四十三季行测模考大赛（地市级）', 3);
+    mk('2026下半年省考第三十六季行测模考大赛（江苏B卷）', 5);
+    mk('2026下半年省考第三十六季行测模考大赛（广东卷）', 4);
+    mk('2025年上半年事业单位联考E类职测模考大赛（第二季）', 6);
+  } else {
+    mk('2025年山东事业单位统考《职业能力倾向测验》', 4);
+    mk('2025年广东事业单位统考《基本能力测试》', 4);
+  }
+  const fp = path.join(os.tmpdir(), kind === 'mk' ? '粉笔模考_facet测试.json' : '事业单位_facet测试.json');
+  fs.writeFileSync(fp, JSON.stringify({ questions: qs }));
+  return fp;
+}
+const MK_FILE = buildFixture('mk');
+const SY_FILE = buildFixture('sy');
 
 let fails = 0;
 const check = (name, ok, extra) => {
@@ -54,9 +82,6 @@ const setSel = (p, id, v) => p.evaluate(([i, val]) => {
 }, [id, v]);
 
 (async () => {
-  for (const f of [MK_FILE, SY_FILE]) {
-    if (!fs.existsSync(f)) { console.error('缺少测试题库：' + f); process.exit(2); }
-  }
   const b = await chromium.launch({ channel: 'chrome' });
   const p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
   const errs = [];
@@ -75,11 +100,13 @@ const setSel = (p, id, v) => p.evaluate(([i, val]) => {
   const mk = await readProv(p);
   const total = await listCount(p);
   console.log('  模考前 4 项:', JSON.stringify(mk.opts.slice(0, 4)));
-  check('① 模考保留「国考」「省考」', mk.values.includes('国考') && mk.values.includes('省考'));
+  check('① 模考保留「国考」「省考」「事业单位」',
+    mk.values.includes('国考') && mk.values.includes('省考') && mk.values.includes('事业单位'));
   check('① 国考标注 3 题', mk.map['国考'] === 3, mk.opts[1]);
-  check('① 省考标注 243 题', mk.map['省考'] === 243, mk.opts[2]);
-  const sum = mk.values.filter(v => v !== 'all' && v !== '省考').reduce((a, v) => a + mk.map[v], 0);
-  check('① 各地区相加 == 分区总题数', sum === total, sum + ' vs ' + total);
+  check('① 省考标注 9 题（事业单位 6 题不混入）', mk.map['省考'] === 9, mk.opts[2]);
+  check('① 事业单位标注 6 题', mk.map['事业单位'] === 6, mk.opts[3]);
+  const sum = mk.values.filter(v => v !== 'all' && v !== '省考' && v !== '事业单位').reduce((a, v) => a + mk.map[v], 0);
+  check('① 非聚合项相加 == 分区总题数', sum === total, sum + ' vs ' + total);
 
   await setSel(p, 'provinceFilter', '国考');
   await sleep(900);

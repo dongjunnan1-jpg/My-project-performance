@@ -11,7 +11,7 @@
  *   ⑤ 点上一页回第 2 页；
  *   ⑥ 搜索后结果不足 20 条 → 分页条自动隐藏，页码归位；
  *   ⑦ 面板关闭再打开 → 回到第 1 页；
- *   ⑧ 在第 2 页点选一项 → filterState.source 生效、input.value 同步、面板收起；
+ *   ⑧ 在第 2 页点选一项 → filterState.source 生效、input.value 同步、面板保持打开（多选）；
  *   ⑨ 列表可独立滚动（内容高度 > 可视高度），面板总高不超过 qfPlacePanel 给的 max-height；
  *   ⑩ 全程无 JS 报错。
  *
@@ -219,11 +219,14 @@ const clickPager = async (p, which) => {
   console.log('  选中:', picked.name, '→', JSON.stringify(after));
   check('⑧ 第 2 页选中的来源写入 filterState', after.src === picked.name, after.src);
   check('⑧ 下拉格文案同步', after.val === picked.name, after.val);
-  check('⑧ 选完面板收起', after.open === false);
+  /* [FEATURE 2026-12-01] 多选交互：选完面板保持打开 */
+  check('⑧ 选完面板保持打开', after.open === true);
 
-  // ⑥ 搜索 → 分页条隐藏
+  // ⑥ 搜索 → 分页条隐藏（⑧ 后面板还开着，先点空白收起再重开）
   await p.evaluate(() => { filterState.source = 'all'; document.getElementById('sourceFilter').value = ''; renderQuestions(); });
   await sleep(300);
+  await p.mouse.click(5, 5);
+  await sleep(250);
   await openPanel(p);
   let s1 = await panelState(p);
   check('⑥ 重开后回到第 1 页', s1.pagerText.replace(/\s/g, '') === '第1/3页', s1.pagerText);

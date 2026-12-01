@@ -168,8 +168,25 @@ function buildFixture() {
   check('⑤ 国考匹配（地市级）而不匹配外省卷', prov.gk === true && prov.gk2 === false);
 
   // ⑥ 老存档旧值兜底
+  /* [FEATURE 2026-12-01] 来源改多选后兜底口径变为「包含匹配」：
+     旧写法「…模考大赛」是真实卷名的前缀 → 仍能匹配到题 → 保留（筛得更宽，不是坏状态）；
+     只有连包含都命中不了的 token（如拼错的旧口径）才被重置为 all。 */
   const reset = await p.evaluate(() => {
     filterState.source = '2027年国考第四十三季行测模考大赛';   /* 剥括号的旧写法 */
+    document.getElementById('sourceFilter').value = filterState.source;
+    renderAll();
+    return {
+      src: filterState.source,
+      val: document.getElementById('sourceFilter').value,
+      n: getFiltered().length
+    };
+  });
+  await sleep(600);
+  console.log('  旧值兜底:', JSON.stringify(reset));
+  check('⑥ 前缀旧写法保留（包含匹配仍能筛出题）',
+    reset.src === '2027年国考第四十三季行测模考大赛' && reset.n > 0, JSON.stringify(reset));
+  const dead = await p.evaluate(() => {
+    filterState.source = '彻底不存在的来源xyz';
     document.getElementById('sourceFilter').value = filterState.source;
     renderAll();
     return {
@@ -178,9 +195,9 @@ function buildFixture() {
     };
   });
   await sleep(600);
-  console.log('  旧值兜底:', JSON.stringify(reset));
-  check('⑥ 旧写法来源被自动重置为全部', reset.src === 'all', reset.src);
-  check('⑥ 筛选格同步清空', reset.val === '', JSON.stringify(reset.val));
+  console.log('  死值兜底:', JSON.stringify(dead));
+  check('⑥ 连包含都命不中的旧值被重置为全部', dead.src === 'all', dead.src);
+  check('⑥ 筛选格同步清空', dead.val === '', JSON.stringify(dead.val));
 
   // ⑦ 无报错
   check('⑦ 全程无 JS 报错', errs.length === 0, errs.join(' | '));
