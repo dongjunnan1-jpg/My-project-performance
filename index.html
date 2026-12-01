@@ -16636,12 +16636,32 @@ function qfPlacePanel(sel, panel, hHint){
   var spaceBelow = vh - 12 - (r.bottom + 6);
   /* 下方只要放得下 200px 就别翻到上方 —— 翻上去会盖住筛选栏那一行 */
   if(spaceBelow > 200 && maxH > spaceBelow) maxH = spaceBelow;
+  /* [FIX 2026-12-01] 键盘弹起不许把面板压矮。
+     现象（用户手机截图）：点开「全部来源」→ 点搜索框打字，键盘把 visualViewport.height
+     从 ~850 压到 ~450，上面几行按 vh 重算，面板从 440px 缩成一两行高；缩小后位置还容易
+     误触到下面的题目区，用户得重新点一次才展开。
+     做法：记住面板「正常态」算出的高度上限；之后只要视口比那次矮 40px 以上（= 键盘弹起），
+     就沿用旧上限，只重算位置。视口恢复（键盘收起）后自动重算并覆盖，所以不需要额外的
+     开关面板重置逻辑，也不会把上次的矮高度带到下次。 */
+  var kbShrink = false;
+  if(panel.__qfLockH && vh < panel.__qfLockVh - 40){
+    kbShrink = true;
+    /* 下限 240：极端矮视口（横屏 + 键盘）时仍留得住几行，且不会整块溢出屏幕 */
+    maxH = Math.min(panel.__qfLockH, Math.max(240, vh - 24));
+  }else{
+    panel.__qfLockH = maxH;
+    panel.__qfLockVh = vh;
+  }
   panel.style.maxHeight = maxH + 'px';
   /* hHint：调用方预先量好的高度（排序面板在页面空闲时量一次）。
      有了它，面板第一次展开时不必在可见帧里读 scrollHeight 触发同步布局。 */
   var h = Math.min(hHint || panel.scrollHeight || maxH, maxH);
   var top = r.bottom + 6;
-  if(top + h > vh - 12) top = Math.max(12, r.top - h - 6);
+  if(top + h > vh - 12){
+    /* 键盘弹起时不要再翻到输入框上方（r.top 会跟着键盘上移，翻上去等于盖住筛选栏），
+       改成整体上移到贴住可视区底边：面板自带搜索框仍在顶部，打字时看得见关键词。 */
+    top = kbShrink ? Math.max(12, vh - 12 - h) : Math.max(12, r.top - h - 6);
+  }
   panel.style.left = Math.round(left) + 'px';
   panel.style.top  = Math.round(top) + 'px';
 }
