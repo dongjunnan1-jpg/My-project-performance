@@ -15063,24 +15063,74 @@ async function exportWrong(){
   downloadJSON(wrongs, buildExportName('错题本'));
   releaseZoneBodies(z);
 }
-// 全量数据备份（含三分区文件 + 做题进度）
-async function exportBackup(){
-  // C2-B：备份要逐题读 content / options / correctAnswer ⇒ 必须先把**所有分区**的正文就位。
+// [B1 2026-12-01] 导出备份范围选择：全库 / 仅当前分区 / 自选分区。
+//   选择后交给 exportBackupCore(zones)；导入端按 qid 匹配本机已有题，
+//   部分备份里未选分区的记录不存在 ⇒ 导入自然跳过，无需改导入逻辑。
+function exportBackup(){
+  const zoneNameOf = z => zoneName(z) || z;
+  const cur = ZONE_IDS.indexOf(activeZone) !== -1 ? activeZone : 'gk';
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--overlay);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
+  const boxes = ZONE_IDS.map(z =>
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;">'+
+    '<input type="checkbox" class="bk-zone-pick" value="'+z+'"'+(z===cur?' checked':'')+'>'+zoneNameOf(z)+'</label>'
+  ).join('');
+  const box = document.createElement('div');
+  box.className = 'inline-confirm-box';
+  box.style.width = 'min(320px,100%)';
+  box.innerHTML =
+    '<div style="font-weight:700;font-size:16px;margin-bottom:12px;">导出备份范围</div>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="all" checked>全库导出（所有分区）</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="cur">仅当前分区（'+zoneNameOf(cur)+'）</label>'+
+    '<label style="display:flex;align-items:center;gap:8px;padding:5px 0;font-size:14px;"><input type="radio" name="bkScope" value="pick">自选分区：</label>'+
+    '<div style="margin:2px 0 8px 24px;">'+boxes+'</div>'+
+    '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">'+
+    '<button class="btn btn-outline" id="bkScopeCancel" type="button">取消</button>'+
+    '<button class="btn btn-primary" id="bkScopeGo" type="button">开始导出</button></div>';
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  function close(){ ov.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e){ if(e.key==='Escape') close(); }
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('click', e => { if(e.target === ov) close(); });
+  const picks = Array.prototype.slice.call(box.querySelectorAll('.bk-zone-pick'));
+  const radios = Array.prototype.slice.call(box.querySelectorAll('input[name="bkScope"]'));
+  function syncPicks(){ const pickMode = (radios.find(r=>r.checked)||{}).value === 'pick'; picks.forEach(p => p.disabled = !pickMode); }
+  radios.forEach(r => r.addEventListener('change', syncPicks));
+  syncPicks();
+  box.querySelector('#bkScopeCancel').onclick = close;
+  box.querySelector('#bkScopeGo').onclick = function(){
+    const mode = (radios.find(r=>r.checked)||{}).value;
+    let list;
+    if(mode === 'all') list = ZONE_IDS.slice();
+    else if(mode === 'cur') list = [cur];
+    else list = picks.filter(p=>p.checked).map(p=>p.value);
+    if(!list.length){ alert('请至少勾选一个分区'); return; }
+    close();
+    exportBackupCore(list);
+  };
+}
+// 全量/部分数据备份（含做题进度；v2 格式，导入端按 qid 匹配，兼容旧备份）
+async function exportBackupCore(zones){
+  if(!Array.isArray(zones) || !zones.length){ alert('未选择导出范围'); return; }
+  const __partial = zones.length !== ZONE_IDS.length;
+  // C2-B：备份要逐题读 content / options / correctAnswer ⇒ 必须先把**所选分区**的正文就位。
   //   否则轻量壳（无 questions）会让「做过题的 file」被整个跳过 —— 备份会静默缺数据。
+  //   [B1 2026-12-01] 由「所有分区」改为「所选分区」：只导出勾选范围时，正文峰值按比例下降。
   //   这一步只在用户点击备份时发生（一次性重操作），完成后统一释放正文。
-  for(let _bz=0; _bz<ZONE_IDS.length; _bz++){
-    const z = ZONE_IDS[_bz];
+  for(let _bz=0; _bz<zones.length; _bz++){
+    const z = zones[_bz];
     if(!zoneViewReady(z)) await ensureZoneView(z, { keepBodies: true });
     if(!zoneBodiesAllLoaded(z)) await ensureFilesLoaded(z);
   }
   // 统计所有分区中做过多少题
   let totalAnswered = 0;
   const answeredByZone = {};
-  const dataByZone = {}; ZONE_IDS.forEach(function(z){ dataByZone[z] = {}; });
-  
-  ZONE_IDS.forEach(zone => {
+  const dataByZone = {}; zones.forEach(function(z){ dataByZone[z] = {}; });
+
+  zones.forEach(zone => {
     answeredByZone[zone] = 0;
-    
+
     // 遍历该分区所有文件
     Object.keys(db[zone] || {}).forEach(fileId => {
       const fileData = db[zone][fileId];
@@ -15131,20 +15181,20 @@ async function exportBackup(){
     });
   });
   
-  // 如果没有做过任何题，提示并返回
+  // 如果所选范围内没有做过任何题，提示并返回
   if (totalAnswered === 0) {
-    alert('📭 当前没有做过任何题目，无需备份');
+    alert('📭 所选范围内没有做过任何题目，无需备份');
     return;
   }
-  
+
   // 读取错题集（按做题记录生成）、收藏、做题次数
-  const wrongSetData = {}; ZONE_IDS.forEach(function(z){ wrongSetData[z] = {}; });
-  const favoritesData = {}; ZONE_IDS.forEach(function(z){ favoritesData[z] = {}; });
+  const wrongSetData = {}; zones.forEach(function(z){ wrongSetData[z] = {}; });
+  const favoritesData = {}; zones.forEach(function(z){ favoritesData[z] = {}; });
   const attemptsData = {};
   let chatHistory = {};
 
   // 按做题记录生成错题集：凡是做题记录里做错的，都标记
-  ZONE_IDS.forEach(function(zone){
+  zones.forEach(function(zone){
     var all = getZoneQuestions(zone, '__all__');
     all.forEach(function(q){
       if(isAnsweredCorrect(q) === false){
@@ -15166,6 +15216,24 @@ async function exportBackup(){
     chatHistory = {};
   }
 
+  // [B1 2026-12-01] 部分导出：把对话记录过滤到所选分区。
+  //   chatHistory 的键是题目 key（f<fileId>_q<n>），用 fileId→zone 映射判断归属；
+  //   解析不出归属的键只在全量导出时保留（部分导出丢弃并计数告警）。
+  const __fileZone = {};
+  zones.forEach(function(z){ Object.keys(db[z] || {}).forEach(function(fid){ __fileZone[fid] = z; }); });
+  function __keyZoneOk(key){
+    const m = /^f(.+)_q(\d+)$/.exec(String(key || ''));
+    if(!m) return !__partial;
+    return __fileZone[m[1]] !== undefined;
+  }
+  if(__partial){
+    let dropped = 0;
+    Object.keys(chatHistory).forEach(function(key){
+      if(!__keyZoneOk(key)){ delete chatHistory[key]; dropped++; }
+    });
+    if(dropped) console.warn('[导出备份] 已按范围丢弃其他分区对话 '+dropped+' 组');
+  }
+
   // [AI 2026-10-22] AI 简化解析的**真源**是独立库 aiChatHistoryDB（saveAIHistoryMessage 写入），
   //   CHAT_DB_KEY(qz_ai_chats) 只是它的镜像。镜像可能缺条目（老版本导出的存档、清空过对话、
   //   镜像写失败），只导镜像会让备份里没有简化解析 ⇒ 导入后看不到任何「🤖 AI 简化解析」。
@@ -15181,6 +15249,7 @@ async function exportBackup(){
     for (let ai = 0; ai < aiKeys.length; ai++) {
       const aiKey = aiKeys[ai];
       if (!aiKey) continue;
+      if(__partial && !__keyZoneOk(aiKey)) continue;   // [B1] 部分导出：跳过所选范围外的简化解析
       const hist = await getAIHistory(aiKey);
       const simps = hist.filter(function(m){ return m && m.type === 'simplify' && m.content; });
       if (!simps.length) continue;
@@ -15196,7 +15265,7 @@ async function exportBackup(){
     console.warn('合并AI简化解析到备份失败:', e);
   }
   
-  ZONE_IDS.forEach(zone => {
+  zones.forEach(zone => {
     // 构建 qid 到 key 的映射
     const qidToKeys = {};
     Object.keys(db[zone] || {}).forEach(fileId => {
@@ -15231,7 +15300,7 @@ async function exportBackup(){
     const attempts = JSON.parse(localStorage.getItem(attemptKey) || '{}');
     
     // 只导出做过的题的做题次数
-    ZONE_IDS.forEach(zone => {
+    zones.forEach(zone => {
       Object.keys(db[zone] || {}).forEach(fileId => {
         const fileData = db[zone][fileId];
         if (!fileData || !fileData.questions) return;
@@ -15256,7 +15325,7 @@ async function exportBackup(){
   // 导出题目心得（只导出做过的题，按 _qid 作为键）
   const questionNotesExport = {};
   let noteCount = 0;
-  ZONE_IDS.forEach(zone => {
+  zones.forEach(zone => {
     Object.keys(db[zone] || {}).forEach(fileId => {
       const fileData = db[zone][fileId];
       if (!fileData || !fileData.questions) return;
@@ -15276,7 +15345,7 @@ async function exportBackup(){
   });
 
   const answerTimeExport = {};
-  for(const zone of ZONE_IDS){
+  for(const zone of zones){
     for(const fileId of Object.keys(db[zone]||{})){
       const f=db[zone][fileId];
       if(!f||!f.questions) continue;
@@ -15297,10 +15366,18 @@ async function exportBackup(){
   // 构建完整备份对象
   let essayNotesExport = {};
   try{ await loadNotesAsync(); essayNotesExport = Object.assign({}, essayNotesCache || {}); }catch(e){}
+  // [B1 2026-12-01] 部分导出：申论/综应笔记键为 sl_note_* / zy_note_*，按所选分区过滤
+  if(__partial){
+    Object.keys(essayNotesExport).forEach(function(k){
+      if(k.indexOf('sl_note_')===0 && zones.indexOf('sl')===-1) delete essayNotesExport[k];
+      else if(k.indexOf('zy_note_')===0 && zones.indexOf('zy')===-1) delete essayNotesExport[k];
+    });
+  }
   const backup = {
     _type: 'helium_quiz_backup_v2',
     version: 2,
     exportTime: new Date().toISOString(),
+    exportZones: zones.slice(),   // [B1] 本次导出范围（导入端不读此字段，仅作记录）
     totalAnswered: totalAnswered,
     data: dataByZone,
     wrongSet: wrongSetData,
@@ -15316,14 +15393,15 @@ async function exportBackup(){
   // 计算文件大小（估计）
   const backupStr = JSON.stringify(backup);
   const fileSize = Math.round(backupStr.length / 1024);
-  
+
   // 弹出确认框
-  const confirmMsg = `将导出 ${totalAnswered} 道做过的题目，含 ${chatCount} 条AI对话记录、${noteCount} 条题目心得（约 ${fileSize} KB），确认继续？`;
+  const scopeLabel = __partial ? zones.map(function(z){ return zoneName(z) || z; }).join('、') : '全库';
+  const confirmMsg = `【${scopeLabel}】将导出 ${totalAnswered} 道做过的题目，含 ${chatCount} 条AI对话记录、${noteCount} 条题目心得（约 ${fileSize} KB），确认继续？`;
   showConfirm(confirmMsg, () => {
     downloadJSON(backup, 'Turbo-Helium题库_做题备份_' + new Date().toISOString().slice(0, 10) + '.json');
-    alert(`✅ 备份导出成功！已导出 ${totalAnswered} 道题目的做题记录，含 ${chatCount} 条AI对话记录、${noteCount} 条题目心得。`);
-    // C2-B：备份是「用完即放」的重操作，导出完成即释放三分区正文。
-    ZONE_IDS.forEach(function(z){ releaseZoneBodies(z); });
+    alert(`✅ 备份导出成功！范围【${scopeLabel}】，已导出 ${totalAnswered} 道题目的做题记录，含 ${chatCount} 条AI对话记录、${noteCount} 条题目心得。`);
+    // C2-B：备份是「用完即放」的重操作，导出完成即释放所选分区正文。
+    zones.forEach(function(z){ releaseZoneBodies(z); });
   });
 }
 // ===== 导入进度遮罩 [UI 2026-10-22] =====
