@@ -6,9 +6,11 @@
  * 口径（与模块 / 年份 / 地区 / 二三级题型同一套）：
  *   每一项的题数 = 应用【除做题状态自身以外的全部筛选】后的题数；
  *   选项集合固定 9 项（2026-12-01 新增「答案已改 ansupd」），0 题显示 (0题)，不随筛选增删。
+ *   另有 1 个非筛选的「动作项」__clear_default__（2026-12-03 新增「设为默认」），
+ *   它不带题数、不参与筛选，断言时须与 9 个真实状态项分开计数。
  *
  * 断言（只看 DOM 与 filterState，不读内部计数函数，避免自证）：
- *   ① 9 项全在册，初始：全部 30 / 未做 30 / 已做 0；
+ *   ① 9 个真实状态项全在册（外加 1 个动作项），初始：全部 30 / 未做 30 / 已做 0；
  *   ② 选一级模块（20 题）后：全部 20 / 未做 20（说明驱动其它筛选后数字会重算）；
  *   ③ 答 4 题后：未做 16 / 已做 4 / 错 + 对 合计 4 / 全部仍 20；
  *   ④ 选「只显示未做」并把剩余答完：未做变 (0题) 但选项仍在册，选中值保持 unanswered；
@@ -111,7 +113,9 @@ async function answerSome(p, n) {
   const s0 = await readStatus(p);
   console.log('  初始状态下拉:', JSON.stringify(Object.fromEntries(Object.entries(s0).map(([k, v]) => [k, v.text]))));
   const WANT_STATUS = ['all','unanswered','answered','wrong','correct','favorite','note','commented','ansupd'];
-  check('① 9 项全部在册', Object.keys(s0).length === 9 && WANT_STATUS.every(k => k in s0), Object.keys(s0).join(','));
+  check('① 9 个真实状态项全部在册',
+    Object.keys(s0).filter(k => k !== '__clear_default__').length === 9 && WANT_STATUS.every(k => k in s0),
+    Object.keys(s0).join(','));
   check('① 全部状态 = 30 题', s0.all && s0.all.n === 30, s0.all && s0.all.text);
   check('① 只显示未做 = 30 题', s0.unanswered && s0.unanswered.n === 30, s0.unanswered && s0.unanswered.text);
   check('① 只显示已做 / 错 / 对 = 0 题',
@@ -157,7 +161,9 @@ async function answerSome(p, n) {
   }));
   console.log('  全部答完后:', JSON.stringify(Object.fromEntries(Object.entries(s3).map(([k, v]) => [k, v.text]))));
   check('④ 「只显示未做」变 (0题) 但仍在册', s3.unanswered && s3.unanswered.n === 0, s3.unanswered && s3.unanswered.text);
-  check('④ 9 项没有一项消失', Object.keys(s3).length === 9, Object.keys(s3).length + ' 项');
+  check('④ 9 个真实状态项没有一项消失',
+    WANT_STATUS.every(k => k in s3), Object.keys(s3).join(','));
+  check('④ 动作项「设为默认」仍在册', '__clear_default__' in s3, Object.keys(s3).join(','));
   check('④ 选中值仍是「只显示未做」', st.state === 'unanswered' && st.val === 'unanswered', JSON.stringify(st));
 
   // ⑤

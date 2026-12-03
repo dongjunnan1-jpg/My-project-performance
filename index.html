@@ -4213,6 +4213,7 @@ body.skin-dark .en-pagination button.active {
         <select id="statusFilter">
             <option value="all">全部状态</option>
             <option value="unanswered">只显示未做</option>
+            <option value="__clear_default__">🎯 设为默认（未做）</option>
             <option value="answered">只显示已做</option>
             <option value="wrong">只显示错题</option>
             <option value="correct">只显示做对</option>
@@ -10430,6 +10431,10 @@ function updateFilterOptions() {
     statusFilter.innerHTML =
       '<option value="all">全部状态</option>' +
       '<option value="unanswered">只显示未做</option>' +
+      /* [FEATURE 2026-12-03] 「设为默认」动作项：只改清除筛选的落点，不是筛选值本身 */
+      '<option value="__clear_default__">' +
+        (typeof clearDefaultOptionLabel === 'function' ? clearDefaultOptionLabel() : '🎯 设为默认（未做）') +
+      '</option>' +
       '<option value="answered">只显示已做</option>' +
       '<option value="wrong">只显示错题</option>' +
       '<option value="correct">只显示做对</option>' +
@@ -11188,6 +11193,8 @@ function getStatusFacetCounts(){
 function refreshStatusOptions(){
   var select = document.getElementById('statusFilter');
   if(!select) return;
+  /* [FEATURE 2026-12-03] 动作项文字跟着默认值走（其余项由下面的数字逻辑处理） */
+  if(typeof syncClearDefaultOption === 'function') syncClearDefaultOption();
   if(typeof zoneViewReady === 'function' && !zoneViewReady(activeZone)) return;
   var counts;
   try{ counts = getStatusFacetCounts(); }catch(e){ return; }
@@ -14037,16 +14044,73 @@ function resetProgress(){
 }
 
 // ============================================================
+// [FEATURE 2026-12-03] 「清除筛选」的默认落点
+//   用户可在状态下拉里把「只显示未做」设为默认；设好后点「清除筛选」不再回到
+//   「全部状态」，而是回到「只显示未做」。未设置时保持原行为（回到全部状态）。
+//   存储：localStorage['qz_clear_status_v1'] = 'all' | 'unanswered'
+//   （用 localStorage 而非 IndexedDB：clearFilters() 需要同步取值，不能等 Promise）
+//   该选项只执行「设置」动作，不会成为 filterState.status 的取值 ——
+//   因此 qsPassStatus / statusBucketPasses / getStatusFacetCounts 三处口径完全不用改。
+// ============================================================
+var CLEAR_STATUS_KEY = 'qz_clear_status_v1';
+var CLEAR_STATUS_OPT = '__clear_default__';
+function getClearDefaultStatus(){
+  try{
+    var v = localStorage.getItem(CLEAR_STATUS_KEY);
+    if(v === 'unanswered' || v === 'all') return v;
+  }catch(e){}
+  return 'all';
+}
+function clearDefaultOptionLabel(){
+  return getClearDefaultStatus() === 'unanswered'
+    ? '🎯 默认：未做 ✓'
+    : '🎯 设为默认（未做）';
+}
+/* 让下拉里的动作项文字与当前默认值一致（innerHTML 重建后也要调一次） */
+function syncClearDefaultOption(){
+  var sel = document.getElementById('statusFilter');
+  if(!sel) return;
+  for(var i = 0; i < sel.options.length; i++){
+    if(sel.options[i].value === CLEAR_STATUS_OPT){
+      var t = clearDefaultOptionLabel();
+      if(sel.options[i].textContent !== t) sel.options[i].textContent = t;
+      return;
+    }
+  }
+}
+function clearDefaultTip(msg){
+  try{ if(typeof mlToast === 'function'){ mlToast(msg); return; } }catch(e){}
+  try{ console.log('[CLEAR-DEFAULT] ' + msg); }catch(e){}
+}
+/* 选中动作项：在「全部 ⇄ 未做」之间切换默认落点，并立即按新落点筛一次 */
+function onClearDefaultOptionChosen(){
+  var next = (getClearDefaultStatus() === 'unanswered') ? 'all' : 'unanswered';
+  try{ localStorage.setItem(CLEAR_STATUS_KEY, next); }catch(e){}
+  filterState.status = next;
+  if(statusFilter) statusFilter.value = next;
+  currentPage = 1;
+  syncClearDefaultOption();
+  saveView();
+  if(typeof refreshFilterCounters === 'function') refreshFilterCounters();
+  renderQuestions();
+  clearDefaultTip(next === 'unanswered'
+    ? '已设为默认：点「清除筛选」只显示未做'
+    : '已取消默认：点「清除筛选」恢复全部状态');
+}
+
+// ============================================================
 // 筛选操作
 // ============================================================
 function clearFilters(){
   filterState.module='all'; filterState.year='all'; filterState.province='all'; filterState.source='all'; filterState.subType='all'; filterState.leafType='all'; filterState.search='';
-  filterState.status='all'; filterState.sortBy='default'; filterState.ratioRange='all'; filterState.minRatio=''; filterState.maxRatio='';
+  /* [FEATURE 2026-12-03] 状态不写死 'all'：用户设过默认（只显示未做）就落回未做。
+     其余筛选照旧全部清零。 */
+  filterState.status=getClearDefaultStatus(); filterState.sortBy='default'; filterState.ratioRange='all'; filterState.minRatio=''; filterState.maxRatio='';
   filterState.essayType='all';   /* [FEATURE 2026-11-30] 清除筛选也清掉大题型；视图模式保留 */
   // [FIX 20260930 v2] 合并下拉重置
   if(sortFilter) sortFilter.value='default';
   yearFilter.value='all'; sourceFilter.value=''; searchBox.value='';
-  statusFilter.value='all'; sortFilter.value='default';
+  statusFilter.value=filterState.status; sortFilter.value='default';
   if(moduleFilter) moduleFilter.value='all';
   if(document.getElementById('subTypeFilter')) document.getElementById('subTypeFilter').value='all';
   if(leafTypeFilter) leafTypeFilter.value='all';
@@ -17616,7 +17680,11 @@ sourceFilter.addEventListener('change', function() {
   refreshFilterCounters();
   renderQuestions();
 });
-statusFilter.addEventListener('change', ()=>{ filterState.status=statusFilter.value; currentPage=1; saveView(); refreshFilterCounters(); renderQuestions(); });
+statusFilter.addEventListener('change', ()=>{
+  /* [FEATURE 2026-12-03] 选中「设为默认」动作项：只改「清除筛选」的落点，不当成筛选值 */
+  if(statusFilter.value === CLEAR_STATUS_OPT){ onClearDefaultOptionChosen(); return; }
+  filterState.status=statusFilter.value; currentPage=1; saveView(); refreshFilterCounters(); renderQuestions();
+});
 sortFilter.addEventListener('change', ()=>{
   // [FIX 20260930 v2] 合并下拉：一个框，既能选排序，也能选区间
   var v = sortFilter.value;

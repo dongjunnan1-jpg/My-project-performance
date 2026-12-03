@@ -312,7 +312,11 @@ test('renderAll refreshes ratio ranges only through the subtype update', functio
     'renderModuleBar',
     'applyFilterStateToUI',
     'renderFileList',
-    'renderQuestions'
+    'renderQuestions',
+    /* [FIX 2026-12-03] renderAll 里直接调用 refreshStatusOptions()（无 typeof 守卫，
+       真实浏览器里函数必然存在）。沙箱不注入会抛 ReferenceError，导致本用例长期失败。
+       它只影响下拉的 (N题) 文案，与「正确率区间刷新次数」断言无关，按空实现处理。 */
+    'refreshStatusOptions'
   ].forEach(function(name) { context[name] = function() {}; });
 
   context.renderAll();
