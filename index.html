@@ -16279,21 +16279,29 @@ function locateRawOffsets(raw, from, to){
 
 // 5) 高亮：基于 TextNode 插入 <mark>，不破坏原有 HTML 结构
 //    参数 root 可以是单个元素，也可以是元素数组（按分区裁剪后的多个允许区域）。
+//    参数 opts.firstOnly = true 时：在传入的容器集合里只高亮「第一处命中」，
+//      命中后立即停止扫描后续容器（[CHANGE 2026-12-03] 一道题只留一处高亮）。
 //    返回所有高亮元素数组（按文档顺序），供 ↑ / ↓ 切换使用。
-function highlightSearchMatches(root, keyword){
+function highlightSearchMatches(root, keyword, opts){
   var marks = [];
   if(!root || !keyword) return marks;
   var roots = Array.isArray(root) ? root : [root];
   var normKw = normalizeSearchText(keyword);
   if(!normKw) return marks;
+  var firstOnly = !!(opts && opts.firstOnly);
+  var hitDone = false;
 
   roots.forEach(function(scope){
+    if(hitDone) return;
     if(!scope) return;
+    var markCountBefore = marks.length;
     var map = buildSearchTextMap(scope);
     if(!map.text) return;
     var normText = normalizeSearchText(map.text);
     var ranges = findSearchTextRanges(normText, normKw);
     if(!ranges.length) return;
+    // 只取本容器内的第一处匹配；本容器若插不进 mark 则继续看下一个容器
+    if(firstOnly) ranges = ranges.slice(0, 1);
 
     // 收集所有需要插入的片段（按节点分组，避免同一节点多次 splitText 出错）
     var insertions = []; // {node, startOffset, endOffset}
@@ -16333,6 +16341,8 @@ function highlightSearchMatches(root, keyword){
         }catch(e){ /* 忽略个别节点异常，不影响整体 */ }
       });
     });
+    // firstOnly：本容器已成功插入一处高亮，后续容器不再扫描
+    if(firstOnly && marks.length > markCountBefore) hitDone = true;
   });
 
   // 按文档顺序排序（多个 root 时保证 ↑/↓ 顺序与页面一致）
@@ -16460,11 +16470,17 @@ function scheduleSearchResultFocus(){
     }
     // 只扫描当前渲染出来的题目；按分区裁剪允许高亮的区域
     var questionEls = content.querySelectorAll('.question.visible');
-    var roots = [];
+    /* [CHANGE 2026-12-03] 一道题只高亮第一处命中。
+       原实现把所有题的允许区域拍平成一个数组一次性扫描，同一题内关键词每出现一次
+       就插一个 <mark>；题干/材料里关键词密集时会插入几十个 mark，渲染与清除都变慢。
+       现改为逐题调用，命中一处即停，marks 天然按题目文档顺序排列。 */
+    var marks = [];
     questionEls.forEach(function(el){
-      getSearchHighlightRoots(el).forEach(function(r){ roots.push(r); });
+      var rootsOfQuestion = getSearchHighlightRoots(el);
+      if(!rootsOfQuestion.length) return;
+      var got = highlightSearchMatches(rootsOfQuestion, keyword, { firstOnly: true });
+      if(got.length) marks.push(got[0]);
     });
-    var marks = highlightSearchMatches(roots, keyword);
     if(!marks.length){
       // 搜索不到结果：不滚动、不报错，显示 0 / 0
       searchMatches = [];
