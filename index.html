@@ -1205,6 +1205,21 @@ body.ms-zone.pc-mode .filter-bar .sf-multi { display: none !important; }
 .qf-panel .qf-opt.selected::before { content: '✓'; }
 .qf-panel .qf-cnt { margin-left: auto; font-size: 11.5px; font-weight: 400;
   color: var(--text-muted, #5a6b80); white-space: nowrap; }
+/* [FEATURE 2026-12-03] 状态下拉「只显示未做」行内的「默认」勾选框（不占独立一行） */
+.qf-panel .qf-def-ck { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px;
+  margin-left: 8px; padding: 3px 8px; min-height: 26px; box-sizing: border-box;
+  border: 1px solid var(--mid, #d7e0ea); border-radius: 8px;
+  background: var(--surface, #fff); color: var(--text-muted, #5a6b80);
+  font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.qf-panel .qf-def-ck.push { margin-left: auto; }
+.qf-panel .qf-def-ck:active { transform: scale(.97); }
+.qf-panel .qf-def-ck.on { background: var(--main, #5b9bd5); border-color: var(--main, #5b9bd5);
+  color: var(--on-main, #fff); }
+body.skin-dark .qf-panel .qf-def-ck { background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.22); color: var(--text, #e6edf5); }
+body.skin-dark .qf-panel .qf-def-ck.on { background: var(--main, #4a7fb5);
+  border-color: var(--main, #4a7fb5); color: var(--on-main, #fff); }
 .qf-panel .qf-empty { padding: 14px 10px; font-size: 12.5px;
   color: var(--text-muted, #5a6b80); text-align: center; }
 body.skin-dark .qf-panel { background: var(--surface, #1c2333); border-color: var(--border, #52627a); }
@@ -4213,7 +4228,6 @@ body.skin-dark .en-pagination button.active {
         <select id="statusFilter">
             <option value="all">全部状态</option>
             <option value="unanswered">只显示未做</option>
-            <option value="__clear_default__">🎯 设为默认（未做）</option>
             <option value="answered">只显示已做</option>
             <option value="wrong">只显示错题</option>
             <option value="correct">只显示做对</option>
@@ -10431,10 +10445,6 @@ function updateFilterOptions() {
     statusFilter.innerHTML =
       '<option value="all">全部状态</option>' +
       '<option value="unanswered">只显示未做</option>' +
-      /* [FEATURE 2026-12-03] 「设为默认」动作项：只改清除筛选的落点，不是筛选值本身 */
-      '<option value="__clear_default__">' +
-        (typeof clearDefaultOptionLabel === 'function' ? clearDefaultOptionLabel() : '🎯 设为默认（未做）') +
-      '</option>' +
       '<option value="answered">只显示已做</option>' +
       '<option value="wrong">只显示错题</option>' +
       '<option value="correct">只显示做对</option>' +
@@ -11193,8 +11203,6 @@ function getStatusFacetCounts(){
 function refreshStatusOptions(){
   var select = document.getElementById('statusFilter');
   if(!select) return;
-  /* [FEATURE 2026-12-03] 动作项文字跟着默认值走（其余项由下面的数字逻辑处理） */
-  if(typeof syncClearDefaultOption === 'function') syncClearDefaultOption();
   if(typeof zoneViewReady === 'function' && !zoneViewReady(activeZone)) return;
   var counts;
   try{ counts = getStatusFacetCounts(); }catch(e){ return; }
@@ -14045,15 +14053,16 @@ function resetProgress(){
 
 // ============================================================
 // [FEATURE 2026-12-03] 「清除筛选」的默认落点
-//   用户可在状态下拉里把「只显示未做」设为默认；设好后点「清除筛选」不再回到
-//   「全部状态」，而是回到「只显示未做」。未设置时保持原行为（回到全部状态）。
+//   状态筛选面板里，「只显示未做」那一行右侧有一个勾选框；勾上之后点「清除筛选」
+//   不再回到「全部状态」，而是回到「只显示未做」；不勾则保持原行为（回到全部）。
+//   勾选框内嵌在选项行内，**不额外占一行**（2026-12-03 用户明确要求）。
 //   存储：localStorage['qz_clear_status_v1'] = 'all' | 'unanswered'
 //   （用 localStorage 而非 IndexedDB：clearFilters() 需要同步取值，不能等 Promise）
-//   该选项只执行「设置」动作，不会成为 filterState.status 的取值 ——
-//   因此 qsPassStatus / statusBucketPasses / getStatusFacetCounts 三处口径完全不用改。
+//   勾选只改「默认落点」，不改变当前正在看的筛选，因此不触发题目重绘。
+//   也正因为它不是 filterState.status 的取值，qsPassStatus / statusBucketPasses /
+//   getStatusFacetCounts 三处口径完全不用改（避免历史上「标注 N 题、点进去 0 题」的分裂）。
 // ============================================================
 var CLEAR_STATUS_KEY = 'qz_clear_status_v1';
-var CLEAR_STATUS_OPT = '__clear_default__';
 function getClearDefaultStatus(){
   try{
     var v = localStorage.getItem(CLEAR_STATUS_KEY);
@@ -14061,42 +14070,20 @@ function getClearDefaultStatus(){
   }catch(e){}
   return 'all';
 }
-function clearDefaultOptionLabel(){
-  return getClearDefaultStatus() === 'unanswered'
-    ? '🎯 默认：未做 ✓'
-    : '🎯 设为默认（未做）';
-}
-/* 让下拉里的动作项文字与当前默认值一致（innerHTML 重建后也要调一次） */
-function syncClearDefaultOption(){
-  var sel = document.getElementById('statusFilter');
-  if(!sel) return;
-  for(var i = 0; i < sel.options.length; i++){
-    if(sel.options[i].value === CLEAR_STATUS_OPT){
-      var t = clearDefaultOptionLabel();
-      if(sel.options[i].textContent !== t) sel.options[i].textContent = t;
-      return;
-    }
-  }
-}
 function clearDefaultTip(msg){
   try{ if(typeof mlToast === 'function'){ mlToast(msg); return; } }catch(e){}
   try{ console.log('[CLEAR-DEFAULT] ' + msg); }catch(e){}
 }
-/* 选中动作项：在「全部 ⇄ 未做」之间切换默认落点，并立即按新落点筛一次 */
-function onClearDefaultOptionChosen(){
+/* 切换默认落点：只写存储 + 顶部提示，不动当前筛选、不重绘题目。
+   调用方是通用单选面板里「只显示未做」行内的勾选框（data-act="ckdefault"）。 */
+window.__qfToggleDefault = function(){
   var next = (getClearDefaultStatus() === 'unanswered') ? 'all' : 'unanswered';
   try{ localStorage.setItem(CLEAR_STATUS_KEY, next); }catch(e){}
-  filterState.status = next;
-  if(statusFilter) statusFilter.value = next;
-  currentPage = 1;
-  syncClearDefaultOption();
-  saveView();
-  if(typeof refreshFilterCounters === 'function') refreshFilterCounters();
-  renderQuestions();
   clearDefaultTip(next === 'unanswered'
-    ? '已设为默认：点「清除筛选」只显示未做'
+    ? '已勾选默认：点「清除筛选」只显示未做'
     : '已取消默认：点「清除筛选」恢复全部状态');
-}
+  return next;
+};
 
 // ============================================================
 // 筛选操作
@@ -17418,9 +17405,20 @@ window.qfCloseAllPanels = qfCloseAllPanels;
         html += opts.map(function(op){
           var on = (sel.value === op.v);
           var cnt = (op.count == null) ? '' : '<span class="qf-cnt">' + op.count + '题</span>';
+          /* [FEATURE 2026-12-03] 状态面板：「只显示未做」这一行右侧内嵌「默认」勾选框。
+             它是动作而不是选项 —— 点它不改当前筛选、不关闭面板，只切换「清除筛选」的落点。
+             不额外生成一行（用户明确要求不要单独成立一项）。 */
+          var inline = '';
+          if(id === 'statusFilter' && op.v === 'unanswered' && typeof getClearDefaultStatus === 'function'){
+            var ck = (getClearDefaultStatus() === 'unanswered');
+            inline = '<button type="button" class="qf-def-ck' + (ck ? ' on' : '') + (op.count == null ? ' push' : '') + '"'
+              + ' data-act="ckdefault" aria-pressed="' + (ck ? 'true' : 'false') + '"'
+              + ' title="勾选后，点「清除筛选」只显示未做">'
+              + (ck ? '☑' : '☐') + '<span>默认</span></button>';
+          }
           return '<div class="qf-opt' + (on ? ' selected' : '') + '" role="option"'
             + ' aria-selected="' + (on ? 'true' : 'false') + '"'
-            + ' data-v="' + escapeHtml(op.v) + '"><span>' + escapeHtml(op.label) + '</span>' + cnt + '</div>';
+            + ' data-v="' + escapeHtml(op.v) + '"><span>' + escapeHtml(op.label) + '</span>' + cnt + inline + '</div>';
         }).join('');
       }
       panel.innerHTML = html;
@@ -17463,6 +17461,13 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       e.preventDefault();
       var act = t.getAttribute('data-act');
       if(act === 'close'){ o.close(); return; }
+      /* [FEATURE 2026-12-03] 行内「默认」勾选框：只切换默认落点并重绘面板，
+         不关闭面板、不触发 pick（否则会被当成选中该项，把当前筛选也一起改掉）。 */
+      if(act === 'ckdefault'){
+        if(typeof window.__qfToggleDefault === 'function') window.__qfToggleDefault();
+        render();
+        return;
+      }
       pick(act === 'all' ? 'all' : t.getAttribute('data-v'));
     });
 
@@ -17680,11 +17685,7 @@ sourceFilter.addEventListener('change', function() {
   refreshFilterCounters();
   renderQuestions();
 });
-statusFilter.addEventListener('change', ()=>{
-  /* [FEATURE 2026-12-03] 选中「设为默认」动作项：只改「清除筛选」的落点，不当成筛选值 */
-  if(statusFilter.value === CLEAR_STATUS_OPT){ onClearDefaultOptionChosen(); return; }
-  filterState.status=statusFilter.value; currentPage=1; saveView(); refreshFilterCounters(); renderQuestions();
-});
+statusFilter.addEventListener('change', ()=>{ filterState.status=statusFilter.value; currentPage=1; saveView(); refreshFilterCounters(); renderQuestions(); });
 sortFilter.addEventListener('change', ()=>{
   // [FIX 20260930 v2] 合并下拉：一个框，既能选排序，也能选区间
   var v = sortFilter.value;
