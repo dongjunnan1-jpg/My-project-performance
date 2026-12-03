@@ -847,13 +847,18 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .file-item .del-btn { background: none; border: none; color: var(--main); cursor: pointer; font-size: 16px; }
 .module-tag { font-size: 11px; padding: 2px 10px; border-radius: 12px; background: var(--card); color: var(--deep); margin-left: 8px; }
 .zone-tag { font-size:11px; padding:2px 10px; border-radius:12px; background:var(--card); color:var(--secondary); margin-left:8px; border:1px solid var(--light); }
-/* 文件标签页 */
-.file-tabs { display: flex; gap: 8px; flex-wrap: nowrap; align-items: stretch; margin-top: 8px; overflow-x: auto; overflow-y: hidden; }
-.file-tab { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; justify-content: center; padding: 8px 30px 8px 14px; border: 2px solid var(--light); border-radius: 16px; background: #fff; cursor: pointer; font-size: 13px; font-weight: bold; color: var(--deep); box-shadow: var(--shadow); transition: .18s ease; text-align: left; max-width: 220px; pointer-events: auto; }
-.file-tab:hover { border-color: var(--main); transform: translateY(-2px) scale(1.01); box-shadow: var(--shadow-strong); }
+/* 文件列表（2026-12-03 起为一文件一行的纵向列表，见下方 .file-tabs / .file-tab） */
+/* [UI 2026-12-03] 文件列表由「横向滚动标签」改为「一文件一行的纵向列表」。
+   原因：横向滚动在文件多时无法一屏扫视，需反复左右拖动才能找到目标文件。
+   改为整行宽度后，文件名有充足宽度、可换行完整显示，纵向浏览更接近常规列表习惯。
+   DOM 结构与事件委托（bindFileTabSwitch）保持不变，仅换版式。 */
+.file-tabs { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.file-tab { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; justify-content: center; gap: 3px; width: 100%; box-sizing: border-box; padding: 11px 46px 11px 15px; border: 2px solid var(--light); border-radius: 12px; background: #fff; cursor: pointer; font-size: 14px; font-weight: bold; color: var(--deep); box-shadow: var(--shadow); transition: .16s ease; text-align: left; pointer-events: auto; }
+.file-tab:hover { border-color: var(--main); box-shadow: var(--shadow-strong); }
 .file-tab.active { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color: var(--on-main); border-color: var(--main); }
-.file-tab .ft-count { font-weight: normal; font-size: 11px; opacity: .85; margin-top: 2px; }
-.file-tab .ft-del { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; line-height: 16px; text-align: center; border: none; border-radius: 50%; background: rgba(0,0,0,0.06); color: inherit; cursor: pointer; font-size: 13px; padding: 0; }
+.file-tab > span:first-child { line-height: 1.4; word-break: break-word; }
+.file-tab .ft-count { font-weight: normal; font-size: 11.5px; opacity: .85; }
+.file-tab .ft-del { position: absolute; top: 50%; right: 10px; transform: translateY(-50%); width: 22px; height: 22px; line-height: 20px; text-align: center; border: none; border-radius: 50%; background: rgba(0,0,0,0.06); color: inherit; cursor: pointer; font-size: 14px; padding: 0; }
 .file-tab.active .ft-del { background: rgba(255,255,255,0.25); }
 .file-tab .ft-del:hover { background: var(--deep); color: #fff; }
 .file-info { margin: 10px 0 4px; padding: 10px 14px; background: #fff; border-radius: 12px; box-shadow: var(--shadow); font-size: 13px; color: var(--deep); border-left: 4px solid var(--main); }
@@ -1739,8 +1744,10 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .zone-stats span { font-size: calc(var(--fs) - 2px); }
 .module-btn { font-size: calc(var(--fs) - 3px); }
 .module-btn .count { font-size: calc(var(--fs) - 5px); }
-.file-tab { font-size: calc(var(--fs) - 3px); }
-.file-tab .ft-count { font-size: calc(var(--fs) - 3px); }
+/* [UI 2026-12-03] 列表化后文件名是主要识别信息，字号只比正文字号小 1px；
+   元信息（模块·题数·已做）退到次一级。 */
+.file-tab { font-size: calc(var(--fs) - 1px); }
+.file-tab .ft-count { font-size: calc(var(--fs) - 4px); }
 .pagination button { font-size: calc(var(--fs) - 3px); }
 /* 手机模式覆盖（specificity 高于上面 PC 规则）*/
 /* ====== 资料分析材料 ====== */
@@ -2139,6 +2146,14 @@ body.skin-dark .chat-history-export-btn { color:var(--on-main) !important; borde
 body.skin-dark { --surface:#1c2333; --surface-muted:#151b29; --text:#e6edf5; --border:#52627a; --overlay:rgba(0,0,0,0.6); background:var(--surface-muted) !important; color:var(--text) !important; }
 body.skin-dark .question, body.skin-dark .file-list, body.skin-dark .filter-bar, body.skin-dark .upload-zone, body.skin-dark .file-info, body.skin-dark .module-btn, body.skin-dark .zone-stats span, body.skin-dark .progress-panel, body.skin-dark .q-material, body.skin-dark .q-options .option { background:#2d3748 !important; color:#e2e8f0 !important; border-color:#4a5568 !important; }
 body.skin-dark .header { background:#2d3748 !important; }
+/* [UI 2026-12-03] 文件列表改成整行卡片后，暗夜下每行都是白底会明显刺眼（原横排小标签面积小、
+   问题不明显）。这里让文件行跟随暗夜深底，选中行仍用主题渐变。 */
+body.skin-dark .file-tab { background:#374151 !important; color:#e2e8f0 !important; border-color:#4a5568 !important; }
+body.skin-dark .file-tab .ft-count { color:#cbd5e1 !important; opacity:1 !important; }
+body.skin-dark .file-tab .ft-del { background:rgba(255,255,255,0.12) !important; color:#e2e8f0 !important; }
+/* 暗夜皮肤下 --main/--deep 是近黑（#1f2937/#0f172a），选中行的主题渐变与普通行 #374151
+   几乎同色，列表里判断"当前看的是哪个文件"会很吃力。改为固定蓝色渐变，保持一眼可辨。 */
+body.skin-dark .file-tab.active { background:linear-gradient(135deg,#2563eb,#1d4ed8) !important; color:#fff !important; border-color:#60a5fa !important; }
 body.skin-dark .header h1 { background:linear-gradient(135deg,#fff,#a78bfa,#60a5fa) !important; -webkit-background-clip:text !important; background-clip:text !important; }
 body.skin-dark .q-content, body.skin-dark .q-title, body.skin-dark .q-solution, body.skin-dark .pp-label { color:#e2e8f0 !important; }
 body.skin-dark .q-solution,
@@ -2297,6 +2312,10 @@ body.skin-eye #controls .controls-grid .btn { background: #e8f5e9 !important; }
 /* ====== 护眼皮肤 ====== */
 body.skin-eye { background:#c7edcc !important; color:#2d3748 !important; }
 body.skin-eye .question, body.skin-eye .file-list, body.skin-eye .filter-bar, body.skin-eye .upload-zone, body.skin-eye .file-info, body.skin-eye .module-btn, body.skin-eye .zone-stats span, body.skin-eye .progress-panel, body.skin-eye .q-material { background:#e8f5e9 !important; color:#2d3748 !important; border-color:#a5d6a7 !important; }
+/* [UI 2026-12-03] 同上：文件行跟随护眼底色，避免暗色容器里嵌一排纯白卡片 */
+body.skin-eye .file-tab { background:#f1f8f2 !important; color:#2f5d43 !important; border-color:#a5d6a7 !important; }
+body.skin-eye .file-tab .ft-count { color:#4c8f5d !important; opacity:1 !important; }
+body.skin-eye .file-tab.active { background:linear-gradient(135deg,var(--grad-a),var(--grad-b)) !important; color:var(--on-main) !important; border-color:var(--main) !important; }
 
 /* ====== 进度面板字体加深 ====== */
 .header-pp .pp-label { color:#fff !important; opacity:1 !important; font-weight:bold !important; text-shadow:0 1px 2px rgba(0,0,0,0.3); }
@@ -4181,9 +4200,12 @@ body.skin-dark .en-pagination button.active {
 
     <!-- 文件列表（标签页形式） -->
     <div id="fileListContainer" class="file-list hidden">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span style="font-weight:bold;font-size:14px;color:var(--deep);">📂 已上传文件（<span id="zoneNameLabel"></span>）— 点击标签切换题库</span>
-            <button class="btn btn-danger" style="padding:4px 12px;font-size:12px;" onclick="clearAllFiles()">🗑️ 清空本分区</button>
+        <!-- [UI 2026-12-03] 标题行允许换行：窄屏下「清空本分区」按钮曾被挤成竖排单字。
+             标题去掉「— 点击标签切换题库」的长尾说明（列表化后点击切换已不言自明），
+             让标题与按钮在 390px 窄屏上也能同行，避免多占一行。 -->
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+            <span style="flex:1 1 auto;min-width:0;font-weight:bold;font-size:14px;color:var(--deep);">📂 已上传文件（<span id="zoneNameLabel"></span>）</span>
+            <button class="btn btn-danger" style="flex:0 0 auto;white-space:nowrap;padding:4px 12px;font-size:12px;" onclick="clearAllFiles()">🗑️ 清空本分区</button>
         </div>
         <div id="fileTabs" class="file-tabs"></div>
         <div id="fileInfo" class="file-info" style="display:none;"></div>
@@ -9500,7 +9522,7 @@ function renderZoneStats(){
   } else if(activeFile==='__all__'){
     const n=(index[activeZone]||[]).length;
     fi.style.display='block';
-    fi.innerHTML='当前显示：<b>本分区全部文件</b>（共 '+n+' 个文件合并）。点击上方标签可单独切换某个文件。';
+    fi.innerHTML='当前显示：<b>本分区全部文件</b>（共 '+n+' 个文件合并）。点击上方任一文件可单独切换。';
   } else {
     fi.style.display='none';
   }
