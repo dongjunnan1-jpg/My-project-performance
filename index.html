@@ -8783,12 +8783,43 @@ function isSydwQ(q){
   if(q._isSydw === undefined) q._isSydw = isSydwSource(q.source) ? 1 : 0;
   return !!q._isSydw;
 }
+/* [FEATURE 2026-12-04] 「模考」聚合项：公基分区把模考卷与真题放在同一个分区里
+   （`公基_模考_2023-2026_4582题.json` 与 6 个真题文件并列），用户要求能在地区筛选里
+   单独筛出模考那一部分。
+   口径 = **文件级**：文件名含「模考」的文件里的全部题。
+   为什么不用题目级 source 判定：该模考文件 4582 题里只有 4578 题的 source 写了「模考」，
+   按 source 筛会漏 4 题，且数字与「已上传文件」里看到的题数对不上。
+   缓存按 activeZone + _dbEpoch（文件增删会 bumpDbEpoch，自动失效）。 */
+var _mockFileMemo = { sig: null, set: null, mixed: false };
+function mockFileIdSet(){
+  var sig = activeZone + '\u0001' + _dbEpoch;
+  if(_mockFileMemo.sig === sig) return _mockFileMemo.set;
+  var set = {}, nMock = 0, nOther = 0;
+  (index[activeZone] || []).forEach(function(m){
+    if(/模考/.test(String(m.fileName || ''))){ set[String(m.id)] = 1; nMock++; }
+    else nOther++;
+  });
+  _mockFileMemo.sig = sig;
+  _mockFileMemo.set = set;
+  /* mixed = 本分区既有模考册又有非模考册。只有这种分区才值得提供「模考」聚合项：
+     全是模考（如 mk）时它等于不筛，没有模考时它恒为 0。 */
+  _mockFileMemo.mixed = (nMock > 0 && nOther > 0);
+  return set;
+}
+function isMockQ(q){
+  if(!q || q._fileId === undefined || q._fileId === null) return false;
+  return !!mockFileIdSet()[String(q._fileId)];
+}
 function qzProvMatch(q, province){
   if(!province || province==='all') return true;
   /* [FIX 2026-12-01] 「事业单位」聚合项：mk 里的事业单位/职测模考卷有了自己的去处。
      与省份聚合有重叠（山东事业单位卷同时计入「山东」与「事业单位」）——
      聚合项本来就是跨省汇总，单省筛选行为完全不变。 */
   if(province==='事业单位') return isSydwQ(q);
+  /* [FEATURE 2026-12-04] 「模考」聚合项：模考册里的题（见 isMockQ）。
+     与省份聚合有重叠（模考题按 source 解析出的省份仍会计入该省），
+     单省筛选行为完全不变。 */
+  if(province==='模考') return isMockQ(q);
   var p = qzProv(q);
   /* [FIX 2026-12-01] 「省考」不再吸事业单位卷：p!=='国考' 原样保留，
      叠加 !isSydwQ(q)。事业单位卷落进「事业单位」聚合项（若有），
@@ -20226,6 +20257,9 @@ function objectiveProvinceList(){
     /* [FIX 2026-12-01] 「事业单位」聚合项：mk 分区的事业单位/职测模考卷。
        是否出现由 getProvinceUniverseForBar 按分区实际内容决定。 */
     '事业单位',
+    /* [FEATURE 2026-12-04] 「模考」聚合项：模考册与真题册混在同一分区的场景（现为 gj）。
+       同样由 getProvinceUniverseForBar 决定是否出现。 */
+    '模考',
     '辽宁', '北京', '天津', '河北', '山西', '内蒙古',
     '吉林', '黑龙江', '上海', '江苏', '浙江', '安徽', '福建',
     '江西', '山东', '河南', '湖北', '湖南', '广东', '广西',
@@ -20259,6 +20293,10 @@ function getProvinceUniverseForBar(){
   if(!_provUniverseMemo) _provUniverseMemo = { sig: null, info: null };
   var sig = activeZone + '\u0001' + _dbEpoch;
   if(_provUniverseMemo.sig === sig && _provUniverseMemo.info) return _provUniverseMemo.info;
+  /* [FEATURE 2026-12-04] 「模考」聚合项是否出现，取决于该分区的**文件构成**
+     （是否既有模考册又有非模考册），与题目内容无关，所以先算一次文件表。 */
+  mockFileIdSet();
+  var hasMockMixed = _mockFileMemo.mixed;
   var qs = getZoneQuestions(activeZone, '__all__');
   var hasGk = false, hasLocal = false, hasUnknown = false, hasSydw = false;
   for(var i = 0; i < qs.length; i++){
@@ -20275,10 +20313,13 @@ function getProvinceUniverseForBar(){
     /* [FIX 2026-12-01] 「事业单位」只在混有国考卷的分区出现（现数据下即 mk）：
        它是聚合项，聚合项等于全量（如 sy 事业单位专区）时没有筛选价值。 */
     if(v === '事业单位') return hasSydw && hasGk;
+    /* [FEATURE 2026-12-04] 「模考」：只在「模考册 + 真题册并存」的分区出现。
+       纯模考分区（mk）里它等于全量，没有模考册的分区里它恒为 0，都不该出现。 */
+    if(v === '模考') return hasMockMixed;
     if(v === '地区未知') return hasUnknown;   /* 整库都没有这类题 → 不出现，免得恒为 0 */
     return true;                              /* 真实省份始终保留，0 题也显示 (0题) */
   });
-  var info = { list: list, hasGk: hasGk, hasLocal: hasLocal, hasUnknown: hasUnknown, hasSydw: hasSydw };
+  var info = { list: list, hasGk: hasGk, hasLocal: hasLocal, hasUnknown: hasUnknown, hasSydw: hasSydw, hasMock: hasMockMixed };
   _provUniverseMemo.sig = sig; _provUniverseMemo.info = info;
   return info;
 }
@@ -20309,6 +20350,8 @@ function getProvinceFacetCounts(){
     var p = qzProv(q);
     var sydw = isSydwQ(q);                    /* [FIX 2026-12-01] 事业单位卷单列聚合项 */
     if(sydw) map['事业单位'] = (map['事业单位'] || 0) + 1;
+    /* [FEATURE 2026-12-04] 模考册单列聚合项（与「事业单位」一样，会和省份计数重叠） */
+    if(isMockQ(q)) map['模考'] = (map['模考'] || 0) + 1;
     if(p === '国考'){ map['国考'] = (map['国考'] || 0) + 1; }
     else if(p) map[p] = (map[p] || 0) + 1;
     else map['地区未知'] = (map['地区未知'] || 0) + 1;
