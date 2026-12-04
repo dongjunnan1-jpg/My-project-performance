@@ -11704,6 +11704,18 @@ function isAnsweredCorrect(item){
   return false;
 }
 function selectedLetter(item){ const letters=getSelectedLetters(item); return letters.join(','); }
+// 多选题判词的差集提示：漏选（正解里没选的）与错选（选了但不是正解的）。
+// 只用于文案，不参与判分 —— 判分一律走 isAnswerSetEqual / 集合完全相等。
+function multiAnswerDiff(correctValue, selectedValue){
+  const correct=normalizeAnswerLetters(correctValue);
+  const selected=normalizeAnswerLetters(selectedValue);
+  const missed=correct.filter(function(l){ return selected.indexOf(l)<0; });
+  const extra=selected.filter(function(l){ return correct.indexOf(l)<0; });
+  let text='';
+  if(missed.length) text+='（漏选 '+missed.join(', ')+'）';
+  if(extra.length) text+='（错选 '+extra.join(', ')+'）';
+  return {missed:missed, extra:extra, text:text};
+}
 // 回收上一批题目生成的 Blob URL（切换/翻页时旧 <img> 已被 innerHTML 替换，其 blob 不再需要）
 function revokeBlobUrls(){
   for(let i=0;i<blobUrls.length;i++){ try{ URL.revokeObjectURL(blobUrls[i]); }catch(e){} }
@@ -13379,7 +13391,9 @@ function renderQuestionsAfterFilter(){
       const unmarkBtn = inWrong ? ` <button type="button" class="q-unmark" onclick="event.stopPropagation();unmarkWrong('${key}')" title="从错题集移除">➖ 取消错题标记</button>` : '';
       const userAnswer=selectedLetter(item);
       const answerText = Array.isArray(correctLetter) ? correctLetter.join(',') : correctLetter;
-      html+=`<div class="q-verdict"><span class="q-answer show">${isCorrect?'✅ 回答正确':'✅ 正确答案：'+answerText}</span>${!isCorrect&&userAnswer?`<span class="q-user-answer">❌ 你的答案：${userAnswer}</span>`:''}${unmarkBtn}</div>`;
+      // 多选：判词补「漏选 / 错选」明细，与交卷当场（submitMultipleChoice）写出的文案保持一致
+      const diffText = isMultipleChoice(item) ? multiAnswerDiff(correctLetter, userAnswer).text : '';
+      html+=`<div class="q-verdict"><span class="q-answer show">${isCorrect?'✅ 回答正确':'✅ 正确答案：'+answerText}</span>${!isCorrect&&userAnswer?`<span class="q-user-answer">❌ 你的答案：${userAnswer}${diffText}</span>`:''}${unmarkBtn}</div>`;
     } else if(!isMultipleChoice(item)) {
       html+=`<div class="q-answer">✅ 正确答案: ${correctLetter}</div>`;
     }
@@ -13916,7 +13930,6 @@ function submitMultipleChoice(key){
   const questionEl = document.getElementById('q-'+key);
   if(questionEl){
     const correctLetters = normalizeAnswerLetters(getCorrectLetter(item));
-    const isCorrectOverall = isCorrect;
     questionEl.querySelectorAll('.q-options .option').forEach(function(opt){
       const optLetter = opt.dataset.letter;
       const isSelected = selectedSet.indexOf(optLetter) >= 0;
@@ -13925,10 +13938,15 @@ function submitMultipleChoice(key){
       if(isCorrect || isSelected) clearOptionExclusion(opt);
       opt.classList.add('disabled');
       opt.style.cursor = 'default';
-      // 多选题：只有完全选对（isCorrectOverall 为真）时，已选且正确的选项才标绿；
-      // 少选/错选时，已选选项一律标红，避免绿色误导用户以为做对了。
-      if(isSelected && isCorrect && isCorrectOverall){
+      // [FIX 2026-12-04] 判题配色口径：**正解一律绿，只有真正选错的才红**。
+      //   旧实现是「少选/错选时已选选项一律标红」，于是一道答案是 ACD、用户只选了 AC 的题，
+      //   A 和 C 这两项明明选对了也会变红，用户以为全错；而重新渲染（翻页/切筛选）后
+      //   renderQuestions 走的是「correct 全绿」分支，同一道题又会变绿 —— 同一份作答两套颜色。
+      //   现在两条路径完全一致：正解 → correct + selected-correct（实心绿），
+      //   已选但非正解 → wrong + selected-wrong（红），其余中性；漏选只靠判词提示。
+      if(isCorrect){
         opt.classList.add('correct','selected-correct');
+        if(isSelected) opt.classList.add('selected');
         opt.style.borderColor = '#4ade80';
         opt.style.background = 'rgba(74,222,128,0.2)';
         opt.style.color = '#4ade80';
@@ -13937,26 +13955,43 @@ function submitMultipleChoice(key){
         opt.style.borderColor = '#f87171';
         opt.style.background = 'rgba(248,113,113,0.2)';
         opt.style.color = '#f87171';
-      } else if(isCorrect){
-        opt.classList.add('correct');
-        opt.style.borderColor = 'rgba(74,222,128,0.4)';
-        opt.style.background = 'rgba(74,222,128,0.08)';
+      } else {
+        opt.classList.remove('selected','selected-correct','selected-wrong');
+        opt.style.borderColor = '';
+        opt.style.background = '';
+        opt.style.color = '';
       }
     });
-    const verdict = questionEl.querySelector('.q-verdict');
-    if(verdict){
-      const answer = verdict.querySelector('.q-answer');
-      if(answer){
-        answer.classList.add('show');
-        answer.textContent = isCorrect ? '✅ 回答正确' : '✅ 正确答案：' + correctLetters.join(', ');
-        answer.style.color = isCorrect ? '#4ade80' : '#fbbf24';
-      }
-      const oldUser = verdict.querySelector('.q-user-answer');
-      if(oldUser) oldUser.remove();
+    // [FIX 2026-12-04] 多选题未作答时渲染里**没有** .q-verdict 节点（见 renderQuestions 的
+    //   `if(hasAnswered)` 分支），交卷后必须自己建一个，否则「正确答案 / 你的答案」这一行
+    //   要等翻页重渲染才出现，交卷当场只看得到颜色，看不出标准答案是哪几项。
+    let verdict = questionEl.querySelector('.q-verdict');
+    if(!verdict){
+      verdict = document.createElement('div');
+      verdict.className = 'q-verdict';
+      const anchor = questionEl.querySelector('.q-solution') || questionEl.querySelector('.q-btn-row');
+      if(anchor) anchor.insertAdjacentElement('beforebegin', verdict);
+      else questionEl.appendChild(verdict);
+    }
+    let answer = verdict.querySelector('.q-answer');
+    if(!answer){
+      answer = document.createElement('span');
+      answer.className = 'q-answer show';
+      verdict.insertBefore(answer, verdict.firstChild);
+    }
+    if(answer){
+      answer.classList.add('show');
+      answer.textContent = isCorrect ? '✅ 回答正确' : '✅ 正确答案：' + correctLetters.join(', ');
+      answer.style.color = isCorrect ? '#4ade80' : '#fbbf24';
+    }
+    const oldUser = verdict.querySelector('.q-user-answer');
+    if(oldUser) oldUser.remove();
+    // 与 renderQuestions 的判词一致：只有答错时才追加「你的答案」（全对时纯属冗余）
+    if(!isCorrect){
       const user = document.createElement('span');
       user.className = 'q-user-answer';
-      user.textContent = '❌ 你的答案：' + selectedSet.join(', ');
-      user.style.color = isCorrect ? '#4ade80' : '#f87171';
+      user.textContent = '❌ 你的答案：' + selectedSet.join(', ') + multiAnswerDiff(correctLetters, selectedSet).text;
+      user.style.color = '#f87171';
       verdict.appendChild(user);
     }
     // gk / mk / sy 受「自动解析」开关控制；其余分区保持原有自动展开
