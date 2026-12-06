@@ -817,10 +817,11 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .q-fav { cursor: pointer; width:32px; height:32px; margin-left:6px; padding:0; border:1px solid var(--main); border-radius:50%; background:#fff; color:var(--deep); font-size:15px; line-height:1; user-select:none; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; box-sizing:border-box; -webkit-tap-highlight-color:transparent; touch-action:manipulation; transition:background .15s, transform .15s; }
 .q-fav:hover { background:var(--light); transform:scale(1.06); }
 .q-fav.faved { color:var(--main); }
-/* 含评论徽章：颜色跟主题走（--deep / --light 都是主题变量，深浅两套都读得清） */
-.q-title .q-cmt { display:inline-block; margin-left:6px; padding:1px 8px; border-radius:10px;
+/* 含评论徽章：颜色跟主题走（--deep / --light 都是主题变量，深浅两套都读得清）
+   [TITLE 2026-12-07] margin-left 归零：间距交给 .q-title-stats 的 gap，避免双倍间距 */
+.q-title .q-cmt { display:inline-block; margin-left:0; padding:1px 8px; border-radius:10px;
   font-size:11.5px; font-weight:600; color:var(--deep); background:var(--light);
-  border:1px solid var(--mid); vertical-align:middle; }
+  border:1px solid var(--mid); vertical-align:middle; white-space:nowrap; }
 .q-unmark { background: var(--light); border: 1px solid var(--light); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; margin-left: 8px; color: var(--deep); }
 .q-unmark:hover { background: var(--wrong); color: #fff; }
 #zoneAccuracy { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color:var(--on-main); border:none; }
@@ -1586,6 +1587,17 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .question.visible:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.10); }
 .q-title { font-weight: bold; color: var(--text); margin-bottom: 6px; font-size: 15px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .q-title .q-source { color:var(--text-muted); font-weight: normal; font-size: 12px; }
+/* [TITLE 2026-12-07] 「📊 正确率 + 难度 + 💬评论数」打包成一个不可拆的 flex 组。
+   旧实现三者是三个独立 flex item：手机窄屏时评论数被单独挤到第二行（用户实测 390px 宽），
+   且三者各自带 margin-left:6px，与 .q-title 的 gap:6px 叠加成 12px 双倍间距 ——
+   实测 390px / 15px 字时第一行剩余 45px、而评论徽章连间距需要 51px，正好差 6px 换行。
+   现在去掉重复 margin、组内 nowrap，评论数永远与正确率同行。 */
+.q-title .q-title-stats { display:inline-flex; align-items:center; gap:6px; flex:0 0 auto; white-space:nowrap; }
+.q-title .q-title-stats > * { margin-left:0; white-space:nowrap; }
+.q-title .q-diff { padding:2px 10px; border-radius:12px; font-size:12px; line-height:1.4; color:#fff; white-space:nowrap; }
+.q-title .q-diff-high { background:#10b981; }
+.q-title .q-diff-mid { background:#f59e0b; }
+.q-title .q-diff-low { background:#ef4444; }
 /* [VOICE 2026-10-27] 这个圆形图标原来是「🔊 朗读题干」，朗读功能已下线，
    现在它就是「语音讲解」按钮（原耳机按钮已删除）。位置、尺寸、圆形边框全部保留，
    只是内部行为换成 AI 口语讲解，并在圆圈上画进度环。 */
@@ -1625,6 +1637,16 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
   /* 窄屏（⭐ / 🔊讲解 / 📋）同进同退，尺寸保持一致 */
   .q-title .q-copy-btn, .q-title .q-voice-btn:not(.q-speak-btn) { width:24px; height:24px; }
   .q-title .q-copy-btn svg, .q-title .q-voice-btn:not(.q-speak-btn) svg { width:15px; height:15px; }
+}
+/* [TITLE 2026-12-07] 手机窄屏紧凑化：把第一行腾出约 20px，让「正确率 + 难度 + 评论数」
+   整组留在题号那一行（390px 宽、19px 字号实测由换行变为同行）。
+   ⭐ 与 🔊 同步缩到 28px，保持两者尺寸一致（用户既有要求）。 */
+@media (max-width: 430px) {
+  .q-title { gap:5px; }
+  .q-title .q-fav, .q-title .q-speak-btn { width:28px; height:28px; margin-left:0; font-size:13px; }
+  .q-title .q-title-stats { gap:5px; }
+  .q-title .q-diff { padding:2px 8px; font-size:11.5px; }
+  .q-title .q-cmt { padding:1px 7px; font-size:11px; }
 }
 .q-content { font-size: 15px; line-height: 1.8; margin-bottom: 12px; }
 .q-options .option { padding: 8px 14px; margin: 5px 0; background: var(--bg); border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: .15s; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -13371,20 +13393,22 @@ function renderQuestionsAfterFilter(){
     const solution=item.solution||'';
     let badge='';
     if(ratio>0){
-      if(ratio>=70) badge='<span style="background:#10b981;color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;margin-left:6px;">✅高</span>';
-      else if(ratio>=40) badge='<span style="background:#f59e0b;color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;margin-left:6px;">⚠️中</span>';
-      else badge='<span style="background:#ef4444;color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;margin-left:6px;">🔴低</span>';
+      if(ratio>=70) badge='<span class="q-diff q-diff-high">✅高</span>';
+      else if(ratio>=40) badge='<span class="q-diff q-diff-mid">⚠️中</span>';
+      else badge='<span class="q-diff q-diff-low">🔴低</span>';
     }
     const favStar = isFavorite(key) ? '⭐' : '☆';
     // [20261020] 含评论徽章（本版本 solution 不常驻记录，标记来自 hasComment 字段）
     const cmtBadge = item._hasComment
       ? `<span class="q-cmt" title="含粉笔考生讨论${item._cmtTotal?('（共 '+item._cmtTotal+' 条）'):''}">💬${item._cmtTotal?item._cmtTotal:''}</span>`
       : '';
+    // [TITLE 2026-12-07] 正确率 / 难度 / 评论数同组：窄屏也不会被拆到两行
+    const statsHtml = `<span class="q-title-stats"><span class="q-ratio">📊 ${ratioText}</span>${badge}${cmtBadge}</span>`;
     // 图片协议字符串级修复 + 资料分析材料
     const contentHtml = fixProtocols(item.content||'');
     const solutionHtml = fixProtocols(solution);
     let materialHtml = materialHtmlOf(item);
-    html+=`<div class="question visible" id="q-${key}"><div class="q-title">第 ${i+1} 题 <span class="q-fav" data-key="${key}" onclick="event.stopPropagation();toggleFavorite('${key}')" title="收藏/取消收藏">${favStar}</span> <button type="button" class="q-speak-btn q-voice-btn" data-key="${key}" data-inline="1" title="语音讲解" aria-label="语音讲解">🔊</button> 📊 ${ratioText} ${badge}${cmtBadge} <span class="q-source">${source}</span></div>`;
+    html+=`<div class="question visible" id="q-${key}"><div class="q-title">第 ${i+1} 题 <span class="q-fav" data-key="${key}" onclick="event.stopPropagation();toggleFavorite('${key}')" title="收藏/取消收藏">${favStar}</span> <button type="button" class="q-speak-btn q-voice-btn" data-key="${key}" data-inline="1" title="语音讲解" aria-label="语音讲解">🔊</button> ${statsHtml} <span class="q-source">${source}</span></div>`;
     if(materialHtml) html+=materialHtml;
     html+=`<div class="q-content">${contentHtml}</div>`;
     if(options&&options.length){
