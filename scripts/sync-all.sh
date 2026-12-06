@@ -89,13 +89,16 @@ fi
 if [ "$CHECK_ONLY" = 0 ]; then
   say "腾讯云静态托管上传"
   for d in "${DIRS[@]}"; do
-    out="$(timeout 180 tcb hosting deploy "$FILE" "$d" -e "$ENV_ID" --json 2>&1)"
-    # 注意：tcb 会「假成功」（successCount=1 但线上哈希不变），最终以一致性核对为准；
-    # 出现假成功时用 MCP manageHosting 重传两份副本。
-    if printf '%s' "$out" | grep -q '"successCount": 1'; then
-      ok "$d/index.html 已提交（真假以末尾哈希核对为准）"
+    # [FIX 2026-12-06] 两处都会让上传静默失败却打印 ✓：
+    #   ① `-e` 必须放在子命令**之前**（全局选项），放在末尾会被当成位置参数，
+    #      CLI 直接报 "No valid identity found"；
+    #   ② cloudPath 要写全 `目录/index.html`，只给目录名时行为不稳。
+    #   另外不能只 grep successCount —— CLI 的失败返回里也可能带这个字段。
+    out="$(timeout 180 tcb -e "$ENV_ID" hosting deploy "$FILE" "$d/index.html" --json 2>&1)"
+    if printf '%s' "$out" | grep -q '"successCount": 1' && ! printf '%s' "$out" | grep -q '"error"'; then
+      ok "$d/index.html 已上传（真假仍以末尾哈希核对为准）"
     else
-      bad "$d 上传失败：$(printf '%s' "$out" | tail -3)"
+      bad "$d 上传失败：$(printf '%s' "$out" | tr -d '\n' | tail -c 300)"
     fi
   done
 fi
