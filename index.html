@@ -1404,7 +1404,30 @@ body.skin-dark .sf-group-title { color: var(--text-muted, #a0aec0); }
 .etype-leaves { display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border); flex-wrap:wrap; gap:6px; }
 .etype-card.open .etype-leaves { display:flex; }
 .etype-leaf-btn { background:rgba(59,130,246,.08); color:#2563eb; border:none; border-radius:12px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:inherit; }
-.skin-dark .etype-card { background:var(--card); }
+/* [FIX 2026-12-06] 暗夜模式下申论/综应「题型卡片」白底白字。
+   原规则只写了 `background:var(--card)`，但 --card 在暗夜主题里从未重新定义，
+   仍是 :root 的 #ffffff；而 .etype-name 用 var(--text)（暗夜=#e6edf5）⇒ 白底浅字，
+   标题「归纳概括」几乎看不见（实测对比度 1.18:1）。此处按暗夜配色整体补齐。 */
+body.skin-dark .etype-card { background:#2d3748 !important; border-color:#4a5568 !important; box-shadow:none !important; }
+body.skin-dark .etype-name { color:#e2e8f0 !important; }
+body.skin-dark .etype-mastery, body.skin-dark .etype-sub { color:#a8b6c8 !important; }
+body.skin-dark .etype-leaves { border-top-color:#4a5568 !important; }
+body.skin-dark .etype-detail { color:#8ab4e8 !important; }
+body.skin-dark .etype-go { color:#f08098 !important; }
+/* 申论/综应试卷行的小字（年份·话题 / 第 N 题）：原来写死内联 var(--secondary)，
+   暗夜下 #718096 落在 #2d3748 卡片上只有 2.99:1，这里统一提到可读的灰蓝。 */
+.essay-meta { color:var(--secondary); font-size:13px; }
+.essay-meta-sm { font-size:12px; }
+body.skin-dark .essay-meta { color:#a8b6c8 !important; }
+body.skin-dark .essay-top-filter .essay-filter-stats,
+body.skin-dark .essay-material-ref { color:#a8b6c8 !important; }
+/* [FIX 2026-12-06] 同一类问题：分区标签 .zone-tab 底色写死 #fff，而暗夜把 --text-muted
+   改成 #a8b6c8 ⇒ 白底浅灰的「N 题」计数只有 2.06:1，几乎看不见。整块给成暗夜配色，
+   选中态仍用主题渐变。 */
+body.skin-dark .zone-tab { background:#2d3748 !important; color:#e2e8f0 !important; box-shadow:none !important; }
+body.skin-dark .zone-tab .z-count { color:#a8b6c8 !important; opacity:1 !important; }
+body.skin-dark .zone-tab.active { background:linear-gradient(135deg,var(--grad-a),var(--grad-b)) !important; color:var(--on-main) !important; }
+body.skin-dark .zone-tab.active .z-count { color:var(--on-main) !important; opacity:.92 !important; }
 .skin-dark .etype-leaf-btn { background:rgba(96,165,250,.15); color:#93c5fd; }
 
 /* ===== 申论筛选栏修复：仅手机端（≤768px）生效，电脑端 >768px 完全不命中 ===== */
@@ -13539,9 +13562,9 @@ function renderShenLunPaper(question, index, key){
   }
   let html='<article class="question visible essay-paper" id="q-'+escapeHtml(key)+'">';
   html+='<div class="q-title"><span style="font-weight:bold;">'+escapeHtml(paperName)+'</span>';
-  html+=' <span style="color:var(--secondary);font-size:13px;">'+escapeHtml(year)+' · '+escapeHtml(topic)+'</span>';
+  html+=' <span class="essay-meta">'+escapeHtml(year)+' · '+escapeHtml(topic)+'</span>';
   if(leafType) html+=' <span style="background:var(--mid);color:#fff;padding:2px 10px;border-radius:12px;font-size:12px;margin-left:6px;">'+escapeHtml(leafType)+'</span>';
-  html+=' <span style="color:var(--secondary);font-size:12px;">第 '+paperQuestionNo+' 题</span> <button type="button" class="q-speak-btn" data-key="'+escapeHtml(key)+'" onclick="speakQuestion(this.dataset.key, this);event.stopPropagation();" title="朗读题目" aria-label="朗读题目">🔊</button></div>';
+  html+=' <span class="essay-meta essay-meta-sm">第 '+paperQuestionNo+' 题</span> <button type="button" class="q-speak-btn" data-key="'+escapeHtml(key)+'" onclick="speakQuestion(this.dataset.key, this);event.stopPropagation();" title="朗读题目" aria-label="朗读题目">🔊</button></div>';
   /* [UI 2026-11-29] 申论/综应改左右分栏：左材料、右题目+参考答案+解析+笔记框。
      材料先单独拼成字符串，没有材料的题（大作文等）就不套分栏，右栏直接占满，
      否则会留一个空白的左列。窄屏（<740px，手机竖屏）CSS 退回 display:block，顺序仍是材料在前 —— 与旧版一致。 */
