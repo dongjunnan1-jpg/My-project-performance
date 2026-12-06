@@ -1615,8 +1615,8 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .q-speak-btn .qz-ring svg { width:100%; height:100%; display:block; transform:rotate(-90deg); }
 .q-speak-btn .qz-ring-track { fill:none; stroke:currentColor; stroke-opacity:.18; stroke-width:2.2; }
 .q-speak-btn .qz-ring-arc { fill:none; stroke:var(--main); stroke-width:2.6; stroke-linecap:round; transition:stroke-dashoffset .18s linear; }
-/* [COPY 2026-10-21] 题目一键复制按钮：只出现在 gk / mk / sy 三个分区，
-   由 JS 动态插入到「做过N次」右边。
+/* [COPY 2026-10-21] 题目一键复制按钮：只出现在 gk / mk / sy / gj 分区，
+   由 JS 动态插入到题头统计组（.q-title-stats）内、评论徽章右侧。
    [COPY 2026-10-21b] 尺寸改为与收藏 ☆（16px 纯字符、无边框）同一比例：
    去掉 32px 圆环与白底，视觉上只剩一枚 16px 图标；26px 盒只做点击热区，不显示。 */
 /* [VOICE 2026-10-27] 下面这套 26px 规格只给 📋 复制按钮（以及万一残留的独立语音按钮）用。
@@ -1644,9 +1644,13 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 @media (max-width: 430px) {
   .q-title { gap:5px; }
   .q-title .q-fav, .q-title .q-speak-btn { width:28px; height:28px; margin-left:0; font-size:13px; }
-  .q-title .q-title-stats { gap:5px; }
-  .q-title .q-diff { padding:2px 8px; font-size:11.5px; }
-  .q-title .q-cmt { padding:1px 7px; font-size:11px; }
+  /* [COPY 2026-12-07] 复制按钮进组后组宽 +29px，窄屏再把组内间距与徽章内边距各收一点，
+     把 360px 默认字号下的整组换行救回来（实测省出约 12px）。 */
+  .q-title .q-title-stats { gap:4px; }
+  .q-title .q-diff { padding:2px 6px; font-size:11px; }
+  .q-title .q-cmt { padding:1px 5px; font-size:11px; }
+  .q-title .q-copy-btn { width:24px; height:24px; }
+  .q-title .q-copy-btn svg { width:15px; height:15px; }
 }
 .q-content { font-size: 15px; line-height: 1.8; margin-bottom: 12px; }
 .q-options .option { padding: 8px 14px; margin: 5px 0; background: var(--bg); border-radius: 8px; cursor: pointer; border: 2px solid transparent; transition: .15s; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -20630,22 +20634,27 @@ if (window.renderQuestions) window.renderQuestions();
     incrementAttempt(key);
     renderAttemptCounts();
   };
+  // [ATTEMPT 2026-12-07] 「做过 N 次」暂时隐藏：计数照旧写入 localStorage（备份导出/导入仍要用），
+  //   只是不再往题头塞节点。改回 true 即恢复原样，无需动其他地方。
+  const SHOW_ATTEMPT_COUNT=false;
   function renderAttemptCounts(){
     const attempts=readAttempts();
     document.querySelectorAll('#content .question').forEach(function(question){
       const title=question.querySelector('.q-title');
       if(!title) return;
       const key=question.id.replace(/^q-/,'');
-      let count=title.querySelector('.'+newClasses.count);
-      if(!count){
-        count=document.createElement('span');
-        count.className=newClasses.count;
-        title.appendChild(document.createTextNode(' '));
-        title.appendChild(count);
+      if(SHOW_ATTEMPT_COUNT){
+        let count=title.querySelector('.'+newClasses.count);
+        if(!count){
+          count=document.createElement('span');
+          count.className=newClasses.count;
+          title.appendChild(document.createTextNode(' '));
+          title.appendChild(count);
+        }
+        const nextText='做过'+(Number(attempts[key])||0)+'次';
+        if(count.textContent!==nextText) count.textContent=nextText;
+        count.title='本题累计答题次数';
       }
-      const nextText='做过'+(Number(attempts[key])||0)+'次';
-      if(count.textContent!==nextText) count.textContent=nextText;
-      count.title='本题累计答题次数';
       ensureQuestionCopyButton(question, title, key);
     });
   }
@@ -20802,7 +20811,14 @@ if (window.renderQuestions) window.renderQuestions();
         button.dataset.busy='0';
       });
     });
-    titleEl.appendChild(button);
+    // [COPY 2026-12-07] 插入位置改到题头统计组内：紧跟在「💬 评论数」右边；
+    //   无评论徽章时落在组内末尾（即难度徽章之后），视觉上始终与「正确率 / 难度 / 评论」同一组。
+    //   组是 inline-flex + gap，按钮不再受 .q-title 的 gap 影响，也不与来源文字混排。
+    const statsEl=titleEl.querySelector('.q-title-stats');
+    const cmtEl=statsEl?statsEl.querySelector('.q-cmt'):null;
+    if(cmtEl) cmtEl.insertAdjacentElement('afterend', button);
+    else if(statsEl) statsEl.appendChild(button);
+    else titleEl.appendChild(button);
     // [ANSUPD 2026-12-01] 「✏️ 答案已改」徽标：插在一键复制按钮左侧，紧挨显示。
     //   题对象上的 _ansUpd 在导入去重刷新时打上（答案与库中原记录不同）。
     try{
@@ -20816,7 +20832,10 @@ if (window.renderQuestions) window.renderQuestions();
           bg.textContent='✏️ 答案已改';
         }
         bg.title='该题答案在重新导入时被更新过，以当前答案为准';
-        titleEl.insertBefore(bg, button);
+        // [COPY 2026-12-07] 按钮现在可能位于 .q-title-stats 内，插入参照必须是它的父节点，
+        //   否则 insertBefore(bg, button) 会抛 NotFoundError（被下面的 catch 吞掉，徽标直接消失）。
+        const anchor=button.parentNode||titleEl;
+        anchor.insertBefore(bg, button);
       }
     }catch(e){}
   }

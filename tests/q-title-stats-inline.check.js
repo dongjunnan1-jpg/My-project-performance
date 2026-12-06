@@ -89,6 +89,7 @@ const probe = () => {
     titleH: Math.round(box.height),
     titleTextCy: titleText,
     statsCy: stats ? cy(rect(stats)) : null,
+    statsH: stats ? Math.round(rect(stats).height) : null,
     statsLeft: stats ? Math.round(rect(stats).left - box.left) : null,
     statsW: stats ? Math.round(rect(stats).width) : null,
     ratioCy: ratio ? cy(rect(ratio)) : null,
@@ -152,20 +153,25 @@ const sameRow = (a, b, tol = 10) => typeof a === 'number' && typeof b === 'numbe
   }
 
   /* ---------- B. 手机 390px + 大字号 19px ---------- */
+  /* [2026-12-07 口径调整] 复制按钮（24px）并入统计组后组宽 +29px，19px 大字号下整组会换到
+     第二行 —— 这是结构必然（第一行「第 N 题 + ⭐ + 🔊」占 140px，组需 199px）。
+     所以这里不再要求「与题号同行」，改为要求「组内不拆行」：组高度必须仍是单行高度。
+     390px 默认字号「与题号同行」的硬要求由 A 组负责。 */
   {
     const { page, info, errs } = await loadCase(browser, { width: 390, fsPx: 19, tag: 'm390big' });
     allErrs.push(...errs);
-    check('B1 390px/19px：统计组仍与题号同一行', sameRow(info.titleTextCy, info.statsCy), 'titleCy=' + info.titleTextCy + ' statsCy=' + info.statsCy);
+    check('B1 390px/19px：统计组仍是一整块（组内未拆行）', info.statsH !== null && info.statsH <= 34, 'statsH=' + info.statsH + ' titleCy=' + info.titleTextCy + ' statsCy=' + info.statsCy);
     check('B2 390px/19px：正确率与评论数同一行', sameRow(info.ratioCy, info.cmtCy, 8), 'ratioCy=' + info.ratioCy + ' cmtCy=' + info.cmtCy);
     check('B3 390px/19px：统计组未溢出右边界', info.overflow !== null && info.overflow <= 1, 'overflow=' + info.overflow + 'px');
     await page.close();
   }
 
   /* ---------- C. 手机 360px ---------- */
+  /* 同上：360px 下「第 N 题 + ⭐ + 🔊」占 147px，组需 185px，整组换行是结构必然。 */
   {
     const { page, info, errs } = await loadCase(browser, { width: 360, tag: 'm360' });
     allErrs.push(...errs);
-    check('C1 360px：统计组与题号同一行', sameRow(info.titleTextCy, info.statsCy), 'titleCy=' + info.titleTextCy + ' statsCy=' + info.statsCy);
+    check('C1 360px：统计组仍是一整块（组内未拆行）', info.statsH !== null && info.statsH <= 30, 'statsH=' + info.statsH + ' titleCy=' + info.titleTextCy + ' statsCy=' + info.statsCy);
     check('C2 360px：正确率与评论数同一行', sameRow(info.ratioCy, info.cmtCy, 8), 'ratioCy=' + info.ratioCy + ' cmtCy=' + info.cmtCy);
     await page.close();
   }
@@ -186,7 +192,7 @@ const sameRow = (a, b, tol = 10) => typeof a === 'number' && typeof b === 'numbe
     const { page, info, errs } = await loadCase(browser, { width: 390, tag: 'm390b' });
     allErrs.push(...errs);
     check('E1 390px：⭐ / 🔊 同步缩到 28px 且尺寸一致', info.favW === 28 && info.speakW === 28 && info.favW === info.favH, info.favW + '×' + info.favH + ' / ' + info.speakW + '×' + info.speakH);
-    check('E2 390px：统计组内间距 5px', info.statsGap === '5px', info.statsGap);
+    check('E2 390px：统计组内间距 4px（复制按钮进组后又收紧 1px）', info.statsGap === '4px', info.statsGap);
     await page.close();
   }
 
