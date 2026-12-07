@@ -11390,12 +11390,28 @@ function getFiltered(skipSort){
   }
 
   // 大模块、一级题型、细分题型：严格使用题目已有的三级分类字段
-  if(filterState.module!=='all')
-    qs=qs.filter(q=>q.bigCategory===filterState.module);
+  // [FIX 2026-12-08] 筛题取值必须与下拉选项的统计口径**逐字一致**，否则会出现
+  //   「面板显示『2027年度全部试卷 (14题)』，点开却 0 题、提示没有匹配的题目」：
+  //   模考（mk）的选项计数用 `subCategory || subType`、`leafCategory || leafType`、
+  //   `qzModule()`（bigCategory 归一 + 未分类兜底），而旧筛选只比 subCategory / leafCategory /
+  //   bigCategory。粉笔模考卷里就有一批 subCategory 为空、subType 有值（如「2027年度全部试卷」）
+  //   的题：面板统计得到 14，筛选永远匹配不上 ⇒ 0 题。
+  //   一级模块同理：旧代码没做 normalize，'言语理解' 的题选「言语理解与表达」也是 0 题。
+  if(filterState.module!=='all'){
+    var _modSel=normalizeModuleName(String(filterState.module));
+    if(activeZone==='mk') qs=qs.filter(function(q){ return qzModule(q)===_modSel; });
+    else qs=qs.filter(function(q){ return qzModuleOfBar(q)===_modSel; });
+  }
   if(filterState.subType!=='all')
-    qs=qs.filter(q=>q.subCategory===filterState.subType);
+    qs=qs.filter(function(q){
+      var v = activeZone==='mk' ? (q.subCategory || q.subType || '') : (q.subCategory || '');
+      return v===filterState.subType;
+    });
   if(filterState.leafType!=='all')
-    qs=qs.filter(q=>q.leafCategory===filterState.leafType);
+    qs=qs.filter(function(q){
+      var v = activeZone==='mk' ? (q.leafCategory || q.leafType || '') : (q.leafCategory || '');
+      return v===filterState.leafType;
+    });
 
   // 关键词：国考/省考/事业单位/模考 仅搜索「题干 + 选项 + 年份 + 地区」，不搜索解析
   if(kw)
