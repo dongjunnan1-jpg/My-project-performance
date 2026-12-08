@@ -6862,7 +6862,10 @@ async function loadView(){
 
 // —— 错题集 / 收藏 / 每日 / 考试（均迁 IndexedDB） ——
 async function loadWrong(){ const r=await idbGet('wrong'); if(r) wrongSet=r; ZONE_IDS.forEach(function(z){ if(!wrongSet[z]||typeof wrongSet[z]!=='object') wrongSet[z]={}; }); }
-function saveWrong(){ return idbSet('wrong', wrongSet); }
+/* [FEATURE 2026-12-09] 错题集版本号：saveWrong 是 wrongSet 的唯一落盘入口，
+   每次写入自增一次，供复盘池（= 全部错题）缓存失效，避免每次渲染都重算有效性。 */
+let _wrongSetRev = 0;
+function saveWrong(){ _wrongSetRev++; return idbSet('wrong', wrongSet); }
 
 /* [FEATURE 2026-11-23c] 时间戳统一读写。
    answerTime:<qid> —— 作答时间，每次作答覆盖（值为最近一次作答时刻）
@@ -7033,24 +7036,35 @@ function isReviewDue(zone,key,now){
   return entry.nextReviewAt<=(now||Date.now());
 }
 // 构建某分区的复盘池
-// - learning：到期(nextReviewAt<=now)才进入
-// - mastered：平时不进入，但到期后进入长期抽查
+// [FEATURE 2026-12-09] 口径改为：复盘池 = **本分区原始错题记录里的全部题目**（wrongSet 全集）。
+//   旧实现在 wrongSet 之上再按「已建复盘记录 + nextReviewAt<=now」过滤，并把 mastered 排除，
+//   于是「今日复盘」只装一个很小的到期子集 —— 用户实测：错题几百道，进去只有几道，
+//   而且答对几次变 mastered 之后就永远看不到了。
+//   现在的规则：只要还在错题集里就进池；复盘的答对/答错只更新复盘记录（mastery / 间隔），
+//   不会把题移出池；唯一移出途径是用户主动「➖ 取消错题标记」。
+//   失效 key（题已被删除 / 题库换版）不进池，保证「按钮上的数字 == 点进去的题数」。
+var _reviewPoolMemo = { zone:null, rev:-1, raw:0, keys:null };
 function buildReviewPool(zone){
-  const now=Date.now();
-  const wrongKeys=Object.keys(wrongSet[zone]||{}).filter(function(k){ return wrongSet[zone][k]; });
-  const pool=[];
-  wrongKeys.forEach(function(key){
-    const entry=getReviewEntry(zone,key);
-    if(!entry) return;
-    if(entry.mastery==='mastered'){
-      // 已掌握：仅到期时进入长期抽查
-      if(isReviewDue(zone,key,now)) pool.push(key);
-      return;
-    }
-    // 学习中/新题：到期才进入
-    if(isReviewDue(zone,key,now)) pool.push(key);
+  zone = zone || activeZone;
+  const set = wrongSet[zone] || {};
+  const raw = Object.keys(set);
+  /* 缓存键 = 分区 + 落盘版本号 + 原始键数。
+     键数也参与判定，是为了兜住「绕过 saveWrong 直接改 wrongSet」的调用方（测试 / 迁移脚本），
+     避免缓存把已清空的错题集仍然当成非空。 */
+  if(_reviewPoolMemo.zone === zone && _reviewPoolMemo.rev === _wrongSetRev
+     && _reviewPoolMemo.raw === raw.length && _reviewPoolMemo.keys){
+    return _reviewPoolMemo.keys.slice();
+  }
+  const keys = [];
+  const idx = index[zone];
+  const idxReady = Array.isArray(idx) && idx.length > 0;   /* index 未就绪时不做有效性过滤，宁可多也不肯少 */
+  raw.forEach(function(key){
+    if(!set[key]) return;
+    if(idxReady && !questionKeyExists(key)) return;
+    keys.push(key);
   });
-  return pool;
+  _reviewPoolMemo = { zone:zone, rev:_wrongSetRev, raw:raw.length, keys:keys };
+  return keys.slice();
 }
 // ============================================================
 // 历史错题回填：把「复盘系统加入之前」就存在的旧错题接入复盘调度
@@ -7101,13 +7115,17 @@ function getReviewStats(zone){
   const todayStart=new Date(); todayStart.setHours(0,0,0,0);
   const pool=buildReviewPool(zone);
   let due=0, learning=0, mastered=0, doneToday=0, correctToday=0;
-  // 到期数 = 复盘池大小（池内全部为已到期题）
+  /* [FEATURE 2026-12-09] 「待复盘」= 复盘池大小 = 全部原始错题（不再只是今天到期的那些），
+     这样按钮 / 侧栏数字与点进去实际看到的题数始终一致。 */
   due=pool.length;
-  Object.keys(reviewState[zone]||{}).forEach(function(key){
-    const entry=reviewState[zone][key];
+  /* [FEATURE 2026-12-09] 掌握度分布 / 今日已复盘也只统计**复盘池内的题**（= 错题集），
+     不再遍历 reviewState 全表 —— 那张表里还有「答对过的题」的普通作答记录，
+     会让「学习中 + 已掌握」大于「待复盘」，看起来很矛盾。 */
+  pool.forEach(function(key){
+    const entry=reviewState[zone] && reviewState[zone][key];
     if(!entry) return;
     if(entry.mastery==='mastered') mastered++;
-    else if(entry.mastery==='learning') learning++;
+    else learning++;
     if(entry.lastReviewAt && entry.lastReviewAt>=todayStart.getTime()) doneToday++;
   });
   if(reviewSession && reviewSession.zone===zone){
@@ -13045,15 +13063,18 @@ function startReview(){
   const zone=activeZone;
   if(REVIEW_ZONES.indexOf(zone)===-1){ alert('当前分区不支持复盘'); return; }
   const pool=buildReviewPool(zone);
-  if(!pool.length){ alert('当前分区「'+zoneName(zone)+'」暂无需要复盘的题目'); return; }
-  // 按到期时间排序：已到期的优先，其次按 nextReviewAt 升序
-  const now=Date.now();
+  if(!pool.length){ alert('当前分区「'+zoneName(zone)+'」还没有错题记录'); return; }
+  /* [FEATURE 2026-12-09] 池 = 全部错题，因此排序不再按「到期时间」（到期已不参与取舍）：
+     ① 没复盘过的题排最前（新错的题最该看）；
+     ② 其余按上次复盘时间升序 —— 最久没看的先看；
+     ③ 同档保持错题集原有顺序（Array#sort 稳定）。 */
   pool.sort(function(a,b){
-    const ea=getReviewEntry(zone,a), eb=getReviewEntry(zone,b);
-    const da=(ea&&ea.nextReviewAt)||0, db_=(eb&&eb.nextReviewAt)||0;
-    const dueA=da<=now?0:1, dueB=db_<=now?0:1;
-    if(dueA!==dueB) return dueA-dueB;
-    return da-db_;
+    const ea=getReviewEntry(zone,a)||{}, eb=getReviewEntry(zone,b)||{};
+    const ra=ea.reviewCount||0, rb=eb.reviewCount||0;
+    if((ra===0)!==(rb===0)) return ra===0 ? -1 : 1;
+    const la=ea.lastReviewAt||0, lb=eb.lastReviewAt||0;
+    if(la!==lb) return la-lb;
+    return 0;
   });
   reviewSession={ zone:zone, keys:pool, index:0, results:{}, startedAt:Date.now() };
   reviewMode=true;
