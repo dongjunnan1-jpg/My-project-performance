@@ -15666,7 +15666,10 @@ function openPrintDoc(html, fileName){
       w.document.open();
       w.document.write(html);
       w.document.close();
-      return;
+      /* iOS Safari 允许 window.open，但对 about:blank 的 document.write 有时静默不生效 ⇒
+         写完立刻验一下有没有真的解析出内容（.doc 是排版页根容器）；空的就关掉走下载兜底。 */
+      if(w.document.body && w.document.body.querySelector('.doc')) return;
+      try{ w.close(); }catch(e){}
     }catch(e){ /* 继续走下载兜底 */ }
   }
   try{
