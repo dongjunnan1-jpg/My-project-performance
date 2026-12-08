@@ -1980,10 +1980,40 @@ body.review-mode #content .question { border-left: 4px solid #f59e0b; }
 .review-result-card .rr-title { font-size: 16px; font-weight: bold; margin-bottom: 6px; }
 .review-result-card .rr-row { display: flex; justify-content: space-between; max-width: 320px; }
 .review-result-card .rr-next { margin-top: 6px; font-weight: bold; }
+/* 复盘范围条（2026-12-09b）：复盘池 = 已做过的题 ∩ 当前筛选，条件摊开显示 */
+.review-scope {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin: 0 0 14px; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  font-size: 13px; line-height: 1.5;
+}
+.review-scope .rs-label { font-weight: 700; }
+.review-scope .rs-chip {
+  display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px;
+  background: rgba(91,155,213,0.14); border: 1px solid rgba(91,155,213,0.35); color: var(--text);
+}
+.review-scope .rs-chip.rs-done {
+  background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.45); font-weight: 600;
+}
+.review-scope .rs-note { font-size: 12px; opacity: 0.8; }
+.review-scope .rs-clear {
+  margin-left: auto; padding: 3px 10px; font-size: 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: transparent; color: var(--text);
+}
+.review-scope .rs-clear:hover { background: rgba(91,155,213,0.12); }
+/* 暗夜：--surface / --text / --border 已被 body.skin-dark 重定义，这里只需提亮胶囊底色 */
+body.skin-dark .review-scope .rs-chip {
+  background: rgba(96,165,250,0.20); border-color: rgba(96,165,250,0.45);
+}
+body.skin-dark .review-scope .rs-chip.rs-done {
+  background: rgba(245,158,11,0.24); border-color: rgba(245,158,11,0.55);
+}
+body.skin-dark .review-scope .rs-clear:hover { background: rgba(96,165,250,0.20); }
 .review-empty {
-  text-align: center; padding: 40px 20px; color: var(--secondary); font-size: 15px;
+  text-align: center; padding: 40px 20px; color: var(--text); font-size: 15px;
 }
 .review-empty .re-big { font-size: 40px; display: block; margin-bottom: 10px; }
+.review-empty .re-hint { margin-top: 8px; font-size: 13px; line-height: 1.6; opacity: 0.78; }
 
 @media (max-width: 768px) {
   .sidebar-review-card { padding: 9px 10px; }
@@ -7036,35 +7066,84 @@ function isReviewDue(zone,key,now){
   return entry.nextReviewAt<=(now||Date.now());
 }
 // 构建某分区的复盘池
-// [FEATURE 2026-12-09] 口径改为：复盘池 = **本分区原始错题记录里的全部题目**（wrongSet 全集）。
-//   旧实现在 wrongSet 之上再按「已建复盘记录 + nextReviewAt<=now」过滤，并把 mastered 排除，
-//   于是「今日复盘」只装一个很小的到期子集 —— 用户实测：错题几百道，进去只有几道，
-//   而且答对几次变 mastered 之后就永远看不到了。
-//   现在的规则：只要还在错题集里就进池；复盘的答对/答错只更新复盘记录（mastery / 间隔），
-//   不会把题移出池；唯一移出途径是用户主动「➖ 取消错题标记」。
-//   失效 key（题已被删除 / 题库换版）不进池，保证「按钮上的数字 == 点进去的题数」。
-var _reviewPoolMemo = { zone:null, rev:-1, raw:0, keys:null };
+// [FEATURE 2026-12-09b] 口径：复盘池 = **已做过的题** ∩ **当前上方筛选条件**。
+//   演进过程（同一处代码的三代实现，留档避免来回推翻）：
+//     v1（原始版）：在 wrongSet 之上再按「已建复盘记录 + nextReviewAt<=now」过滤、并排除 mastered
+//        ⇒ 错题几百道、进复盘只有几道，答对几次后彻底看不到。
+//     v2（2026-12-09a）：池 = wrongSet 全集 —— 数字对上了，但「复盘 = 只看错题」。
+//     v3（2026-12-09b，当前，用户口径「复盘就是根据做过的题目，然后与筛选联动」）：
+//        ① 入选 = 有作答记录（_answered 非空）**或**仍在错题集（wrongSet）里；做对做错都收；
+//        ② 再与当前筛选（年份 / 地区 / 来源 / 模块 / 题型 / 状态 / 搜索 / 正确率）取交集；
+//        ③ 复盘作答只写 reviewState，不改 wrongSet、不写 _answered ⇒ 池的归属不会因为「这次答对」而变。
+//   复用 getFiltered() 而不是另写一套筛选谓词：筛选口径只有一处真源，杜绝
+//   「面板说 N 题、进复盘 M 题」这类两套实现不一致的老毛病。
+//   缓存键必须带筛选签名 —— 否则改完筛选数字不动，联动就成了假的。
+var _reviewPoolMemo = { sig:'', keys:null };
+function reviewPoolSignature(zone){
+  /* 错题集键数也进签名：既可兜住「绕过 saveWrong 直接改 wrongSet」的调用方（测试 / 迁移脚本），
+     也保证「刚标记为错题」的题立刻能进池（rev 只在 saveWrong 里自增）。 */
+  const wrongN = Object.keys(wrongSet[zone] || {}).length;
+  return [zone,
+    filterState.module, filterState.year, filterState.province, filterState.source,
+    filterState.subType, filterState.leafType, filterState.search, filterState.status,
+    filterState.ratioRange, filterState.minRatio, filterState.maxRatio, filterState.essayType,
+    (yearSelList()||[]).join('|'), (provSelList()||[]).join('|'), (srcSelList()||[]).join('|'),
+    wrongN, _wrongSetRev, _dbEpoch, _ansStamp
+  ].join('\u0001');
+}
 function buildReviewPool(zone){
   zone = zone || activeZone;
+  const sig = reviewPoolSignature(zone);
+  if(_reviewPoolMemo.sig === sig && _reviewPoolMemo.keys) return _reviewPoolMemo.keys.slice();
   const set = wrongSet[zone] || {};
-  const raw = Object.keys(set);
-  /* 缓存键 = 分区 + 落盘版本号 + 原始键数。
-     键数也参与判定，是为了兜住「绕过 saveWrong 直接改 wrongSet」的调用方（测试 / 迁移脚本），
-     避免缓存把已清空的错题集仍然当成非空。 */
-  if(_reviewPoolMemo.zone === zone && _reviewPoolMemo.rev === _wrongSetRev
-     && _reviewPoolMemo.raw === raw.length && _reviewPoolMemo.keys){
-    return _reviewPoolMemo.keys.slice();
-  }
   const keys = [];
-  const idx = index[zone];
-  const idxReady = Array.isArray(idx) && idx.length > 0;   /* index 未就绪时不做有效性过滤，宁可多也不肯少 */
-  raw.forEach(function(key){
-    if(!set[key]) return;
-    if(idxReady && !questionKeyExists(key)) return;
-    keys.push(key);
-  });
-  _reviewPoolMemo = { zone:zone, rev:_wrongSetRev, raw:raw.length, keys:keys };
+  if(zone === activeZone){
+    /* 状态维度见下方说明：先取「与状态无关」的候选集，再由本函数自行叠加状态子集。 */
+    const qs = getFiltered(true, {ignoreStatus:true});   /* skipSort：排序统一走 sortReviewKeys */
+    const st = filterState.status;
+    /* 「只显示未做」与「复盘只看做过的题」互斥，必然 0 题 ⇒ 在复盘里视同『全部状态』，
+       并在复盘范围条上提示一句；其余状态（错题 / 做对 / 已做 / 收藏 / 心得 / 评论 / 改过答案）
+       都是「做过的题」的子集，照常生效。 */
+    const stApply = (st && st!=='all' && st!=='unanswered') ? st : '';
+    const seen = Object.create(null);
+    for(let i=0;i<qs.length;i++){
+      const q = qs[i];
+      const done = (q._answered !== undefined && q._answered !== null) || !!set[q._key];
+      /* set[q._key] 也计入「做过」：错题集本身就是「答错过」的凭据，
+         即便答题进度记录因换版/清理丢了，题也不该从复盘里消失。 */
+      if(!done) continue;
+      if(stApply && !qsPassStatus(q)) continue;
+      if(!seen[q._key]){ seen[q._key] = 1; keys.push(q._key); }
+    }
+  }else{
+    /* getFiltered() 只认 activeZone；复盘与活动分区严格绑定（切分区即退出复盘），
+       非活动分区退回保守口径：只按错题集取，且剔除失效 key。 */
+    const idx = index[zone];
+    const idxReady = Array.isArray(idx) && idx.length > 0;
+    Object.keys(set).forEach(function(key){
+      if(!set[key]) return;
+      if(idxReady && !questionKeyExists(key)) return;
+      keys.push(key);
+    });
+  }
+  _reviewPoolMemo = { sig:sig, keys:keys };
   return keys.slice();
+}
+// 复盘池排序（复盘专用，与 getFiltered 的列表排序解耦）：
+//   ① 没复盘过的题排最前（新做过的题最该看）；
+//   ② 其余按上次复盘时间升序 —— 最久没看的先看；
+//   ③ 同档保持筛选结果原有顺序（Array#sort 稳定）。
+function sortReviewKeys(zone, keys){
+  const arr = keys.slice();
+  arr.sort(function(a,b){
+    const ea=getReviewEntry(zone,a)||{}, eb=getReviewEntry(zone,b)||{};
+    const ra=ea.reviewCount||0, rb=eb.reviewCount||0;
+    if((ra===0)!==(rb===0)) return ra===0 ? -1 : 1;
+    const la=ea.lastReviewAt||0, lb=eb.lastReviewAt||0;
+    if(la!==lb) return la-lb;
+    return 0;
+  });
+  return arr;
 }
 // ============================================================
 // 历史错题回填：把「复盘系统加入之前」就存在的旧错题接入复盘调度
@@ -7115,12 +7194,11 @@ function getReviewStats(zone){
   const todayStart=new Date(); todayStart.setHours(0,0,0,0);
   const pool=buildReviewPool(zone);
   let due=0, learning=0, mastered=0, doneToday=0, correctToday=0;
-  /* [FEATURE 2026-12-09] 「待复盘」= 复盘池大小 = 全部原始错题（不再只是今天到期的那些），
-     这样按钮 / 侧栏数字与点进去实际看到的题数始终一致。 */
+  /* [FEATURE 2026-12-09b] 「复盘池」数字 = 复盘池大小 = 已做过的题 ∩ 当前筛选，
+     这样侧栏数字 / 按钮 / 点进去实际看到的题数始终一致（改筛选后一起变）。 */
   due=pool.length;
-  /* [FEATURE 2026-12-09] 掌握度分布 / 今日已复盘也只统计**复盘池内的题**（= 错题集），
-     不再遍历 reviewState 全表 —— 那张表里还有「答对过的题」的普通作答记录，
-     会让「学习中 + 已掌握」大于「待复盘」，看起来很矛盾。 */
+  /* 掌握度分布 / 今日已复盘也只统计**复盘池内的题**，不遍历 reviewState 全表 ——
+     那张表里还有池外题的记录（筛选排除掉的），会让「学习中 + 已掌握」大于「复盘池」，看起来矛盾。 */
   pool.forEach(function(key){
     const entry=reviewState[zone] && reviewState[zone][key];
     if(!entry) return;
@@ -11358,7 +11436,7 @@ function qsPassRatio(q){
   return true;
 }
 // skipSort=true 时只做筛选不做排序（供「统计题数」这类只关心集合、不关心顺序的场景使用）
-function getFiltered(skipSort){
+function getFiltered(skipSort, opts){
   let qs=getZoneQuestions(activeZone, '__all__');
   const kw=normalizeSearchText(filterState.search);
   const _fyl=yearSelList();          /* [FEATURE 2026-11-06] 年份可多选 */
@@ -11464,7 +11542,9 @@ function getFiltered(skipSort){
   if(_fsl) qs=qs.filter(function(q){ return srcMatchQ(q, _fsl); });
 
   // 做题状态（判断逻辑在 qsPassStatus，与下拉题数统计共用同一份实现）
-  if(filterState.status && filterState.status!=='all') qs=qs.filter(qsPassStatus);
+  // [FEATURE 2026-12-09b] opts.ignoreStatus：复盘池先取「与状态无关的候选集」，
+  //   再自己叠加状态子集 —— 否则「只显示未做」会把复盘池（只含做过的题）直接清空。
+  if(filterState.status && filterState.status!=='all' && !(opts && opts.ignoreStatus)) qs=qs.filter(qsPassStatus);
 
   // 正确率：手动输入的区间 + 正确率区间下拉【叠加生效】（取交集），判断逻辑在 qsPassRatio
   const _rb=ratioRangeBounds();
@@ -13063,20 +13143,20 @@ function startReview(){
   const zone=activeZone;
   if(REVIEW_ZONES.indexOf(zone)===-1){ alert('当前分区不支持复盘'); return; }
   const pool=buildReviewPool(zone);
-  if(!pool.length){ alert('当前分区「'+zoneName(zone)+'」还没有错题记录'); return; }
-  /* [FEATURE 2026-12-09] 池 = 全部错题，因此排序不再按「到期时间」（到期已不参与取舍）：
-     ① 没复盘过的题排最前（新错的题最该看）；
-     ② 其余按上次复盘时间升序 —— 最久没看的先看；
-     ③ 同档保持错题集原有顺序（Array#sort 稳定）。 */
-  pool.sort(function(a,b){
-    const ea=getReviewEntry(zone,a)||{}, eb=getReviewEntry(zone,b)||{};
-    const ra=ea.reviewCount||0, rb=eb.reviewCount||0;
-    if((ra===0)!==(rb===0)) return ra===0 ? -1 : 1;
-    const la=ea.lastReviewAt||0, lb=eb.lastReviewAt||0;
-    if(la!==lb) return la-lb;
-    return 0;
-  });
-  reviewSession={ zone:zone, keys:pool, index:0, results:{}, startedAt:Date.now() };
+  if(!pool.length){
+    /* [FEATURE 2026-12-09b] 池已改为「已做过的题 ∩ 当前筛选」，
+       空池先分清是「这分区真的没做过题」还是「筛选条件太窄」，别让用户以为数据丢了。 */
+    const allQs = getZoneQuestions(zone, '__all__');
+    const doneTotal = allQs.filter(function(q){
+      return (q._answered!==undefined && q._answered!==null) || !!(wrongSet[zone] && wrongSet[zone][q._key]);
+    }).length;
+    alert(doneTotal
+      ? '当前筛选条件下没有已做过的题目（本分区共做过 '+doneTotal+' 题）。请放宽或清空上方筛选后再试。'
+      : '当前分区「'+zoneName(zone)+'」还没有做过的题目');
+    return;
+  }
+  reviewSession={ zone:zone, keys:sortReviewKeys(zone, pool), index:0, results:{}, startedAt:Date.now(),
+                  filterSig:reviewPoolSignature(zone) };
   reviewMode=true;
   document.body.classList.add('review-mode');
   syncReviewButton();
@@ -13091,12 +13171,69 @@ function startReview(){
     }
   }, 60);
 }
+// [FEATURE 2026-12-09b] 复盘 ↔ 上方筛选联动：
+//   筛选/搜索/模块/题型/状态任一变化都会走 renderQuestions()，这里按新条件重建复盘池并重画，
+//   复盘模式保持不退出。返回值 true 表示「本次重画已由复盘接管」，调用方直接 return。
+function refreshReviewPoolFromFilters(){
+  if(!reviewMode || !reviewSession) return false;
+  const zone=reviewSession.zone;
+  if(zone!==activeZone) return false;         /* 切分区即退出复盘，不该走到这里 */
+  const sig=reviewPoolSignature(zone);
+  const changed=(reviewSession.filterSig !== sig);   /* 条件没变就保留当前页码，避免无关刷新把人踢回第 1 页 */
+  reviewSession.filterSig=sig;
+  reviewSession.keys=sortReviewKeys(zone, buildReviewPool(zone));
+  if(changed) currentPage=1;
+  renderReviewQuestions();
+  renderReviewStats();
+  return true;
+}
 function exitReview(){
   reviewMode=false;
   reviewSession=null;
   document.body.classList.remove('review-mode');
   syncReviewButton();
   renderAll();
+}
+// [FEATURE 2026-12-09b] 复盘「范围条」：把当前生效的筛选条件摊开写清楚，
+//   让用户一眼看出「复盘里为什么是这些题」，而不是猜是不是池子坏了。
+function reviewScopeChips(){
+  const chips=[];
+  if(filterState.module && filterState.module!=='all') chips.push('模块 ' + filterState.module);
+  try{
+    const yl = yearSelList();
+    if(yl && yl.length) chips.push('年份 ' + yl.map(function(t){ return t==='__none__' ? '未标注' : t; }).join('/'));
+    const pl = provSelList();
+    if(pl && pl.length) chips.push('地区 ' + pl.join('/'));
+    const sl = srcSelList();
+    if(sl && sl.length) chips.push('来源 ' + sl.map(function(s){
+      s = String(s); return s.length > 14 ? s.slice(0,14) + '…' : s;
+    }).join('/'));
+  }catch(e){}
+  if(filterState.subType && filterState.subType!=='all') chips.push('题型 ' + filterState.subType);
+  if(filterState.leafType && filterState.leafType!=='all') chips.push('细分 ' + filterState.leafType);
+  if(filterState.status && filterState.status!=='all' && filterState.status!=='unanswered')
+    chips.push(STATUS_OPTION_LABELS[filterState.status] || ('状态 ' + filterState.status));
+  const rd = getRatioRangeDef(filterState.ratioRange);
+  if(rd) chips.push(rd.label);
+  else if((filterState.minRatio!=='' && filterState.minRatio!==undefined) ||
+          (filterState.maxRatio!=='' && filterState.maxRatio!==undefined))
+    chips.push('正确率 ' + (filterState.minRatio||0) + '~' + (filterState.maxRatio||100) + '%');
+  if(filterState.search) chips.push('搜索「' + String(filterState.search).slice(0,12) + '」');
+  return chips;
+}
+// 复盘范围条 HTML：池 = 已做过的题 ∩ 当前筛选，条件摊开给用户看。
+// 独立成函数是为了「池被筛空」时也能把条件条画出来 —— 那正是最需要「清空筛选」按钮的时刻。
+function renderReviewScopeBar(total){
+  const chips=reviewScopeChips();
+  let bar='<div class="review-scope"><span class="rs-label">🔄 复盘范围</span>'
+    + '<span class="rs-chip rs-done">已做过 '+total+' 题</span>';
+  chips.forEach(function(c){ bar+='<span class="rs-chip">'+escapeHtml(c)+'</span>'; });
+  if(filterState.status==='unanswered')
+    bar+='<span class="rs-note">已忽略「只显示未做」：复盘只收做过的题</span>';
+  /* 只要还有任何筛选在生效（含被忽略的「只显示未做」）就给一键清空，别让用户自己去找。 */
+  if(chips.length || (filterState.status && filterState.status!=='all'))
+    bar+='<button type="button" class="rs-clear" onclick="clearFilters()">清空筛选</button>';
+  return bar+'</div>';
 }
 // 复盘渲染：只渲染复盘池中的题，全部为未作答状态
 function renderReviewQuestions(){
@@ -13121,8 +13258,13 @@ function renderReviewQuestions(){
   //       将来释放 db / 正文按需读取时，若只清词法绑定，这个不可见的保留根会独占
   //       gk 106.2MB / sy 116.8MB / mk 183.9MB（按当前分区的展开副本 + 其题目字符串）。
   const total=items.length;
+  const scopeBarHtml=renderReviewScopeBar(total);
   if(!total){
-    content.innerHTML='<div class="review-empty"><span class="re-big">🎉</span>复盘池已清空</div>';
+    /* 复盘池 = 已做过的题 ∩ 当前筛选 ⇒ 空池几乎都是「筛得太窄」：
+       条件条照画（含「清空筛选」按钮），再说明下一步怎么做。 */
+    content.innerHTML=scopeBarHtml+'<div class="review-empty"><span class="re-big">🔍</span>'
+      + '当前筛选条件下没有已做过的题目'
+      + '<div class="re-hint">放宽或清空上方筛选后再试（复盘只收做过的题，未做过的题不会进来）</div></div>';
     pageMeta.style.display='none'; pagination.style.display='none';
     return;
   }
@@ -13140,7 +13282,7 @@ function renderReviewQuestions(){
     materializeViewRange(items, start, end);
   }
   const optLtrs=['A','B','C','D','E','F'];
-  let html='';
+  let html=scopeBarHtml;   /* 复盘范围条（条件摊开）+ 下面的题卡 */
   for(let i=start;i<end;i++){
     const item=items[i], key=item._key;
     const result=reviewSession.results[key];
@@ -13187,7 +13329,7 @@ function renderReviewQuestions(){
   try{ content.querySelectorAll('img').forEach(fixImg); }catch(e){}
   scanRenderedImages();
   pageMeta.style.display='block';
-  pageMeta.textContent='复盘模式 · 第 '+currentPage+' / '+totalPages+' 页 · 共 '+total+' 题';
+  pageMeta.textContent='复盘模式 · 已做过 '+total+' 题 · 第 '+currentPage+' / '+totalPages+' 页';
   if(totalPages>1){
     let ph='<button onclick="goReviewPage(1)" '+(currentPage===1?'disabled':'')+'>首页</button><button onclick="goReviewPage('+(currentPage-1)+')" '+(currentPage===1?'disabled':'')+'>上一页</button>';
     for(let p=Math.max(1,currentPage-4); p<=Math.min(totalPages,currentPage+4); p++) ph+='<button onclick="goReviewPage('+p+')" class="'+(p===currentPage?'active':'')+'">'+p+'</button>';
@@ -13305,6 +13447,10 @@ function renderQuestions(){
     ensureZoneView(activeZone).then(function(){ return renderQuestions(); });
     return;
   }
+  /* [FEATURE 2026-12-09b] 复盘模式与上方筛选联动：任何筛选 / 搜索 / 模块 / 题型 / 状态变化
+     最终都会走到 renderQuestions()，这里把复盘池按新条件重建后重画，并保持复盘模式不退出。
+     （放在视图闸门之后：池是从「分区题目全集」里选的，视图没建好时不能选。） */
+  if(reviewMode && refreshReviewPoolFromFilters()) return;
   /* [FEATURE 2026-11-30] 申论/综应「题型专项练习」卡片视图：
      不走题目列表流水线（分页 / 正文加载 / 试卷分组都不需要，只读轻量标量）；
      已练状态依赖 essayNotesCache，先确保笔记库加载完成再画。 */
@@ -21632,7 +21778,7 @@ if (window.renderQuestions) window.renderQuestions();
     <div id="sidebarReviewCard" class="sidebar-review-card" style="display:none;">
       <div class="sidebar-review-title">🔄 复盘统计</div>
       <div class="sidebar-review-rows">
-        <div class="sidebar-review-row"><span class="sidebar-review-label">🔄 待复盘</span><span class="sidebar-review-value sr-due" id="sidebarReviewDue">0</span></div>
+        <div class="sidebar-review-row"><span class="sidebar-review-label">🔄 复盘池</span><span class="sidebar-review-value sr-due" id="sidebarReviewDue">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">🟠 学习中</span><span class="sidebar-review-value sr-learning" id="sidebarReviewLearning">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">🟢 已掌握</span><span class="sidebar-review-value sr-mastered" id="sidebarReviewMastered">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">📅 今日已复盘</span><span class="sidebar-review-value sr-today" id="sidebarReviewToday">0</span></div>

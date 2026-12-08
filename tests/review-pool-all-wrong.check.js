@@ -1,13 +1,16 @@
 /**
- * 回归：复盘池 = 原始错题记录的全部题目 —— 2026-12-09
+ * 回归：错题永远不会从复盘池里掉出去 —— 2026-12-09
  *
- * 用户口径（原话）：「复盘里的题要全部是之前已做错的题目」。
+ * 用户口径（原话）：「复盘里的题要全部是之前已做错的题目」（2026-12-09a），
+ * 随后放宽为「复盘就是根据做过的题目，并与上方筛选联动」（2026-12-09b，见
+ * tests/review-filter-link.check.js）。本文件守的是**不变的那一半**：
+ *   错题（wrongSet）无论掌握度、是否到期、有没有复盘记录，都必须在池内，直到用户主动取消错题标记。
  * 旧实现只把「已建复盘记录 + nextReviewAt≤now」的题放进池，并且排除 mastery='mastered'，
  * 于是错题几百道、进去只有几道，答对几次之后更是永远看不到。
  *
  * 断言：
- *   ① 池 = wrongSet 全集：已掌握的、未到期的、没有复盘记录的错题都要进池；
- *   ② 非错题（即便 reviewState 里有记录）不进池；
+ *   ① 池包含 wrongSet 全集：已掌握的、未到期的、没有复盘记录的错题都要进池；
+ *   ② 没做过、也不在错题集里的题不进池（reviewState 里有记录也一样）；
  *   ③ 按钮 / 侧栏的数字与进池题数一致；
  *   ④ 复盘答对后，该题仍在池中（wrongSet 未被改写）；
  *   ⑤ 排序：没复盘过的题在前，其余按上次复盘时间升序（最久没看的先）；
@@ -109,11 +112,11 @@ function buildFixture() {
     return { keys, notWrongKey, pool: buildReviewPool('gk') };
   });
 
-  check('① 池 = 错题全集（4 题）', seed.pool.length === 4, seed.pool.length);
+  check('① 池包含错题全集（4 题，且此时没有别的已做过的题）', seed.pool.length === 4, seed.pool.length);
   check('① 已掌握（mastered）错题在池内', seed.pool.indexOf(seed.keys[0]) >= 0);
   check('① 未到期（learning）错题在池内', seed.pool.indexOf(seed.keys[1]) >= 0);
   check('① 无复盘记录的错题在池内', seed.pool.indexOf(seed.keys[3]) >= 0);
-  check('② 非错题不进池', seed.pool.indexOf(seed.notWrongKey) < 0);
+  check('② 没做过且不在错题集里的题不进池', seed.pool.indexOf(seed.notWrongKey) < 0);
 
   // 按钮数字与侧栏数字必须与池一致
   await p.evaluate(() => renderReviewStats());
