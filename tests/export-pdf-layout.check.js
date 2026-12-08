@@ -10,9 +10,10 @@
  *
  * 断言：
  *   ① 控制栏按钮文案为「导出 PDF」，旧「打印」按钮已不存在；
- *   ② 点按钮会打开排版页（新窗口）；
+ *   ② 点按钮先弹「导出 PDF」选项框（答案 / 解析），确认后打开排版页；
  *   ③ 排版页题数 === 当前筛选结果题数（不是只导当前页）；
- *   ④ 封面：标题含分区名与「筛选」、含「共 N 题」、含筛选条件胶囊；
+ *   ④ 页首只有「分区名」一个标题，meta 为「共 N 题 · 日期」，没有任何筛选条件胶囊
+ *      （[2026-12-09e] 用户要求去掉「筛选题目与解析」「模块/年份/来源」这类文字描述）；
  *   ⑤ 每题有连续编号「第 i 题」、选项 ≥ 4 条、有「✅ 正确答案」、有「💡 解析」；
  *   ⑥ 排版页不含 App 的界面元素（无 #sidebar / .btn / #controls）；
  *   ⑦ 复盘态导出：题数 === 复盘池题数，且带「我的作答」行；
@@ -62,6 +63,22 @@ function buildFixture() {
 }
 
 const pdfBtn = p => p.locator('#controls button', { hasText: '导出 PDF' }).first();
+
+/* [2026-12-09e] 导出改成两段式：先弹「答案 / 解析」选项框，点「生成 PDF」才开新窗口。
+   这里统一封装，避免每个场景都重复写等待逻辑。 */
+async function openPdfViaOptions(page, opts) {
+  await (await pdfBtn(page)).click();
+  await page.waitForSelector('#pdfOptGo', { timeout: 8000 });
+  if (opts && opts.withAnswer === false) await page.uncheck('#pdfWithAns');
+  if (opts && opts.withSolution === false) await page.uncheck('#pdfWithSol');
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup', { timeout: 25000 }),
+    page.click('#pdfOptGo')
+  ]);
+  await popup.waitForLoadState('domcontentloaded');
+  await sleep(1200);
+  return popup;
+}
 
 const docState = popup => popup.evaluate(() => {
   const qs = [...document.querySelectorAll('.q')];
@@ -120,22 +137,19 @@ const docState = popup => popup.evaluate(() => {
   }
   console.log('  当前筛选结果:', filtered, '题');
 
-  // ②③ 点按钮 → 新窗口
-  const [popup] = await Promise.all([
-    p.waitForEvent('popup', { timeout: 20000 }),
-    (await pdfBtn(p)).click()
-  ]);
-  await popup.waitForLoadState('domcontentloaded');
-  await sleep(1200);
+  // ②③ 点按钮 → 选项框 → 新窗口
+  const popup = await openPdfViaOptions(p);
   check('② 点击后打开了排版页（新窗口）', !!popup, popup && popup.url());
 
   let d = await docState(popup);
   console.log('  排版页:', JSON.stringify({ h1: d.h1, meta: d.meta, count: d.count, firstNo: d.firstNo, opts: d.opts, ans: d.ans, sol: d.sol, font: d.bodyFont }));
   check('③ 排版页题数 = 筛选结果题数', d.count === filtered, d.count + ' vs ' + filtered);
   const zoneLabel = await p.evaluate(() => zoneName(activeZone));
-  check('④ 标题含分区名与「筛选」', d.h1.indexOf('筛选') >= 0 && d.h1.indexOf(zoneLabel) >= 0, d.h1 + ' | zone=' + zoneLabel);
-  check('④ 含「共 N 题」与生成时间', d.meta.indexOf('共') >= 0 && d.meta.indexOf('生成于') >= 0, d.meta);
-  check('④ 含筛选条件胶囊或明确无筛选', d.chips >= 0, d.chips);
+  check('④ 页首标题只写分区名（无「筛选/复盘/题目与解析」字样）',
+    d.h1 === zoneLabel && !/筛选|复盘|题目与解析/.test(d.h1), d.h1 + ' | zone=' + zoneLabel);
+  check('④ meta 为「共 N 题 · 日期」且无「生成于」字样',
+    d.meta.indexOf('共') >= 0 && /\d{4}-\d{2}-\d{2}/.test(d.meta) && d.meta.indexOf('生成于') < 0, d.meta);
+  check('④ 页首没有任何筛选条件胶囊', d.chips === 0, d.chips);
   check('⑤ 首题为「第 1 题」', d.firstNo === '第 1 题', d.firstNo);
   check('⑤ 首题选项 ≥ 4 条', d.opts >= 4, d.opts);
   check('⑤ 首题有「✅ 正确答案」', d.ans === true && /正确答案/.test(String(d.ansText)), d.ansText);
@@ -179,16 +193,12 @@ const docState = popup => popup.evaluate(() => {
   });
   await sleep(700);
   const pool = await p.evaluate(() => reviewSession.keys.length);
-  const [popup2] = await Promise.all([
-    p.waitForEvent('popup', { timeout: 20000 }),
-    (await pdfBtn(p)).click()
-  ]);
-  await popup2.waitForLoadState('domcontentloaded');
-  await sleep(1200);
+  const popup2 = await openPdfViaOptions(p);
   d = await docState(popup2);
   console.log('  复盘排版页:', JSON.stringify({ h1: d.h1, count: d.count, mine: d.mine }));
   check('⑦ 复盘导出题数 = 复盘池题数', d.count === pool, d.count + ' vs ' + pool);
-  check('⑦ 标题含「复盘」', d.h1.indexOf('复盘') >= 0, d.h1);
+  check('⑦ 复盘导出页首同样只写分区名（无「复盘」字样）',
+    d.h1 === zoneLabel && d.h1.indexOf('复盘') < 0, d.h1);
   check('⑦ 已作答的题带「我的作答」行', d.mine >= 1, d.mine);
   await popup2.close();
 

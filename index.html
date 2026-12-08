@@ -1977,15 +1977,40 @@ body.review-zone .auto-solution-btn { display: inline-flex !important; }
 
 /* 复盘模式：题目卡片左侧色条 */
 body.review-mode #content .question { border-left: 4px solid #f59e0b; }
+/* [REVIEW 2026-12-09e] 复盘结果卡由「五行明细表」压成「一行胶囊」：
+   原版 margin12/padding14、行高 1.9、5 行 flex 各占一行 ⇒ 整卡约 200px 高，用户反馈太占地方。
+   现在单行 flex-wrap：标题 + 4 个胶囊 + 右侧「下次复习」，高度 ≈ 44px（窄屏自动折成两行）。 */
 .review-result-card {
-  margin: 12px 0; padding: 14px 16px; border-radius: 10px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+  margin: 10px 0; padding: 7px 10px; border-radius: 9px;
   background: #f0fdf4; border: 1px solid #4ade80; color: #166534;
-  font-size: 14px; line-height: 1.9;
+  font-size: 12.5px; line-height: 1.45;
 }
 .review-result-card.is-wrong { background: #fef2f2; border-color: #f87171; color: #991b1b; }
-.review-result-card .rr-title { font-size: 16px; font-weight: bold; margin-bottom: 6px; }
-.review-result-card .rr-row { display: flex; justify-content: space-between; max-width: 320px; }
-.review-result-card .rr-next { margin-top: 6px; font-weight: bold; }
+.review-result-card .rr-title { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.review-result-card .rr-stat {
+  padding: 0 7px; border-radius: 999px; font-size: 12px; white-space: nowrap;
+  background: rgba(22,101,52,0.10); border: 1px solid rgba(74,222,128,0.55);
+}
+.review-result-card .rr-stat b { font-weight: 700; }
+.review-result-card.is-wrong .rr-stat {
+  background: rgba(153,27,27,0.08); border-color: rgba(248,113,113,0.55);
+}
+.review-result-card .rr-next { margin-left: auto; font-weight: 600; white-space: nowrap; }
+/* 窄屏：取消「靠右贴边」，否则折行后第二行只剩「学习中」在左、它孤零零在右 */
+@media (max-width: 520px){
+  .review-result-card .rr-next { margin-left: 0; }
+}
+/* 暗夜：卡片原来是写死的浅底 + 深字，暗夜下会整块发白 ⇒ 给一套暗色覆盖（对比度 ≥ 4.5） */
+body.skin-dark .review-result-card {
+  background: rgba(34,197,94,0.14); border-color: rgba(74,222,128,0.45); color: #bbf7d0;
+}
+body.skin-dark .review-result-card.is-wrong {
+  background: rgba(248,113,113,0.16); border-color: rgba(248,113,113,0.5); color: #fecaca;
+}
+body.skin-dark .review-result-card .rr-stat {
+  background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.28);
+}
 /* 复盘范围条（2026-12-09b）：复盘池 = 已做过的题 ∩ 当前筛选，条件摊开显示 */
 .review-scope {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
@@ -7125,10 +7150,12 @@ function buildReviewPool(zone){
     /* 状态维度见下方说明：先取「与状态无关」的候选集，再由本函数自行叠加状态子集。 */
     const qs = getFiltered(true, {ignoreStatus:true});   /* skipSort：排序统一走 sortReviewKeys */
     const st = filterState.status;
-    /* 「只显示未做」与「复盘只看做过的题」互斥，必然 0 题 ⇒ 在复盘里视同『全部状态』，
-       并在复盘范围条上提示一句；其余状态（错题 / 做对 / 已做 / 收藏 / 心得 / 评论 / 改过答案）
-       都是「做过的题」的子集，照常生效。 */
-    const stApply = (st && st!=='all' && st!=='unanswered') ? st : '';
+    /* 「只显示未做」与「复盘只看做过的题」互斥，必然 0 题 ⇒ 在复盘里视同『全部状态』；
+       「只显示已做」同理豁免：进入复盘时状态会被自动写成 answered（[REVIEW 2026-12-09e]），
+       而「已做」在本函数里已经由 done 判定（含「只有错题记录、没有答题记录」的题）保证过，
+       再套一次 qsPassStatus('answered') 会把这类题错误地筛掉（实测池直接变 0）。
+       其余状态（错题 / 做对 / 收藏 / 心得 / 评论 / 改过答案）都是「做过的题」的子集，照常生效。 */
+    const stApply = (st && st!=='all' && st!=='unanswered' && st!=='answered') ? st : '';
     const seen = Object.create(null);
     for(let i=0;i<qs.length;i++){
       const q = qs[i];
@@ -13180,9 +13207,19 @@ function startReview(){
     return;
   }
   reviewSession={ zone:zone, keys:sortReviewKeys(zone, pool), index:0, results:{}, startedAt:Date.now(),
-                  filterSig:reviewPoolSignature(zone) };
+                  filterSig:null, prevStatus:(filterState.status || 'all') };
   reviewMode=true;
   document.body.classList.add('review-mode');
+  /* [REVIEW 2026-12-09e] 进复盘自动把「状态」筛选切成「只显示已做」（用户要求）：
+     复盘池本来就只含做过的题，上方还挂着「只显示未做」会自相矛盾。
+     原值记进 reviewSession.prevStatus，退出复盘时原样还原（例如回到「只显示未做」）。
+     注意：池的筛选走 getFiltered(...,{ignoreStatus:true})，状态维度对池内容不生效，
+     这里只改「上方下拉显示的值」，因此不会改变已算好的池。 */
+  if(filterState.status!=='answered'){
+    filterState.status='answered';
+    try{ if(typeof refreshStatusOptions==='function') refreshStatusOptions(); }catch(e){}
+  }
+  reviewSession.filterSig=reviewPoolSignature(zone);
   syncReviewButton();
   currentPage=1;
   renderReviewQuestions();
@@ -13212,9 +13249,12 @@ function refreshReviewPoolFromFilters(){
   return true;
 }
 function exitReview(){
+  /* [REVIEW 2026-12-09e] 退出复盘时还原进入前的「状态」筛选（进入时被切成了「只显示已做」）。 */
+  const prev=(reviewSession && reviewSession.prevStatus!==undefined) ? reviewSession.prevStatus : null;
   reviewMode=false;
   reviewSession=null;
   document.body.classList.remove('review-mode');
+  if(prev!==null) filterState.status=prev;
   syncReviewButton();
   renderAll();
 }
@@ -13235,7 +13275,10 @@ function reviewScopeChips(){
   }catch(e){}
   if(filterState.subType && filterState.subType!=='all') chips.push('题型 ' + filterState.subType);
   if(filterState.leafType && filterState.leafType!=='all') chips.push('细分 ' + filterState.leafType);
-  if(filterState.status && filterState.status!=='all' && filterState.status!=='unanswered')
+  /* [REVIEW 2026-12-09e] 'answered' 是进入复盘时自动写入的内建状态，不是用户施加的筛选条件 ⇒
+     不再重复成一个「只显示已做」胶囊（前面「已做过 N 题」已经表达了同一件事）。 */
+  if(filterState.status && filterState.status!=='all' && filterState.status!=='unanswered'
+     && filterState.status!=='answered')
     chips.push(STATUS_OPTION_LABELS[filterState.status] || ('状态 ' + filterState.status));
   const rd = getRatioRangeDef(filterState.ratioRange);
   if(rd) chips.push(rd.label);
@@ -13254,8 +13297,9 @@ function renderReviewScopeBar(total){
   chips.forEach(function(c){ bar+='<span class="rs-chip">'+escapeHtml(c)+'</span>'; });
   if(filterState.status==='unanswered')
     bar+='<span class="rs-note">已忽略「只显示未做」：复盘只收做过的题</span>';
-  /* 只要还有任何筛选在生效（含被忽略的「只显示未做」）就给一键清空，别让用户自己去找。 */
-  if(chips.length || (filterState.status && filterState.status!=='all'))
+  /* 只要还有任何筛选在生效（含被忽略的「只显示未做」）就给一键清空，别让用户自己去找。
+     'answered' 是复盘自动写入的内建状态，不单独触发这个按钮（否则它会在每场复盘里常驻）。 */
+  if(chips.length || (filterState.status && filterState.status!=='all' && filterState.status!=='answered'))
     bar+='<button type="button" class="rs-clear" onclick="clearFilters()">清空筛选</button>';
   return bar+'</div>';
 }
@@ -13376,7 +13420,7 @@ function goReviewPage(p){
   if(p<1||p>total) return;
   currentPage=p; renderReviewQuestions(); scrollToFirstQuestion();
 }
-// 复盘结果卡片
+// 复盘结果卡片（[REVIEW 2026-12-09e] 由五行明细压成一行胶囊，占用高度约为原版 1/4）
 function renderReviewResultCard(zone,key){
   const entry=getReviewEntry(zone,key);
   if(!entry) return '';
@@ -13384,21 +13428,19 @@ function renderReviewResultCard(zone,key){
   const masteryText=entry.mastery==='mastered'?'已掌握':(entry.mastery==='learning'?'学习中':'新题');
   const nextDays=entry.nextReviewAt?Math.max(0,Math.round((entry.nextReviewAt-Date.now())/86400000)):0;
   let html='<div class="review-result-card'+(isCorrect?'':' is-wrong')+'">';
-  html+='<div class="rr-title">'+(isCorrect?'本次复盘：✅':'本次复盘：❌')+'</div>';
+  html+='<span class="rr-title">'+(isCorrect?'✅ 本次复盘':'❌ 本次复盘')+'</span>';
   if(entry.mastery==='mastered'){
-    html+='<div class="rr-row"><span>掌握状态</span><span>🟢 已掌握（长期抽查）</span></div>';
-    html+='<div class="rr-row"><span>连续复盘正确</span><span>'+entry.streak+' 次</span></div>';
+    html+='<span class="rr-stat">🟢 已掌握（长期抽查）</span>';
+    html+='<span class="rr-stat">连续正确 <b>'+entry.streak+'</b></span>';
   }else if(isCorrect && entry.streak>=REVIEW_MASTER_STREAK){
-    html+='<div class="rr-row"><span>连续复盘正确</span><span>'+entry.streak+' 次</span></div>';
+    html+='<span class="rr-stat">连续正确 <b>'+entry.streak+'</b></span>';
+    html+='<span class="rr-stat">'+masteryText+'</span>';
   }else{
-    html+='<div class="rr-row"><span>复盘次数</span><span>'+entry.reviewCount+'</span></div>';
-    html+='<div class="rr-row"><span>复盘正确</span><span>'+entry.reviewCorrectCount+'</span></div>';
-    html+='<div class="rr-row"><span>复盘错误</span><span>'+entry.reviewWrongCount+'</span></div>';
+    html+='<span class="rr-stat">复盘 <b>'+entry.reviewCount+'</b> 次</span>';
+    html+='<span class="rr-stat">答对 <b>'+entry.reviewCorrectCount+'</b> · 答错 <b>'+entry.reviewWrongCount+'</b></span>';
+    html+='<span class="rr-stat">'+masteryText+'</span>';
   }
-  if(entry.mastery!=='mastered'){
-    html+='<div class="rr-row"><span>掌握状态</span><span>'+masteryText+'</span></div>';
-  }
-  html+='<div class="rr-next">下次复习：'+(nextDays<=0?'今天':nextDays+'天后')+'</div>';
+  html+='<span class="rr-next">下次复习 '+(nextDays<=0?'今天':nextDays+' 天后')+'</span>';
   html+='</div>';
   return html;
 }
@@ -15571,14 +15613,17 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 .head .chips span{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border:1px solid #d1d5db;
   border-radius:10px;font-size:9pt;color:#374151;white-space:nowrap;}
 .head .rule{height:2px;background:#111;margin:8px 0 6mm;}
-.q{margin:0 0 6mm;padding:0 0 5mm;border-bottom:1px dashed #d1d5db;}
+.q{margin:0 0 5mm;padding:0 0 4mm;border-bottom:1px dashed #d1d5db;}
 .q:last-of-type{border-bottom:0;}
 .qhead{margin:0 0 2mm;break-after:avoid;}
+/* 题号 + 材料/题干作为整体不跨页拆分（选项仍可跨页）；块高于一页时浏览器会自行拆分，不会丢内容 */
+.q-lead{break-inside:avoid;}
 .qn{font:700 11.5pt/1.5 "PingFang SC","Heiti SC",sans-serif;}
 .qsrc{font:9pt/1.5 -apple-system,"PingFang SC",sans-serif;color:#6b7280;margin-left:8px;word-break:break-all;}
 .qbody{margin:0 0 2mm;}
 .qbody p{margin:0 0 1.6mm;}
-.qbody img,.sol img{max-width:100%;height:auto;}
+/* 图形题的原图常常接近整页高（实测单题 90mm），会把一页钉死在一道题上 ⇒ 设上限，保住可读性的同时提升版面密度 */
+.qbody img,.sol img{max-width:100%;height:auto;max-height:62mm;}
 .qbody table,.sol table{max-width:100%;border-collapse:collapse;font-size:10pt;}
 .qbody td,.qbody th,.sol td,.sol th{border:1px solid #d1d5db;padding:2px 5px;}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:1mm 7mm;margin:2mm 0 0;padding:0;list-style:none;}
@@ -15604,7 +15649,12 @@ const PDF_PRINT_JS = "(function(){var fired=false;"
 function pdfSafeHtml(html){
   try{ return fixProtocols(String(html==null?'':html)); }catch(e){ return String(html==null?'':html); }
 }
-function pdfQuestionHtml(item, idx, isReview){
+function pdfQuestionHtml(item, idx, isReview, opt){
+  /* [PDF 2026-12-09e] 答案 / 解析分别可关：opt={withAnswer, withSolution}。
+     · withAnswer=false ⇒ 不排「我的作答」与「✅ 正确答案」（纯题目册，可当练习卷）；
+     · withSolution=false ⇒ 不排「💡 解析」；两开关互相独立。 */
+  const wantAns = !opt || opt.withAnswer !== false;
+  const wantSol = !opt || opt.withSolution !== false;
   const key=item._key;
   const opts=getOptions(item)||[];
   const letters=normalizeAnswerLetters(getCorrectLetter(item));
@@ -15612,47 +15662,53 @@ function pdfQuestionHtml(item, idx, isReview){
     : (typeof extractJudgeCorrect==='function' ? (extractJudgeCorrect(item)||'') : '');
   const src=item.source||'';
   let h='<article class="q">';
+  /* [PDF 2026-12-09e] 题号 + 材料/题干 包进一层 .q-lead 并设 break-inside:avoid：
+     否则题号与一行题干会孤零零留在页尾、配图整块被推到下一页（实测第 2 题就是这样露出来的）。
+     选项 / 答案 / 解析仍可自然跨页，避免把整题钉死在一页而留出大片空白。 */
+  h+='<div class="q-lead">';
   h+='<div class="qhead"><span class="qn">第 '+(idx+1)+' 题</span>'
     + (src?'<span class="qsrc">'+escapeHtml(src)+'</span>':'')+'</div>';
   let material='';
   try{ material=materialHtmlOf(item)||''; }catch(e){ material=''; }
   if(material) h+='<div class="qbody">'+pdfSafeHtml(material)+'</div>';
   h+='<div class="qbody">'+pdfSafeHtml(item.content||'')+'</div>';
+  h+='</div>';
   if(opts.length){
     h+='<ul class="opts">'+opts.map(function(o,i){
       const L=String.fromCharCode(65+i);
       return '<li><b>'+L+'.</b> '+pdfSafeHtml(o)+'</li>';
     }).join('')+'</ul>';
   }
-  if(isReview && reviewSession && reviewSession.results && reviewSession.results[key]){
-    const r=reviewSession.results[key];
-    h+='<div class="mine">我的作答：'+escapeHtml((r.selected||[]).join(','))+'（'+(r.correct?'✅ 正确':'❌ 错误')+'）</div>';
+  if(wantAns){
+    if(isReview && reviewSession && reviewSession.results && reviewSession.results[key]){
+      const r=reviewSession.results[key];
+      h+='<div class="mine">我的作答：'+escapeHtml((r.selected||[]).join(','))+'（'+(r.correct?'✅ 正确':'❌ 错误')+'）</div>';
+    }
+    if(ansText) h+='<div class="ans">✅ 正确答案：'+escapeHtml(ansText)+'</div>';
   }
-  if(ansText) h+='<div class="ans">✅ 正确答案：'+escapeHtml(ansText)+'</div>';
-  if(item.solution) h+='<div class="sol"><div class="sol-h">💡 解析</div>'+pdfSafeHtml(item.solution)+'</div>';
+  if(wantSol && item.solution) h+='<div class="sol"><div class="sol-h">💡 解析</div>'+pdfSafeHtml(item.solution)+'</div>';
   h+='</article>';
   return h;
 }
-function buildPdfDoc(zone, items, isReview){
+function buildPdfDoc(zone, items, isReview, opt){
   const now=new Date();
   const pad=function(n){ return (n<10?'0':'')+n; };
-  const stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes());
-  const chips=(typeof reviewScopeChips==='function' ? reviewScopeChips() : []) || [];
-  let chipHtml='';
-  chips.forEach(function(c){ chipHtml+='<span>'+escapeHtml(c)+'</span>'; });
-  const title=zoneName(zone)+' · '+(isReview?'复盘':'筛选')+'题目与解析';
+  const stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  /* [PDF 2026-12-09e] 页首只留「分区名 + 共 N 题 + 日期」：
+     用户要求顶部不再出现「筛选题目与解析」「模块 / 年份 / 来源」这类文字性描述。
+     标题就是分区名（行测 / 公基 …），没有第二个标题词。 */
+  const title=zoneName(zone);
   const head='<div class="doc"><div class="head"><h1>'+escapeHtml(title)+'</h1>'
-    + '<div class="meta">共 <b>'+items.length+'</b> 题 · 生成于 '+stamp+'</div>'
-    + (chipHtml?'<div class="meta chips">'+chipHtml+'</div>':'')
+    + '<div class="meta">共 <b>'+items.length+'</b> 题 · '+stamp+'</div>'
     + '<div class="rule"></div></div>';
-  const body=items.map(function(item,i){ return pdfQuestionHtml(item,i,isReview); }).join('');
+  const body=items.map(function(item,i){ return pdfQuestionHtml(item,i,isReview,opt); }).join('');
   // 页脚不做 position:fixed：Chrome 打印时固定元素跨页重复的位置不稳定（实测会压住正文或跑到页首），
   //   而 @page 的页边距盒（@bottom-center）Chrome / Safari 至今不支持 ⇒ 改在文末放一行结束标识。
-  const foot='</div><div class="doc-end">— 以上共 '+items.length+' 题 · '+escapeHtml(zoneName(zone))+' · '+(isReview?'复盘':'筛选')+' —</div>';
+  const foot='</div><div class="doc-end">— 共 '+items.length+' 题 —</div>';
   const tip='<div class="tip">已按 A4 排版：打印面板里把「目标 / 打印机」选成「另存为 PDF」即可存成 PDF（手机：分享 → 打印 → 存储到文件）。</div>';
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
-    + '<title>'+escapeHtml(title)+'</title><style>'+PDF_CSS+'</style></head><body>'
+    + '<title>'+escapeHtml(title)+' · '+items.length+' 题</title><style>'+PDF_CSS+'</style></head><body>'
     + tip + head + body + foot
     + '<script>'+PDF_PRINT_JS+'<'+'/script></body></html>';
 }
@@ -15684,6 +15740,40 @@ function openPrintDoc(html, fileName){
     alert('无法生成排版页：'+(e && (e.message || e) || e));
   }
 }
+/* [PDF 2026-12-09e] 导出前的选项弹窗：答案 / 解析 各自可关。
+   默认两个都勾（与旧行为一致）；都取消 = 纯题目册（可当练习卷打印）。 */
+function openPdfOptionsDialog(conf){
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--overlay);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
+  const box=document.createElement('div');
+  box.className='inline-confirm-box';
+  box.style.width='min(340px,100%)';
+  const cb='width:16px;height:16px;accent-color:var(--accent-text);';
+  box.innerHTML=
+    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">导出 PDF</div>'
+    +'<div style="font-size:12.5px;opacity:.78;margin-bottom:12px;">'
+    +(conf.isReview?'复盘池':'当前筛选')+' · 共 '+conf.count+' 题 · A4 排版</div>'
+    +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
+    +'<input type="checkbox" id="pdfWithAns" checked style="'+cb+'">附带答案</label>'
+    +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
+    +'<input type="checkbox" id="pdfWithSol" checked style="'+cb+'">附带解析</label>'
+    +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">'
+    +'<button class="btn btn-outline" id="pdfOptCancel" type="button">取消</button>'
+    +'<button class="btn btn-primary" id="pdfOptGo" type="button">生成 PDF</button></div>';
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  function close(){ ov.remove(); document.removeEventListener('keydown',onKey); }
+  function onKey(e){ if(e.key==='Escape') close(); }
+  document.addEventListener('keydown',onKey);
+  ov.addEventListener('click',function(e){ if(e.target===ov) close(); });
+  box.querySelector('#pdfOptCancel').onclick=close;
+  box.querySelector('#pdfOptGo').onclick=function(){
+    const opt={ withAnswer: !!box.querySelector('#pdfWithAns').checked,
+                withSolution: !!box.querySelector('#pdfWithSol').checked };
+    close();
+    conf.onGo(opt);
+  };
+}
 async function exportPdf(){
   const zone=activeZone;
   /* 申论/综应的「题型卡片视图」不走题目列表流水线，filteredQuestions 此时可能还是上一个分区的旧数组，
@@ -15703,14 +15793,21 @@ async function exportPdf(){
     items=filteredQuestions.slice();
   }
   if(!items.length){ alert('当前'+(isReview?'复盘池':'筛选结果')+'里没有题目，无需导出'); return; }
+  openPdfOptionsDialog({ count:items.length, isReview:isReview, onGo:function(opt){
+    exportPdfRun(zone, items, isReview, opt);
+  }});
+}
+async function exportPdfRun(zone, items, isReview, opt){
   if(items.length>200 && !confirm('共 '+items.length+' 题，排版页较大，生成可能需要几秒。继续？')) return;
   const need=filesNeededForPage(zone, items, 0, items.length);
   if(need.length) await ensureFilesLoaded(zone, need);
   materializeViewRange(items, 0, items.length);
-  const html=buildPdfDoc(zone, items, isReview);
+  const html=buildPdfDoc(zone, items, isReview, opt);
   /* 排版页已经拿到完整 HTML 字符串，正文可以立刻回到「Meta + State + 轻量记录」稳态（同 exportFiltered）。 */
   try{ releaseZoneBodies(zone); }catch(e){}
-  openPrintDoc(html, zoneName(zone)+'_'+(isReview?'复盘':'筛选')+'_'+items.length+'题');
+  const suffix=(opt && opt.withAnswer===false ? '_无答案' : '')
+    +(opt && opt.withSolution===false ? '_无解析' : '');
+  openPrintDoc(html, zoneName(zone)+'_'+items.length+'题'+suffix);
 }
 async function exportWrong(){
   // C2-B：错题本同样要正文。先保证视图就绪（记录完整），再读回本分区全部正文。
