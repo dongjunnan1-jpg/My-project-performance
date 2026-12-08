@@ -822,6 +822,11 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .q-title .q-cmt { display:inline-block; margin-left:0; padding:1px 8px; border-radius:10px;
   font-size:11.5px; font-weight:600; color:var(--deep); background:var(--light);
   border:1px solid var(--mid); vertical-align:middle; white-space:nowrap; }
+/* [ATTEMPT 2026-12-09c] 「做过 N 次」：正常刷题页不显示，只在复盘模式下贴到 📋 复制按钮右侧。
+   规格与 .q-cmt 一致（胶囊 + 主题变量），暗夜皮肤自动跟随，不写死任何颜色。 */
+.q-title .q-attempt-count { display:inline-block; margin-left:0; padding:1px 8px; border-radius:10px;
+  font-size:11.5px; font-weight:600; color:var(--deep); background:var(--light);
+  border:1px solid var(--mid); vertical-align:middle; white-space:nowrap; }
 .q-unmark { background: var(--light); border: 1px solid var(--light); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; margin-left: 8px; color: var(--deep); }
 .q-unmark:hover { background: var(--wrong); color: #fff; }
 #zoneAccuracy { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color:var(--on-main); border:none; }
@@ -1649,6 +1654,7 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
   .q-title .q-title-stats { gap:4px; }
   .q-title .q-diff { padding:2px 6px; font-size:11px; }
   .q-title .q-cmt { padding:1px 5px; font-size:11px; }
+  .q-title .q-attempt-count { padding:1px 5px; font-size:11px; }
   .q-title .q-copy-btn { width:24px; height:24px; }
   .q-title .q-copy-btn svg { width:15px; height:15px; }
 }
@@ -20817,28 +20823,50 @@ if (window.renderQuestions) window.renderQuestions();
     incrementAttempt(key);
     renderAttemptCounts();
   };
-  // [ATTEMPT 2026-12-07] 「做过 N 次」暂时隐藏：计数照旧写入 localStorage（备份导出/导入仍要用），
-  //   只是不再往题头塞节点。改回 true 即恢复原样，无需动其他地方。
-  const SHOW_ATTEMPT_COUNT=false;
+  // [ATTEMPT 2026-12-09c] 「做过 N 次」显示口径（用户 2026-12-09 定）：
+  //   正常刷题页保持隐藏；点「今日复盘」进入复盘后，贴在 📋 一键复制按钮右侧显示。
+  //   计数本身照旧写 localStorage（备份导出/导入依赖它），与是否显示无关。
+  const ATTEMPT_COUNT_CLASS='q-attempt-count';
+  function attemptCountVisible(){
+    return typeof reviewMode!=='undefined' && !!reviewMode;
+  }
   function renderAttemptCounts(){
     const attempts=readAttempts();
+    const show=attemptCountVisible();
     document.querySelectorAll('#content .question').forEach(function(question){
       const title=question.querySelector('.q-title');
       if(!title) return;
       const key=question.id.replace(/^q-/,'');
-      if(SHOW_ATTEMPT_COUNT){
-        let count=title.querySelector('.'+newClasses.count);
+      if(show){
+        /* 先保证复制按钮在位，次数才能真的贴在它旁边（复盘题头没有 .q-title-stats 组） */
+        ensureQuestionCopyButton(question, title, key);
+        let count=title.querySelector('.'+ATTEMPT_COUNT_CLASS);
         if(!count){
           count=document.createElement('span');
-          count.className=newClasses.count;
-          title.appendChild(document.createTextNode(' '));
+          count.className=ATTEMPT_COUNT_CLASS;
+          count.title='本题累计答题次数（按正常做题累计，复盘作答不计入）';
+        }
+        /* [ATTEMPT 2026-12-09c] 位置必须跟着「📋 复制按钮当前的父节点」走：
+           等宽 / 语音模块会把 🔊 与 📋 包进 .q-title-actions（flex 组），
+           若只在首次插入时认 title，徽标会被那一步甩到组外面变成「在复制按钮左边」。
+           所以每次过一遍，发现不在 copy 的直接后继就搬过去（幂等，位置对了不动 DOM）。 */
+        const copyBtn=title.querySelector('.'+newClasses.questionCopy);
+        if(copyBtn){
+          const anchor=copyBtn.parentNode||title;
+          if(count.parentNode!==anchor || count.previousElementSibling!==copyBtn){
+            anchor.insertBefore(count, copyBtn.nextSibling);
+          }
+        }else if(count.parentNode!==title){
           title.appendChild(count);
         }
         const nextText='做过'+(Number(attempts[key])||0)+'次';
         if(count.textContent!==nextText) count.textContent=nextText;
-        count.title='本题累计答题次数';
+      }else{
+        /* 非复盘：清掉可能残留的节点，保证「退出复盘」后一定消失（幂等，无节点就不动 DOM） */
+        const stale=title.querySelector('.'+ATTEMPT_COUNT_CLASS);
+        if(stale) stale.remove();
+        ensureQuestionCopyButton(question, title, key);
       }
-      ensureQuestionCopyButton(question, title, key);
     });
   }
 
