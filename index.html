@@ -2011,6 +2011,17 @@ body.skin-dark .review-result-card.is-wrong {
 body.skin-dark .review-result-card .rr-stat {
   background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.28);
 }
+/* [REVIEW 2026-12-09f] 复盘统一图标：替换原 🔄 emoji（各平台字形不一、观感不统一），
+   改为线性矢量、跟随字号与主题色 */
+.rv-ico {
+  width: 1.02em; height: 1.02em; vertical-align: -0.12em;
+  margin-right: 4px; flex: none; display: inline-block;
+}
+.review-scope .rs-label { display: inline-flex; align-items: center; gap: 4px; }
+.review-scope .rs-label .rv-ico { width: 14px; height: 14px; vertical-align: 0; margin-right: 0; }
+.q-title .q-source .rv-ico { width: 12.5px; height: 12.5px; vertical-align: -1.5px; margin-right: 3px; }
+.sidebar-review-title .rv-ico { width: 12px; height: 12px; vertical-align: -1.5px; margin-right: 3px; }
+.sidebar-review-label .rv-ico { width: 11px; height: 11px; vertical-align: -1px; margin-right: 2px; }
 /* 复盘范围条（2026-12-09b）：复盘池 = 已做过的题 ∩ 当前筛选，条件摊开显示 */
 .review-scope {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
@@ -7140,6 +7151,20 @@ function reviewPoolSignature(zone){
     wrongN, _wrongSetRev, _dbEpoch, _ansStamp
   ].join('\u0001');
 }
+/* [REVIEW 2026-12-09f] 「这道题算做过」的唯一判定：复盘池的入选条件，
+   同时是复盘里所有筛选面板 (N题) 的计数基数。buildReviewPool / getFiltered 共用这一份，
+   避免出现「面板写着 30 题、点进去只有 12 题」的口径分裂。 */
+function qzIsDoneQuestion(q){
+  if(!q) return false;
+  if(q._answered !== undefined && q._answered !== null) return true;
+  var set = wrongSet[activeZone] || {};
+  return !!set[q._key];
+}
+/* 复盘里「只显示已做 / 只显示未做」都被池语义吸收：池本身只含做过的题。
+   再叠一次状态判断会与池对不上 —— 只有错题记录、没有答题记录的题会被漏掉。 */
+function reviewStatusAbsorbed(st){
+  return !!reviewMode && (st === 'answered' || st === 'unanswered');
+}
 function buildReviewPool(zone){
   zone = zone || activeZone;
   const sig = reviewPoolSignature(zone);
@@ -7159,7 +7184,7 @@ function buildReviewPool(zone){
     const seen = Object.create(null);
     for(let i=0;i<qs.length;i++){
       const q = qs[i];
-      const done = (q._answered !== undefined && q._answered !== null) || !!set[q._key];
+      const done = qzIsDoneQuestion(q);
       /* set[q._key] 也计入「做过」：错题集本身就是「答错过」的凭据，
          即便答题进度记录因换版/清理丢了，题也不该从复盘里消失。 */
       if(!done) continue;
@@ -10206,16 +10231,24 @@ function getFilterBaseQuestions(){
 var _gfcMemo = { sig: null, arr: null };
 function filterCountSignature(){
   var rb = ratioRangeBounds();
+  /* [REVIEW 2026-12-09f] 复盘态也是计数的输入：进 / 出复盘必须让缓存失效，
+     否则会沿用「整分区口径」的旧数字；错题集键数与版本号兜住「刚标记错题就进复盘」。 */
   return filterBaseSignature() + '\u0001' + (filterState.status || 'all') + '\u0001'
        + rb[0] + '-' + rb[1] + '\u0001' + (filterState.ratioRange || 'all')
-       + '\u0001' + _answerEpoch;   /* 答题状态一变签名就变：否则做完题计数缓存命中，数字不动 */
+       + '\u0001' + _answerEpoch
+       + '\u0001' + (reviewMode ? 'R' : 'N') + '\u0001' + _wrongSetRev
+       + '\u0001' + Object.keys(wrongSet[activeZone] || {}).length;
 }
 function getFilterCountBaseQuestions(){
   var sig = filterCountSignature();
   if(_gfcMemo.sig === sig && _gfcMemo.arr) return _gfcMemo.arr.slice();
   var qs = getFilterBaseQuestions();
+  /* [REVIEW 2026-12-09f] 模块 / 题型 / 细分 / 正确率区间的 (N题) 在复盘里同样以池为基数 */
+  if(reviewMode) qs = qs.filter(qzIsDoneQuestion);
   var rb = ratioRangeBounds();
-  if((filterState.status && filterState.status !== 'all') || rb[0] > 0 || rb[1] < 100
+  if((filterState.status && filterState.status !== 'all'
+      && !reviewStatusAbsorbed(filterState.status))
+     || rb[0] > 0 || rb[1] < 100
      || getRatioRangeDef(filterState.ratioRange)){
     qs = qs.filter(function(q){ return qsPassStatus(q) && qsPassRatio(q); });
   }
@@ -11489,6 +11522,10 @@ function qsPassRatio(q){
 // skipSort=true 时只做筛选不做排序（供「统计题数」这类只关心集合、不关心顺序的场景使用）
 function getFiltered(skipSort, opts){
   let qs=getZoneQuestions(activeZone, '__all__');
+  /* [REVIEW 2026-12-09f] 复盘模式下，列表与所有筛选面板的 (N题) 一律以「复盘池」为基数：
+     用户要求年份 / 地区 / 题型显示复盘题数，而不是整分区题数。
+     放在最前面做，后面的各个维度（含它们的 facet 计数）就都自动收在池内。 */
+  if(reviewMode && !(opts && opts.ignoreReviewScope)) qs = qs.filter(qzIsDoneQuestion);
   const kw=normalizeSearchText(filterState.search);
   const _fyl=yearSelList();          /* [FEATURE 2026-11-06] 年份可多选 */
   const _fpl=provSelList();          /* [FEATURE 2026-11-23] 地区可多选 */
@@ -11595,7 +11632,9 @@ function getFiltered(skipSort, opts){
   // 做题状态（判断逻辑在 qsPassStatus，与下拉题数统计共用同一份实现）
   // [FEATURE 2026-12-09b] opts.ignoreStatus：复盘池先取「与状态无关的候选集」，
   //   再自己叠加状态子集 —— 否则「只显示未做」会把复盘池（只含做过的题）直接清空。
-  if(filterState.status && filterState.status!=='all' && !(opts && opts.ignoreStatus)) qs=qs.filter(qsPassStatus);
+  // [REVIEW 2026-12-09f] 复盘里 answered / unanswered 由池语义吸收（见 reviewStatusAbsorbed）。
+  if(filterState.status && filterState.status!=='all' && !(opts && opts.ignoreStatus)
+     && !reviewStatusAbsorbed(filterState.status)) qs=qs.filter(qsPassStatus);
 
   // 正确率：手动输入的区间 + 正确率区间下拉【叠加生效】（取交集），判断逻辑在 qsPassRatio
   const _rb=ratioRangeBounds();
@@ -13176,6 +13215,13 @@ function warmUpSpeechVoices(){
 // 合并按钮（2026-11-26）：一个按钮两态，未复盘→进入，复盘中→退出。
 // 为什么要单独 syncReviewButton：进入/退出/切分区 三条路径都要改外观，
 // 集中一处避免某条路径漏改文案（原 reviewExitBtn 就是这样漏过 display 同步的）。
+/* [REVIEW 2026-12-09f] 复盘统一图标：原用 🔄 emoji，不同系统字形不一、粗细不齐，
+   现改为线性矢量（圆弧箭头），stroke=currentColor ⇒ 自动跟主题色 / 暗夜皮肤。 */
+function reviewGlyph(){
+  return '<svg class="rv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+    + ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+}
 function syncReviewButton(){
   var btn=document.getElementById('reviewEntryBtn');
   if(!btn) return;
@@ -13222,6 +13268,9 @@ function startReview(){
   reviewSession.filterSig=reviewPoolSignature(zone);
   syncReviewButton();
   currentPage=1;
+  /* [REVIEW 2026-12-09f] 进复盘要把上方所有筛选的 (N题) 重算成「复盘题数」：
+     年份 / 地区 / 题型 / 状态 / 来源的数字此时都以池为基数（见 getFiltered / getFilterCountBaseQuestions）。 */
+  try{ refreshFilterCounters(); }catch(e){}
   renderReviewQuestions();
   setTimeout(function(){
     var c = document.getElementById('content');
@@ -13246,6 +13295,9 @@ function refreshReviewPoolFromFilters(){
   if(changed) currentPage=1;
   renderReviewQuestions();
   renderReviewStats();
+  /* [REVIEW 2026-12-09f] 筛选一变，上方各下拉的 (N题) 也要跟着变成「复盘题数」——
+     这些计数在复盘里以池为基数，不重算就会停在上一组条件上。 */
+  if(changed){ try{ refreshFilterCounters(); }catch(e){} }
   return true;
 }
 function exitReview(){
@@ -13292,7 +13344,7 @@ function reviewScopeChips(){
 // 独立成函数是为了「池被筛空」时也能把条件条画出来 —— 那正是最需要「清空筛选」按钮的时刻。
 function renderReviewScopeBar(total){
   const chips=reviewScopeChips();
-  let bar='<div class="review-scope"><span class="rs-label">🔄 复盘范围</span>'
+  let bar='<div class="review-scope"><span class="rs-label">'+reviewGlyph()+'复盘范围</span>'
     + '<span class="rs-chip rs-done">已做过 '+total+' 题</span>';
   chips.forEach(function(c){ bar+='<span class="rs-chip">'+escapeHtml(c)+'</span>'; });
   if(filterState.status==='unanswered')
@@ -13362,7 +13414,7 @@ function renderReviewQuestions(){
     const contentHtml=fixProtocols(item.content||'');
     const solutionHtml=fixProtocols(item.solution||'');
     let materialHtml=materialHtmlOf(item);
-    html+='<div class="question visible" id="q-'+key+'"><div class="q-title">第 '+(i+1)+' 题 <span class="q-source">🔄 复盘 · '+escapeHtml(item.source||'')+'</span></div>';
+    html+='<div class="question visible" id="q-'+key+'"><div class="q-title">第 '+(i+1)+' 题 <span class="q-source">'+reviewGlyph()+'复盘 · '+escapeHtml(item.source||'')+'</span></div>';
     if(materialHtml) html+=materialHtml;
     html+='<div class="q-content">'+contentHtml+'</div>';
     if(options&&options.length){
@@ -22093,9 +22145,9 @@ if (window.renderQuestions) window.renderQuestions();
     </div>
 
     <div id="sidebarReviewCard" class="sidebar-review-card" style="display:none;">
-      <div class="sidebar-review-title">🔄 复盘统计</div>
+      <div class="sidebar-review-title"><svg class="rv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>复盘统计</div>
       <div class="sidebar-review-rows">
-        <div class="sidebar-review-row"><span class="sidebar-review-label">🔄 复盘池</span><span class="sidebar-review-value sr-due" id="sidebarReviewDue">0</span></div>
+        <div class="sidebar-review-row"><span class="sidebar-review-label"><svg class="rv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>复盘池</span><span class="sidebar-review-value sr-due" id="sidebarReviewDue">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">🟠 学习中</span><span class="sidebar-review-value sr-learning" id="sidebarReviewLearning">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">🟢 已掌握</span><span class="sidebar-review-value sr-mastered" id="sidebarReviewMastered">0</span></div>
         <div class="sidebar-review-row"><span class="sidebar-review-label">📅 今日已复盘</span><span class="sidebar-review-value sr-today" id="sidebarReviewToday">0</span></div>
