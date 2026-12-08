@@ -107,13 +107,21 @@ fi
 say "一致性核对"
 FAIL=0
 
-# GitHub：从远端 main 的 tree 定位 index.html 的 blob，取回内容算 sha256
+# GitHub：优先用本地 git 对象算远端 main 的 index.html 哈希（同内容、不受 API 限制影响）；
+# 本地没有该提交（别人推的 / 未 fetch）时，再退回 gh api 读 blob。
+# 注意：Blobs API 对 >1MB 的文件偶发返回空 content ⇒ base64 -d 得空串 ⇒ e3b0c442…（空哈希假报警）。
+EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 REMOTE_MAIN="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha' 2>/dev/null)"
 GH_SHA=""
 if [ -n "$REMOTE_MAIN" ]; then
-  ROOT_TREE="$(gh api "repos/$GH_REPO/git/commits/$REMOTE_MAIN" --jq '.tree.sha' 2>/dev/null)"
-  BLOB="$(gh api "repos/$GH_REPO/git/trees/$ROOT_TREE" --jq ".tree[] | select(.path==\"$FILE\") | .sha" 2>/dev/null)"
-  [ -n "$BLOB" ] && GH_SHA="$(gh api "repos/$GH_REPO/git/blobs/$BLOB" --jq '.content' 2>/dev/null | tr -d '\n' | base64 -d | shasum -a 256 | cut -d' ' -f1)"
+  GH_SHA="$(git show "$REMOTE_MAIN:$FILE" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
+  [ "$GH_SHA" = "$EMPTY_SHA" ] && GH_SHA=""
+  if [ -z "$GH_SHA" ]; then
+    ROOT_TREE="$(gh api "repos/$GH_REPO/git/commits/$REMOTE_MAIN" --jq '.tree.sha' 2>/dev/null)"
+    BLOB="$(gh api "repos/$GH_REPO/git/trees/$ROOT_TREE" --jq ".tree[] | select(.path==\"$FILE\") | .sha" 2>/dev/null)"
+    [ -n "$BLOB" ] && GH_SHA="$(gh api "repos/$GH_REPO/git/blobs/$BLOB" --jq '.content' 2>/dev/null | tr -d '\n' | base64 -d | shasum -a 256 | cut -d' ' -f1)"
+    [ "$GH_SHA" = "$EMPTY_SHA" ] && GH_SHA=""
+  fi
 fi
 printf '  %-12s %s\n' "本地" "$LOCAL_SHA"
 if [ -n "$GH_SHA" ]; then
