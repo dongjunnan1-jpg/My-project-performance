@@ -4312,7 +4312,7 @@ body.skin-dark .en-pagination button.active {
             <button class="btn btn-outline" onclick="exportFiltered()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.8v10.2"/><path d="M8.4 7.6L12 4l3.6 3.6"/><path d="M4.4 14.4v3.4a2.2 2.2 0 0 0 2.2 2.2h10.8a2.2 2.2 0 0 0 2.2-2.2v-3.4"/></svg>导出筛选</button>
             <button class="btn btn-outline" onclick="exportBackup()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="10.6" width="16.4" height="9.6" rx="1.8"/><path d="M3.8 14.2h16.4"/><path d="M12 3.4v5.8"/><path d="M9.8 5.8L12 3.6l2.2 2.2"/></svg>导出备份</button>
             <button class="btn btn-outline" onclick="document.getElementById('backupInput').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.8" y="10.6" width="16.4" height="9.6" rx="1.8"/><path d="M3.8 14.2h16.4"/><path d="M12 3.4v5.9"/><path d="M9.8 7.1L12 9.3l2.2-2.2"/></svg>导入备份</button>
-            <button class="btn btn-outline" onclick="window.print()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 8.2V3.8h9.6v4.4"/><rect x="3.6" y="8.2" width="16.8" height="7.2" rx="1.8"/><path d="M7.2 15.4h9.6v4.8H7.2z"/></svg>打印</button>
+            <button class="btn btn-outline" onclick="exportPdf()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.6h7.2L19 8.4v12A1.6 1.6 0 0 1 17.4 22H7a1.6 1.6 0 0 1-1.6-1.6V5.2A1.6 1.6 0 0 1 7 3.6z"/><path d="M14 3.8V9h5"/><path d="M9 13.4h4.6M9 16.8h6"/></svg>导出 PDF</button>
             <button class="btn btn-outline" onclick="resetProgress()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 12a7.8 7.8 0 1 1-2.4-5.6"/><path d="M19.9 3.9v4.5h-4.5"/></svg>重置进度</button>
             <button class="btn btn-outline wrong-only-btn" onclick="viewWrongSet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.2h8.6a2.6 2.6 0 0 1 2.6 2.6v13H9.2a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M6.6 6.8a2.6 2.6 0 0 1 2.6-2.6"/><path d="M10.2 9.6l4.4 4.4M14.6 9.6l-4.4 4.4"/></svg>错题集<span id="wrongCount" style="display:none">0</span></button>
             <button class="btn btn-outline wrong-only-btn" onclick="exportWrong()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 4.2h8.6a2.6 2.6 0 0 1 2.6 2.6v13H9.2a2.6 2.6 0 0 0-2.6 2.6z"/><path d="M6.6 6.8a2.6 2.6 0 0 1 2.6-2.6"/><path d="M12.2 16.6V9.8"/><path d="M9.8 12.2l2.4-2.4 2.4 2.4"/></svg>导出错题本</button>
@@ -5344,6 +5344,24 @@ function toggleAutoSolution(){
   autoShowSolution = !autoShowSolution;
   saveAutoSolutionSetting();
   updateAutoSolutionBtnState();
+  // [REVIEW 2026-12-09d] 复盘里切换「自动解析」必须立刻作用于当前这几题：
+  //   清掉本场的手动开合记录（回到新默认），再重画复盘视图。
+  if(typeof reviewMode!=='undefined' && reviewMode && reviewSession){
+    reviewSession.solOpen=null;
+    if(typeof renderReviewQuestions==='function') renderReviewQuestions();
+  }
+}
+// [REVIEW 2026-12-09d] 复盘里的「显示 / 隐藏解析」：复用正常模式的 toggleSolution（含滚动修正），
+//   额外把结果记进本场复盘的手动开合表，避免重渲染后被默认值覆盖。
+function toggleReviewSolution(key){
+  const el=document.getElementById('q-'+key);
+  if(!el) return;
+  toggleSolution(key);
+  const sol=el.querySelector('.q-solution');
+  if(sol && reviewSession){
+    if(!reviewSession.solOpen) reviewSession.solOpen={};
+    reviewSession.solOpen[key]=sol.classList.contains('show');
+  }
 }
 // 手动展开 / 收起某题的解析（关闭自动解析后使用；复盘模式的 DOM 结构相同，可复用）
 // [2026-10-24 修复「收起解析后视口跑到后面几道题上」]
@@ -13327,8 +13345,18 @@ function renderReviewQuestions(){
       html+='<div class="q-verdict"><span class="q-answer show">'+(isCorrect?'✅ 回答正确':'✅ 正确答案：'+answerText)+'</span>'+(isCorrect?'':'<span class="q-user-answer">❌ 你的答案：'+result.selected.join(',')+'</span>')+'</div>';
       html+=renderReviewResultCard(zone,key);
     }
-    // 复盘模式：目的就是「看解析」，因此不受「自动解析」开关控制，作答后始终展开
-    if(answered && solutionHtml) html+='<div class="q-solution show"><strong>💡 解析</strong><br>'+solutionHtml+'</div>';
+    // [REVIEW 2026-12-09d] 解析显示改由「自动解析」开关联动（用户要求：复盘要与上方控件联动）：
+    //   · 开关=开 → 作答后自动展开，仍给「隐藏解析」按钮可收起；
+    //   · 开关=关 → 作答后不展开，给「显示解析」按钮手动打开；
+    //   · 手动开合按题记在 reviewSession.solOpen 里（本场复盘内有效），否则每次重渲染都会被打回默认。
+    if(answered && solutionHtml){
+      const ov = (reviewSession.solOpen && reviewSession.solOpen[key] !== undefined)
+        ? !!reviewSession.solOpen[key] : null;
+      const shown = (ov === null) ? !!autoShowSolution : ov;
+      html+='<div class="q-solution'+(shown?' show':'')+'"><strong>💡 解析</strong><br>'+solutionHtml+'</div>';
+      html+='<div class="q-btn-row"><button type="button" class="q-solution-toggle" onclick="toggleReviewSolution(\''+key+'\');event.stopPropagation();">'
+        + (shown?'📖 隐藏解析':'📖 显示解析')+'</button></div>';
+    }
     html+='</div>';
   }
   content.innerHTML=html;
@@ -15519,6 +15547,167 @@ async function exportFiltered(){
   downloadJSON(data, buildExportName('筛选'));
   // 用完即放：导出是一次性重操作，释放正文回到「Meta + State + 轻量记录」稳态。
   releaseZoneBodies(activeZone);
+}
+// ============================================================
+// [PDF 2026-12-09d] 「导出 PDF」：把当前筛选结果（复盘模式下 = 复盘池）排成一份 A4 讲义。
+//   落地方式：新窗口的独立排版页 + 自动唤起打印面板 →「另存为 PDF」。
+//   为什么不用第三方 PDF 库：中文字体要整套内嵌（动辄数 MB），html2canvas 那类方案又把文字
+//   变成图片（不可选中、体积暴涨）。浏览器自带排版引擎出的 PDF 是文本、体积小、字形最清。
+//   与旧「打印」的区别：旧按钮打印的是 App 当前页 DOM（带侧栏/按钮/只有当前一页题），
+//   这一版是全新排版页，覆盖**整个筛选结果**（或整场复盘），带封面信息、答案与解析。
+// ============================================================
+const PDF_CSS = `
+@page { size: A4; margin: 16mm 14mm 18mm; }
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;background:#fff;}
+body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",serif;
+  font-size:10.5pt;line-height:1.75;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.tip{position:sticky;top:0;z-index:9;background:#111827;color:#fff;font:12.5px/1.55 -apple-system,"PingFang SC",sans-serif;
+  padding:8px 14px;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+.doc{padding:10mm 4mm 12mm;max-width:820px;margin:0 auto;}
+.head h1{font:700 19pt/1.35 "PingFang SC","Heiti SC",sans-serif;margin:0 0 4px;letter-spacing:.5px;}
+.head .meta{font:10pt/1.7 -apple-system,"PingFang SC",sans-serif;color:#555;}
+.head .meta b{font-size:11pt;color:#111;}
+.head .chips span{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border:1px solid #d1d5db;
+  border-radius:10px;font-size:9pt;color:#374151;white-space:nowrap;}
+.head .rule{height:2px;background:#111;margin:8px 0 6mm;}
+.q{margin:0 0 6mm;padding:0 0 5mm;border-bottom:1px dashed #d1d5db;}
+.q:last-of-type{border-bottom:0;}
+.qhead{margin:0 0 2mm;break-after:avoid;}
+.qn{font:700 11.5pt/1.5 "PingFang SC","Heiti SC",sans-serif;}
+.qsrc{font:9pt/1.5 -apple-system,"PingFang SC",sans-serif;color:#6b7280;margin-left:8px;word-break:break-all;}
+.qbody{margin:0 0 2mm;}
+.qbody p{margin:0 0 1.6mm;}
+.qbody img,.sol img{max-width:100%;height:auto;}
+.qbody table,.sol table{max-width:100%;border-collapse:collapse;font-size:10pt;}
+.qbody td,.qbody th,.sol td,.sol th{border:1px solid #d1d5db;padding:2px 5px;}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:1mm 7mm;margin:2mm 0 0;padding:0;list-style:none;}
+.opts li{break-inside:avoid;}
+.opts b{font-weight:700;margin-right:2px;}
+.mine{margin-top:2mm;font:10pt/1.6 -apple-system,"PingFang SC",sans-serif;color:#b91c1c;}
+.ans{margin-top:2mm;font:700 10.5pt/1.6 "PingFang SC","Heiti SC",sans-serif;color:#166534;}
+.sol{margin-top:2.5mm;padding:2.5mm 3mm;border-left:2.5pt solid #93c5fd;background:#f8fafc;break-inside:auto;}
+.sol-h{font:700 10.5pt/1.6 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin-bottom:1mm;break-after:avoid;}
+.doc-end{margin:10mm 0 0;text-align:center;font:8.5pt/1.4 -apple-system,"PingFang SC",sans-serif;color:#9ca3af;}
+@media print{ .tip{display:none;} .doc{padding:0;max-width:none;} }
+@media (max-width:640px){ .doc{padding:6mm 4mm 12mm;} .opts{grid-template-columns:1fr;} }
+`;
+// 排版页里的自动打印：等图片真的解码完再唤起打印面板（题干/解析常带图，抢跑会打出缺图的 PDF）。
+// 图片最多等 2.5s；整体再兜一个 4s 的保险，避免任何情况下卡住不弹。
+const PDF_PRINT_JS = "(function(){var fired=false;"
+  + "function go(){if(fired)return;fired=true;setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);}"
+  + "function imgsReady(){var im=document.images||[];for(var i=0;i<im.length;i++){if(!im[i].complete||im[i].naturalWidth===0)return false;}return true;}"
+  + "function waitImgs(){var t0=Date.now();(function tick(){if(imgsReady()||Date.now()-t0>2500)return go();setTimeout(tick,120);})();}"
+  + "if(document.readyState==='complete')waitImgs();else window.addEventListener('load',waitImgs);"
+  + "setTimeout(go,4000);})();";
+
+function pdfSafeHtml(html){
+  try{ return fixProtocols(String(html==null?'':html)); }catch(e){ return String(html==null?'':html); }
+}
+function pdfQuestionHtml(item, idx, isReview){
+  const key=item._key;
+  const opts=getOptions(item)||[];
+  const letters=normalizeAnswerLetters(getCorrectLetter(item));
+  let ansText=letters.length ? letters.join(',')
+    : (typeof extractJudgeCorrect==='function' ? (extractJudgeCorrect(item)||'') : '');
+  const src=item.source||'';
+  let h='<article class="q">';
+  h+='<div class="qhead"><span class="qn">第 '+(idx+1)+' 题</span>'
+    + (src?'<span class="qsrc">'+escapeHtml(src)+'</span>':'')+'</div>';
+  let material='';
+  try{ material=materialHtmlOf(item)||''; }catch(e){ material=''; }
+  if(material) h+='<div class="qbody">'+pdfSafeHtml(material)+'</div>';
+  h+='<div class="qbody">'+pdfSafeHtml(item.content||'')+'</div>';
+  if(opts.length){
+    h+='<ul class="opts">'+opts.map(function(o,i){
+      const L=String.fromCharCode(65+i);
+      return '<li><b>'+L+'.</b> '+pdfSafeHtml(o)+'</li>';
+    }).join('')+'</ul>';
+  }
+  if(isReview && reviewSession && reviewSession.results && reviewSession.results[key]){
+    const r=reviewSession.results[key];
+    h+='<div class="mine">我的作答：'+escapeHtml((r.selected||[]).join(','))+'（'+(r.correct?'✅ 正确':'❌ 错误')+'）</div>';
+  }
+  if(ansText) h+='<div class="ans">✅ 正确答案：'+escapeHtml(ansText)+'</div>';
+  if(item.solution) h+='<div class="sol"><div class="sol-h">💡 解析</div>'+pdfSafeHtml(item.solution)+'</div>';
+  h+='</article>';
+  return h;
+}
+function buildPdfDoc(zone, items, isReview){
+  const now=new Date();
+  const pad=function(n){ return (n<10?'0':'')+n; };
+  const stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes());
+  const chips=(typeof reviewScopeChips==='function' ? reviewScopeChips() : []) || [];
+  let chipHtml='';
+  chips.forEach(function(c){ chipHtml+='<span>'+escapeHtml(c)+'</span>'; });
+  const title=zoneName(zone)+' · '+(isReview?'复盘':'筛选')+'题目与解析';
+  const head='<div class="doc"><div class="head"><h1>'+escapeHtml(title)+'</h1>'
+    + '<div class="meta">共 <b>'+items.length+'</b> 题 · 生成于 '+stamp+'</div>'
+    + (chipHtml?'<div class="meta chips">'+chipHtml+'</div>':'')
+    + '<div class="rule"></div></div>';
+  const body=items.map(function(item,i){ return pdfQuestionHtml(item,i,isReview); }).join('');
+  // 页脚不做 position:fixed：Chrome 打印时固定元素跨页重复的位置不稳定（实测会压住正文或跑到页首），
+  //   而 @page 的页边距盒（@bottom-center）Chrome / Safari 至今不支持 ⇒ 改在文末放一行结束标识。
+  const foot='</div><div class="doc-end">— 以上共 '+items.length+' 题 · '+escapeHtml(zoneName(zone))+' · '+(isReview?'复盘':'筛选')+' —</div>';
+  const tip='<div class="tip">已按 A4 排版：打印面板里把「目标 / 打印机」选成「另存为 PDF」即可存成 PDF（手机：分享 → 打印 → 存储到文件）。</div>';
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+    + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+    + '<title>'+escapeHtml(title)+'</title><style>'+PDF_CSS+'</style></head><body>'
+    + tip + head + body + foot
+    + '<script>'+PDF_PRINT_JS+'<'+'/script></body></html>';
+}
+// 打开排版页：优先新窗口（用户点击已构成手势，弹窗一般放行）；
+// 被拦截时退化为「下载自包含 HTML」，用户打开后按 ⌘/Ctrl+P 一样能另存 PDF，绝不静默失败。
+function openPrintDoc(html, fileName){
+  let w=null;
+  try{ w=window.open('', '_blank'); }catch(e){ w=null; }
+  if(w && w.document){
+    try{
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+      return;
+    }catch(e){ /* 继续走下载兜底 */ }
+  }
+  try{
+    const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=(fileName||'导出排版页')+'.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 15000);
+    alert('浏览器拦截了新窗口，已改为下载排版页。用浏览器打开该文件，按 ⌘/Ctrl + P →「另存为 PDF」即可。');
+  }catch(e){
+    alert('无法生成排版页：'+(e && (e.message || e) || e));
+  }
+}
+async function exportPdf(){
+  const zone=activeZone;
+  /* 申论/综应的「题型卡片视图」不走题目列表流水线，filteredQuestions 此时可能还是上一个分区的旧数组，
+     直接导出会排出别人的题 ⇒ 先请用户切回列表视图。 */
+  if(typeof essayCardsMode==='function' && essayCardsMode()){
+    alert('当前是申论 / 综应的题型卡片视图，先切回题目列表再导出 PDF');
+    return;
+  }
+  if(!zoneViewReady(zone)) await ensureZoneView(zone);
+  let items, isReview=false;
+  if(typeof reviewMode!=='undefined' && reviewMode && reviewSession){
+    isReview=true;
+    const all=getZoneQuestions(zone,'__all__'), byKey={};
+    all.forEach(function(q){ byKey[q._key]=q; });
+    items=reviewSession.keys.map(function(k){ return byKey[k]; }).filter(Boolean);
+  }else{
+    items=filteredQuestions.slice();
+  }
+  if(!items.length){ alert('当前'+(isReview?'复盘池':'筛选结果')+'里没有题目，无需导出'); return; }
+  if(items.length>200 && !confirm('共 '+items.length+' 题，排版页较大，生成可能需要几秒。继续？')) return;
+  const need=filesNeededForPage(zone, items, 0, items.length);
+  if(need.length) await ensureFilesLoaded(zone, need);
+  materializeViewRange(items, 0, items.length);
+  const html=buildPdfDoc(zone, items, isReview);
+  /* 排版页已经拿到完整 HTML 字符串，正文可以立刻回到「Meta + State + 轻量记录」稳态（同 exportFiltered）。 */
+  try{ releaseZoneBodies(zone); }catch(e){}
+  openPrintDoc(html, zoneName(zone)+'_'+(isReview?'复盘':'筛选')+'_'+items.length+'题');
 }
 async function exportWrong(){
   // C2-B：错题本同样要正文。先保证视图就绪（记录完整），再读回本分区全部正文。
