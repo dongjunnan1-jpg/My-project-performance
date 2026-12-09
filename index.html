@@ -3719,11 +3719,15 @@ body.skin-dark .new-chat-detail-note-title { color:#fbbf24; }
     }
 }
 
-/* ===== 控制栏按钮：电脑端显式网格，保证等宽、排列整齐（含新增的「自动解析」开关） ===== */
+/* ===== 控制栏按钮：电脑端显式网格，保证等宽、排列整齐（含新增的「自动解析」开关） =====
+   [UI 20261209h] 原写法是 `repeat(auto-fill, minmax(160px, 1fr))`，「列数」由容器实际宽度算出来：
+   1920px 宽屏下容器约 1400px ⇒ 自动排到 8 列，9 个按钮变成「8+1」两行；窗口缩到约 600px 才降到 3 列，
+   于是用户看到「只有缩小窗口才变 3×3，最大屏反而堆叠」。
+   现改为固定 3 列，与筛选栏（同样固定 3 列）逐列对齐；手机端 ≤768px 也是 3 列，两端一致。 */
 @media (min-width: 769px) {
     .controls-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 8px;
         width: 100%;
     }
@@ -3738,6 +3742,9 @@ body.skin-dark .new-chat-detail-note-title { color:#fbbf24; }
         font-weight: 600;
         border-radius: 10px;
     }
+    /* 注意：按钮内部「图标贴左 + 文案居中」是筛选栏（select）的同款观感，3 列改宽后
+       图标与文案之间的空白会随之变大，但两块卡片保持同一种节奏；不要单独把这里改成
+       图标+文案成组居中，否则会和下面的筛选栏对不齐（2026-12-09h 试过，已回退）。 */
 }
 
 /* ===== 顶部进度面板：霞鹜文楷 ===== */
