@@ -20,6 +20,8 @@
  *   A7 正确率 label 容器禁选，但内部的 number 输入框仍是 text（可选中数字改值）
  *   B1 自绘面板（.qf-panel / .qf-opt / .sf-multi-panel / .sf-opt）禁选
  *   C1 题干容器 .q-content 不是 none（正文仍可选）
+ *   F1 题头行 .q-title / 正确率徽章 .q-ratio / 徽章组 .q-title-stats 全部禁选
+ *   F2 例外：题头里的出处 .q-source 仍是 text（出处要能复制）
  *   D1 真拖拽：在「导出 PDF」按钮上按下并横拖，选区里不出现按钮文案
  *   D2 真拖拽：在题干块上横拖，选区确实拿到题干文字（正控，证明没封过头）
  *   E1 全程无 JS 报错
@@ -69,6 +71,11 @@ async function styleOf(page, sel) {
     panel.id = 'tstQfPanel';
     const sf = mk('sf-multi-panel', '<div class="sf-opt">默认顺序</div>');
     sf.id = 'tstSfPanel';
+    const t = mk('q-title', '第 1 题 <span class="q-fav">☆</span><button type="button" class="q-speak-btn q-voice-btn">🔊</button>'
+      + '<span class="q-title-stats"><span class="q-ratio">📊 69.06%</span><span class="q-diff">中</span></span>'
+      + '<span class="q-source">2027年四川省考/选调公务员录用考试《行测》试题 第7题</span>');
+    t.id = 'tstQTitle';
+    t.style.width = '340px';
     const q = mk('q-content', '题干样本文字：某高校安排赵、钱、孙、李、周、吴六名学生参加调研。');
     q.id = 'tstQContent';
     q.style.width = '320px';
@@ -130,6 +137,17 @@ async function styleOf(page, sel) {
   const qSt = await styleOf(page, '#tstQContent');
   check('C1 题干 .q-content 不是 none', !!qSt && qSt.select !== 'none', qSt ? 'select=' + qSt.select : 'not found');
 
+  console.log('\n【F】题头行（题号/收藏/正确率徽章）禁选');
+  for (const [name, sel] of [['F1a 题头行', '#tstQTitle'], ['F1b 正确率徽章', '#tstQTitle .q-ratio'],
+    ['F1c 徽章组', '#tstQTitle .q-title-stats'], ['F1d 收藏星', '#tstQTitle .q-fav'],
+    ['F1e 朗读按钮', '#tstQTitle .q-speak-btn']]) {
+    const st = await styleOf(page, sel);
+    check(name + ' → none', !!st && st.select === 'none', st ? 'select=' + st.select : 'not found');
+  }
+  const srcSt = await styleOf(page, '#tstQTitle .q-source');
+  check('F2 题头出处 .q-source 仍可选', !!srcSt && srcSt.select === 'text',
+    srcSt ? 'select=' + srcSt.select : 'not found');
+
   console.log('\n【D】真拖拽行为');
   // D1：在筛选栏「排序」按钮上按下并横拖，选区不得包含按钮文案
   const btnBox = await page.locator('#sfMultiBtn').boundingBox();
@@ -148,6 +166,21 @@ async function styleOf(page, sel) {
     await page.waitForTimeout(150);
   } else {
     check('D1 拖拽按钮不选中按钮文案', false, '排序按钮不可见');
+  }
+
+  // D1b：题头徽章上横拖，选区不得包含「69.06%」/「第 1 题」
+  const ratioBox = await page.locator('#tstQTitle .q-ratio').boundingBox();
+  if (ratioBox) {
+    const ry = ratioBox.y + ratioBox.height / 2;
+    await page.mouse.move(ratioBox.x + 2, ry);
+    await page.mouse.down();
+    await page.mouse.move(ratioBox.x + ratioBox.width - 2, ry, { steps: 8 });
+    const selText3 = await page.evaluate(() => String(window.getSelection() || ''));
+    await page.mouse.up();
+    check('D1b 拖拽题头徽章不选中徽章文案', !/69\.06|第\s*1\s*题/.test(selText3),
+      JSON.stringify(selText3.slice(0, 40)));
+  } else {
+    check('D1b 拖拽题头徽章不选中徽章文案', false, '题头徽章不可见');
   }
 
   // D2：正控 —— 题干块上拖拽应能选中文字
