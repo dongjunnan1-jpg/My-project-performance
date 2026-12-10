@@ -1498,7 +1498,7 @@ body.skin-dark .zone-tab.active .z-count { color:var(--on-main) !important; opac
    现象：手指按住功能按钮稍久（>0.5s），按钮文案会被拉进选区，出现蓝色高亮块与 iOS 的
    Copy / Look Up / Translate 菜单，按钮还点不动；横向拖动时选区会跨越多行按钮。
    口径：只封「可点控件」及其容器（按钮 / 下拉 / 筛选栏 / 分区标签 / 抽屉项 / 自绘面板），
-   加上题头那一行（题号 + 收藏 ⭐ + 朗读 🔊 + 正确率/难度/评论徽章 + 📋 复制），
+   加上题头那一行（题号 + 收藏 ⭐ + 朗读 🔊 + 正确率/难度/评论徽章 + 📋 复制 + 出处），
    题干与解析正文保持可选（复制按钮依赖它，用户也要能选字）。 */
 .btn,
 button,
@@ -1529,9 +1529,10 @@ input[type="range"],
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* 例外一：正确率区间输入框、地区面板的搜索框要能点进光标、框选文字改值；
-   例外二：题头里的「出处」`.q-source`（如「2027年四川省考…第7题」）仍要能选中复制，
-   否则第 [UI 20261209g] 那条把整行封掉后，用户连出处抄不下来。 */
+/* 例外一：正确率区间输入框、地区面板的搜索框要能点进光标、框选文字改值。
+   [UI 20261210k] 题头「出处」`.q-source`（如「2026年广西区考…第30题」）原来的可选中例外已撤销：
+   题头整行（题号 + 收藏 + 朗读 + 正确率/难度/评论 + 复制 + 出处）一律禁选；
+   题干正文 `.q-content`、选项文案仍可选中，复制按钮照旧按整题取文本，不依赖选区。 */
 .filter-bar .ratio-input,
 .qf-panel .qf-shead input,
 .qf-search-input {
@@ -1539,11 +1540,19 @@ input[type="range"],
   -moz-user-select: text;
   user-select: text;
 }
-.q-title .q-source {
-  -webkit-user-select: text;
-  -moz-user-select: text;
-  user-select: text;
-  -webkit-touch-callout: default;
+/* [UI 20261210k] 出处再单独钉一道显式声明，不依赖上面的 `.q-title *` 通配：
+   iOS Safari 长按时若选区从来源文字起手，会弹出 Copy / Look Up / Translate 菜单，
+   而 UX 上要求「来源不可选、题干可选」。这里对 `.q-source` 及其子节点
+   （复盘卡里的 .rv-ico 矢量图标）逐一钉死 none，并把 callout 一并关掉；
+   将来若要恢复「出处可复制」，删掉本块即可。 */
+.q-title .q-source,
+.q-title .q-source * {
+  -webkit-user-select: none !important;
+  -khtml-user-select: none !important;
+  -moz-user-select: none !important;
+  -ms-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
 }
 .btn-primary { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color: var(--on-main); }
 .btn-primary:hover { background: var(--deep); color: #fff; transform: translateY(-1px) scale(1.03); box-shadow: 0 4px 14px rgba(74,144,217,0.35); }

@@ -21,8 +21,9 @@
  *   B1 自绘面板（.qf-panel / .qf-opt / .sf-multi-panel / .sf-opt）禁选
  *   C1 题干容器 .q-content 不是 none（正文仍可选）
  *   F1 题头行 .q-title / 正确率徽章 .q-ratio / 徽章组 .q-title-stats 全部禁选
- *   F2 例外：题头里的出处 .q-source 仍是 text（出处要能复制）
+ *   F2 题头里的出处 .q-source 也禁选（2026-12-10k 撤销此前的「出处可复制」例外）
  *   D1 真拖拽：在「导出 PDF」按钮上按下并横拖，选区里不出现按钮文案
+ *   D1c 真拖拽：在题头出处上横拖，选区里不出现出处文案
  *   D2 真拖拽：在题干块上横拖，选区确实拿到题干文字（正控，证明没封过头）
  *   E1 全程无 JS 报错
  *
@@ -73,7 +74,7 @@ async function styleOf(page, sel) {
     sf.id = 'tstSfPanel';
     const t = mk('q-title', '第 1 题 <span class="q-fav">☆</span><button type="button" class="q-speak-btn q-voice-btn">🔊</button>'
       + '<span class="q-title-stats"><span class="q-ratio">📊 69.06%</span><span class="q-diff">中</span></span>'
-      + '<span class="q-source">2027年四川省考/选调公务员录用考试《行测》试题 第7题</span>');
+      + '<span class="q-source">2026年广西区考公务员录用考试《行测》题（网友回忆版）第30题</span>');
     t.id = 'tstQTitle';
     t.style.width = '340px';
     const q = mk('q-content', '题干样本文字：某高校安排赵、钱、孙、李、周、吴六名学生参加调研。');
@@ -145,7 +146,7 @@ async function styleOf(page, sel) {
     check(name + ' → none', !!st && st.select === 'none', st ? 'select=' + st.select : 'not found');
   }
   const srcSt = await styleOf(page, '#tstQTitle .q-source');
-  check('F2 题头出处 .q-source 仍可选', !!srcSt && srcSt.select === 'text',
+  check('F2 题头出处 .q-source → none', !!srcSt && srcSt.select === 'none',
     srcSt ? 'select=' + srcSt.select : 'not found');
 
   console.log('\n【D】真拖拽行为');
@@ -181,6 +182,21 @@ async function styleOf(page, sel) {
       JSON.stringify(selText3.slice(0, 40)));
   } else {
     check('D1b 拖拽题头徽章不选中徽章文案', false, '题头徽章不可见');
+  }
+
+  // D1c：题头出处上横拖，选区不得包含出处文案（2026-12-10k 出处已改为禁选）
+  const srcBox = await page.locator('#tstQTitle .q-source').boundingBox();
+  if (srcBox) {
+    const sy = srcBox.y + Math.min(8, srcBox.height / 2);
+    await page.mouse.move(srcBox.x + 2, sy);
+    await page.mouse.down();
+    await page.mouse.move(srcBox.x + Math.min(srcBox.width - 2, 140), sy, { steps: 10 });
+    const selText4 = await page.evaluate(() => String(window.getSelection() || ''));
+    await page.mouse.up();
+    check('D1c 拖拽题头出处不选中出处文案', !/广西|网友回忆版|第\s*30\s*题/.test(selText4),
+      JSON.stringify(selText4.slice(0, 40)));
+  } else {
+    check('D1c 拖拽题头出处不选中出处文案', false, '题头出处不可见');
   }
 
   // D2：正控 —— 题干块上拖拽应能选中文字
