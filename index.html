@@ -1841,6 +1841,38 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
 .confirm-message { margin-bottom:18px; color:var(--text); font-size:15px; line-height:1.6; white-space:pre-line; }
 .confirm-actions { display:flex; gap:10px; }
 .confirm-actions .btn { flex:1; min-height:46px; }
+/* [UI 2026-12-11] 备份恢复结果弹窗：原来是一整串 alert 文本（8 项数字用分号连成一段，
+   换行由系统决定），手机上一屏塞满且无法扫读。改成结构化卡片：顶部「命中 / 跳过」两个
+   KPI，下面按「做题记录」「AI 与笔记」分组做键值行，未命中样例单独成块。
+   颜色只用 --surface/--surface-muted/--text/--border/--accent-text，随任何皮肤（含暗夜）切换。 */
+.rs-overlay { position:fixed; inset:0; z-index:100006; display:flex; align-items:center; justify-content:center; padding:18px; background:var(--overlay); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+.rs-box { width:min(430px,100%); max-height:min(88vh,780px); display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--text); box-shadow:0 14px 44px rgba(0,0,0,.35); }
+.rs-head { display:flex; align-items:center; gap:10px; padding:16px 16px 12px; }
+.rs-ok { flex:0 0 auto; width:22px; height:22px; margin:0; border-radius:50%; background:var(--correct); color:#fff; font-size:13px; font-weight:700; line-height:22px; text-align:center; }
+.rs-title { font-size:16px; font-weight:700; line-height:1.3; }
+.rs-sub { margin-top:2px; font-size:12px; line-height:1.3; opacity:.72; }
+.rs-body { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 16px 8px; }
+.rs-kpi { display:flex; gap:8px; margin-bottom:12px; }
+.rs-kpi-cell { flex:1 1 0; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:11px; background:var(--surface-muted); }
+.rs-kpi-cell.ok { border-color:rgba(72,187,120,.38); background:rgba(72,187,120,.12); }
+.rs-kpi-cell.miss { border-color:rgba(252,129,129,.40); background:rgba(252,129,129,.12); }
+.rs-kpi-n { font-size:20px; font-weight:800; line-height:1.1; font-variant-numeric:tabular-nums; }
+.rs-kpi-l { margin-top:2px; font-size:11.5px; line-height:1.3; opacity:.8; }
+.rs-sec { margin-bottom:12px; }
+.rs-sec-h { margin-bottom:6px; font-size:12px; font-weight:700; letter-spacing:.02em; opacity:.75; }
+.rs-list { border:1px solid var(--border); border-radius:11px; overflow:hidden; }
+.rs-row { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:8px 11px; border-bottom:1px solid var(--border); font-size:13.5px; }
+.rs-row:last-child { border-bottom:0; }
+.rs-k { opacity:.85; }
+.rs-v { flex:0 0 auto; font-weight:700; font-variant-numeric:tabular-nums; }
+.rs-row.is-zero .rs-v { font-weight:400; opacity:.85; }
+.rs-note { margin-top:7px; padding-left:8px; border-left:2px solid var(--accent-text); font-size:12px; line-height:1.5; opacity:.8; }
+.rs-warn { margin-bottom:12px; padding:9px 11px; border:1px solid rgba(252,129,129,.40); border-radius:11px; background:rgba(252,129,129,.10); font-size:12.5px; line-height:1.55; }
+.rs-samples { padding:9px 11px; border:1px solid var(--border); border-radius:11px; background:var(--surface-muted); }
+.rs-sample { font-size:12.5px; line-height:1.55; opacity:.85; word-break:break-word; }
+.rs-sample + .rs-sample { margin-top:4px; }
+.rs-foot { padding:12px 16px calc(12px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); background:var(--surface); }
+.rs-foot .btn { width:100%; min-height:44px; font-size:15px; }
 .q-result { display:inline-block; padding: 3px 12px; border-radius: 6px; font-weight: bold; }
 .q-result.correct { background: rgba(72,187,120,0.12); color: var(--correct); }
 .q-result.wrong { background: rgba(252,129,129,0.14); color: var(--wrong); }
@@ -10007,6 +10039,129 @@ function showInlineConfirm(panel, message, onYes){
   document.addEventListener('keydown', onKey);
 }
 
+/* [UI 2026-12-11] 备份恢复结果弹窗（结构化版）。
+   入参：{ matched, skipped, wrongSet, favorites, attempts, chat, simplify, simplifyKept,
+           notes, essayNotes, samples:[], notesSkipped, answerTimeFailed }
+   设计口径：一条信息只出现一次；数字右对齐成列（tabular-nums）便于纵向比对；
+   未命中样例单独成块（它是「下次怎么修」的唯一线索，不能混在句子中间）。
+   所有文本节点用 textContent 注入，题干里带 < > 也不会破坏结构。 */
+function showRestoreResultDialog(info){
+  if(!document.body) return false;
+  info = info || {};
+  const n = function(v){ v = Number(v); return isFinite(v) ? v : 0; };
+  const matched = n(info.matched), skipped = n(info.skipped);
+  const ov = document.createElement('div'); ov.className = 'rs-overlay';
+  const box = document.createElement('div'); box.className = 'rs-box';
+
+  // 头部：状态圆点 + 标题 + 一行总量
+  const head = document.createElement('div'); head.className = 'rs-head';
+  const ok = document.createElement('span'); ok.className = 'rs-ok'; ok.textContent = '✓';
+  const hwrap = document.createElement('div');
+  const title = document.createElement('div'); title.className = 'rs-title'; title.textContent = '恢复完成';
+  const sub = document.createElement('div'); sub.className = 'rs-sub';
+  sub.textContent = '共处理 ' + (matched + skipped) + ' 条做题记录' + (skipped ? '' : ' · 全部命中');
+  hwrap.appendChild(title); hwrap.appendChild(sub);
+  head.appendChild(ok); head.appendChild(hwrap);
+  box.appendChild(head);
+
+  const body = document.createElement('div'); body.className = 'rs-body';
+
+  // KPI：命中 / 未命中（未命中为 0 时改写成「全部命中」，避免「0 未找到」的别扭读感）
+  const kpi = document.createElement('div'); kpi.className = 'rs-kpi';
+  const cellOk = document.createElement('div');
+  cellOk.className = 'rs-kpi-cell' + (matched ? ' ok' : '');
+  const okN = document.createElement('div'); okN.className = 'rs-kpi-n'; okN.textContent = String(matched);
+  const okL = document.createElement('div'); okL.className = 'rs-kpi-l'; okL.textContent = '匹配成功';
+  cellOk.appendChild(okN); cellOk.appendChild(okL);
+  const cellMiss = document.createElement('div');
+  cellMiss.className = 'rs-kpi-cell ' + (skipped ? 'miss' : '');
+  const missN = document.createElement('div'); missN.className = 'rs-kpi-n'; missN.textContent = String(skipped);
+  const missL = document.createElement('div'); missL.className = 'rs-kpi-l';
+  missL.textContent = '未匹配';
+  cellMiss.appendChild(missN); cellMiss.appendChild(missL);
+  kpi.appendChild(cellOk); kpi.appendChild(cellMiss);
+  body.appendChild(kpi);
+
+  // 明细分组
+  const groups = [
+    ['做题记录', [
+      ['恢复错题集', n(info.wrongSet), '题'],
+      ['恢复收藏', n(info.favorites), '题'],
+      ['恢复做题次数', n(info.attempts), '题']
+    ]],
+    ['AI 与笔记', [
+      ['恢复 AI 对话', n(info.chat), '条'],
+      ['恢复 AI 简化解析', n(info.simplify), '条'],
+      ['恢复心得', n(info.notes), '条'],
+      ['恢复申论笔记', n(info.essayNotes), '条']
+    ]]
+  ];
+  groups.forEach(function(g){
+    const sec = document.createElement('div'); sec.className = 'rs-sec';
+    const h = document.createElement('div'); h.className = 'rs-sec-h'; h.textContent = g[0];
+    const list = document.createElement('div'); list.className = 'rs-list';
+    g[1].forEach(function(it){
+      const row = document.createElement('div');
+      row.className = 'rs-row' + (it[1] ? '' : ' is-zero');
+      const k = document.createElement('span'); k.className = 'rs-k'; k.textContent = it[0];
+      const v = document.createElement('span'); v.className = 'rs-v'; v.textContent = it[1] + ' ' + it[2];
+      row.appendChild(k); row.appendChild(v);
+      list.appendChild(row);
+    });
+    sec.appendChild(h); sec.appendChild(list);
+    // 简化解析的「未覆盖」说明紧贴本组，不单列一段
+    if (g[0] === 'AI 与笔记' && n(info.simplifyKept) > 0) {
+      const note = document.createElement('div'); note.className = 'rs-note';
+      note.textContent = '另有 ' + n(info.simplifyKept) + ' 条 AI 简化解析未覆盖（库中版本不早于备份）';
+      list.parentNode.insertBefore(note, list.nextSibling);
+    }
+    body.appendChild(sec);
+  });
+
+  // 需要提醒/处理的事项
+  const warns = [];
+  if (matched === 0 && skipped > 0) {
+    warns.push('这份是「做题备份」，只含做题记录、不含题目文件。请先确认题库文件已导入、页面为本机最新版（彻底关闭后重新打开一次），再重新导入本备份。');
+  }
+  if (n(info.notesSkipped) > 0) warns.push(n(info.notesSkipped) + ' 条心得因对应题目未找到而跳过。');
+  if (info.answerTimeFailed) warns.push('作答时间戳写入失败，其余做题记录已恢复。');
+  warns.forEach(function(t){
+    const w = document.createElement('div'); w.className = 'rs-warn'; w.textContent = t;
+    body.appendChild(w);
+  });
+
+  // 未命中样例
+  const samples = Array.isArray(info.samples) ? info.samples.filter(Boolean).slice(0, 3) : [];
+  if (skipped > 0 && samples.length) {
+    const sec = document.createElement('div'); sec.className = 'rs-sec';
+    const h = document.createElement('div'); h.className = 'rs-sec-h';
+    h.textContent = '未找到的题例如下（共 ' + skipped + ' 条）';
+    const boxS = document.createElement('div'); boxS.className = 'rs-samples';
+    samples.forEach(function(s){
+      const d = document.createElement('div'); d.className = 'rs-sample';
+      d.textContent = '· ' + String(s).replace(/[\s\u00a0\u3000]+/g, ' ').trim() + '…';
+      boxS.appendChild(d);
+    });
+    sec.appendChild(h); sec.appendChild(boxS);
+    body.appendChild(sec);
+  }
+  box.appendChild(body);
+
+  const foot = document.createElement('div'); foot.className = 'rs-foot';
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'btn btn-primary'; btn.textContent = '知道了';
+  foot.appendChild(btn); box.appendChild(foot);
+
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  function close(){ ov.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e){ if(e.key === 'Escape' || e.key === 'Enter'){ e.preventDefault(); close(); } }
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('click', function(e){ if(e.target === ov) close(); });
+  btn.onclick = close;
+  return true;
+}
+
 // 自定义输入弹窗（替代原生 prompt）。onSubmit(value) 在用户点确定时调用；
 // 用户取消或输入为空时不调用。回调式设计，兼容同步调用方。
 function showPrompt(message, defaultValue, onSubmit){
@@ -16936,16 +17091,21 @@ async function importBackupFromObject(data){
     hideImportProgress();
 
     // 显示恢复结果
-    let resultMsg = `✅ 恢复完成！\n匹配成功 ${matchedCount} 题，跳过 ${skippedCount} 题（未找到对应题目）\n恢复错题集 ${wrongSetRestored} 题；恢复收藏 ${favoritesRestored} 题；恢复做题次数 ${attemptsRestored} 题；恢复AI对话 ${chatRestored} 条；恢复AI简化解析 ${simplifyRestored} 条${simplifyKept ? '（另有 ' + simplifyKept + ' 条独立库已存在，未覆盖）' : ''}；恢复心得 ${notesRestored} 条；恢复申论笔记 ${essayNotesRestored} 条`;
-    if (skippedSamples.length) {
-      resultMsg += `\n未找到的题例如：${skippedSamples.map(function(x){ return '「' + x + '…」'; }).join(' ')}`;
+    // [UI 2026-12-11] 原实现把 8 项数字拼成一句 alert：手机上换行位置由系统决定，
+    //   读起来像一堵文字墙（截图即为此）。改走结构化弹窗；万一 DOM 不可用再退回 alert。
+    const __restoreInfo = {
+      matched: matchedCount, skipped: skippedCount,
+      wrongSet: wrongSetRestored, favorites: favoritesRestored, attempts: attemptsRestored,
+      chat: chatRestored, simplify: simplifyRestored, simplifyKept: simplifyKept,
+      notes: notesRestored, essayNotes: essayNotesRestored,
+      samples: skippedSamples, notesSkipped: notesSkipped,
+      answerTimeFailed: !!answerTimeRestoreFailed
+    };
+    if (!showRestoreResultDialog(__restoreInfo)) {
+      let resultMsg = `✅ 恢复完成！\n匹配成功 ${matchedCount} 题，跳过 ${skippedCount} 题（未找到对应题目）\n恢复错题集 ${wrongSetRestored} 题；恢复收藏 ${favoritesRestored} 题；恢复做题次数 ${attemptsRestored} 题；恢复AI对话 ${chatRestored} 条；恢复AI简化解析 ${simplifyRestored} 条${simplifyKept ? '（另有 ' + simplifyKept + ' 条独立库已存在，未覆盖）' : ''}；恢复心得 ${notesRestored} 条；恢复申论笔记 ${essayNotesRestored} 条`;
+      if (skippedSamples.length) resultMsg += `\n未找到的题例如：${skippedSamples.map(function(x){ return '「' + x + '…」'; }).join(' ')}`;
+      alert(resultMsg);
     }
-    if (matchedCount === 0 && skippedCount > 0) {
-      resultMsg += `\n\n⚠️ 一道都没匹配上：这份是「做题备份」，只含做题记录、不含题目文件。\n请先确认：① 题库文件已导入且为本机最新版页面（彻底关闭后重新打开一次）；② 再重新导入本备份。`;
-    }
-    if (notesSkipped > 0) resultMsg += `\n（${notesSkipped} 条心得因题目未找到已跳过）`;
-    if(answerTimeRestoreFailed) resultMsg += '\n作答时间戳写入失败，其他做题记录已恢复';
-    alert(resultMsg);
     return;
   }
   

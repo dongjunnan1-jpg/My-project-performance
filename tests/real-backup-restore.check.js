@@ -10,8 +10,20 @@ const fs = require('fs');
 const os = require('os');
 
 const HTML = 'file://' + path.resolve(__dirname, '..', 'index.html');
-const BACKUP = '/tmp/backup_2026-11-30.json';
+// 备份样本放在 /tmp 里（会被系统清理）⇒ 允许用 BACKUP_JSON 指定；缺失时明确 SKIP 而不是 FAIL，
+//   否则「样本没了」会被误读成「恢复功能坏了」。
+const BACKUP = process.env.BACKUP_JSON || '/tmp/backup_2026-11-30.json';
 const MIRROR = '/Users/helium/Library/Mobile Documents/com~apple~CloudDocs/题库/分类模块_整理版含评论';
+
+// 文件名里的题数会随题库更新变动（政治理论 2933 → 2978）⇒ 用「前缀」定位真实文件，
+//   否则测试会因为纯命名变化直接 ENOENT，误报成代码问题。
+function resolveMirror(rel){
+  const dir = path.join(MIRROR, path.dirname(rel));
+  const stem = path.basename(rel).replace(/_\d+题\.json$/, '');
+  if (!fs.existsSync(dir)) return null;
+  const hit = fs.readdirSync(dir).filter(f => f.startsWith(stem) && f.endsWith('.json')).sort().pop();
+  return hit ? path.join(path.dirname(rel), hit) : null;
+}
 
 const FILES = [
   ['gk', '行测真题/行测真题_政治理论_2933题.json'],
@@ -27,6 +39,11 @@ const FILES = [
 ];
 
 (async () => {
+  if (!fs.existsSync(BACKUP)) {
+    console.log('SKIP: 找不到备份样本 ' + BACKUP + '（属外部数据，非代码问题）。');
+    console.log('      需要跑这个场景时：BACKUP_JSON=/path/to/backup.json node tests/real-backup-restore.check.js');
+    process.exit(0);
+  }
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const ctx = await browser.newContext({ viewport: { width: 900, height: 800 } });
   const page = await ctx.newPage();
@@ -37,7 +54,8 @@ const FILES = [
 
   // 把真实题目注入 db（模拟用户已导入题库文件）
   for (const [zone, rel] of FILES) {
-    const raw = fs.readFileSync(path.join(MIRROR, rel), 'utf8');
+    const resolved = resolveMirror(rel) || rel;
+    const raw = fs.readFileSync(path.join(MIRROR, resolved), 'utf8');
     await page.evaluate(({ zone, raw, name }) => {
       const data = JSON.parse(raw);
       const qs = Array.isArray(data) ? data : data.questions;

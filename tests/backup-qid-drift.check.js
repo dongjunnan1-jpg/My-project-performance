@@ -85,8 +85,18 @@ function mkQ(i, answer) {
   check('陈旧 qid 的错题集经别名恢复', st.wrong1 === true, JSON.stringify(st));
   check('陈旧 qid 的收藏经别名恢复', st.fav1 === true, JSON.stringify(st));
   check('陈旧 qid 的做题次数经别名恢复', st.attempts1 === 3, JSON.stringify(st));
-  const summary = dialogs.join('\n');
-  check('不存在的题仍如实跳过（1 题）', /跳过 1 题/.test(summary), summary);
+  // [UI 2026-12-11] 恢复结果由 alert 改为页面内结构化弹窗（.rs-*）⇒ 断言改读 DOM。
+  //   顺带把「跳过」口径统一成弹窗里的「未匹配」（同一件事，UI 用一个词）。
+  const summary = await p.evaluate(() => {
+    const box = document.querySelector('.rs-box');
+    if (!box) return '(无弹窗)';
+    const kpis = Array.from(box.querySelectorAll('.rs-kpi-n')).map(e => e.textContent.trim());
+    const rows = Array.from(box.querySelectorAll('.rs-row')).map(r => r.textContent.trim());
+    const samples = Array.from(box.querySelectorAll('.rs-sample')).map(e => e.textContent.trim());
+    box.parentNode.remove();
+    return '匹配成功 ' + kpis[0] + ' 题 / 未匹配 ' + kpis[1] + ' 题 || ' + rows.join(' ; ') + ' || ' + samples.join(' ');
+  });
+  check('不存在的题仍如实跳过（1 题）', /未匹配 1 题/.test(summary), summary);
   check('匹配成功 3 题', /匹配成功 3 题/.test(summary), summary);
 
   // 落盘校验：重载后作答仍在（说明写回路径没被新逻辑打断）
@@ -98,7 +108,7 @@ function mkQ(i, answer) {
   check('落盘：q1/q2 作答保留', st.ans1 === 'B' && st.ans2 === 'C', JSON.stringify(st));
 
   check('全程无 JS 报错', errs.length === 0, errs.join('|'));
-  console.log('\n弹窗记录：\n' + (summary || '(无)'));
+  console.log('\n弹窗内容：\n' + (summary || '(无)'));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
