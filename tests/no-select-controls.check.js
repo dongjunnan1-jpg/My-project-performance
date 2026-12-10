@@ -25,6 +25,11 @@
  *   D1 真拖拽：在「导出 PDF」按钮上按下并横拖，选区里不出现按钮文案
  *   D1c 真拖拽：在题头出处上横拖，选区里不出现出处文案
  *   D2 真拖拽：在题干块上横拖，选区确实拿到题干文字（正控，证明没封过头）
+ *   G1 题卡容器 .question 禁选（2026-12-10n）
+ *   G2 卡内题干 .q-content 仍是 text
+ *   G3 判定行 .q-verdict 禁选
+ *   G4 真拖拽跨卡：从第 1 题题干拖到第 2 题题干，选区不带入第 2 题（不出现贯穿长条）
+ *   G5 同上，选区仍包含第 1 题正文
  *   E1 全程无 JS 报错
  *
  * 跑法：
@@ -211,6 +216,48 @@ async function styleOf(page, sel) {
     check('D2 题干可拖拽选中', selText2.length > 4, JSON.stringify(selText2.slice(0, 30)));
   } else {
     check('D2 题干可拖拽选中', false, '注入题干块不可见');
+  }
+
+  console.log('\n【G】跨卡拖拽不出现贯穿长条（2026-12-10n）');
+  // 造两张真题卡：卡内除正文块外全部禁选，拖到卡外时选区被夹回起手正文块
+  await page.evaluate(() => {
+    const mkCard = (id, contentText, marker) => {
+      const card = document.createElement('article');
+      card.className = 'question';
+      card.id = id;
+      card.style.display = 'block';
+      card.style.padding = '16px';
+      card.innerHTML = '<div class="q-title">第 1 题 <span class="q-source">测试出处</span></div>'
+        + '<div class="q-content">' + contentText + '</div>'
+        + '<div class="q-options"><div class="option">A. 选项甲</div><div class="option">B. 选项乙</div></div>'
+        + '<div class="q-verdict"><span class="q-answer">✅ 正确答案：A</span><span data-marker="' + marker + '">判定行</span></div>';
+      document.body.appendChild(card);
+      return card;
+    };
+    mkCard('tstCard1', '第一题题干：在科技迭代加速的背景下，随着半导体工艺从微米级向纳米级演进，传统电子产品逐渐失去优势。', 'm1');
+    mkCard('tstCard2', '第二题题干：宜宾通过发展智能终端和信息技术服务业，在数字经济领域形成了新的增长点。', 'm2');
+  });
+  const cardSt = await styleOf(page, '#tstCard1');
+  check('G1 题卡容器 .question → none', !!cardSt && cardSt.select === 'none', cardSt ? 'select=' + cardSt.select : 'not found');
+  const c1St = await styleOf(page, '#tstCard1 .q-content');
+  check('G2 卡内题干 .q-content → text', !!c1St && c1St.select === 'text', c1St ? 'select=' + c1St.select : 'not found');
+  const vSt = await styleOf(page, '#tstCard1 .q-verdict');
+  check('G3 判定行 .q-verdict → none', !!vSt && vSt.select === 'none', vSt ? 'select=' + vSt.select : 'not found');
+
+  const box1 = await page.locator('#tstCard1 .q-content').boundingBox();
+  const box2 = await page.locator('#tstCard2 .q-content').boundingBox();
+  if (box1 && box2) {
+    await page.mouse.move(box1.x + 6, box1.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + 30, box2.y + 8, { steps: 20 });
+    await page.mouse.up();
+    const crossText = await page.evaluate(() => String(window.getSelection() || ''));
+    check('G4 跨卡拖拽不带入下一题', !/宜宾|数字经济/.test(crossText), JSON.stringify(crossText.slice(-30)));
+    check('G5 跨卡拖拽仍选中本题正文', /科技迭代加速/.test(crossText), 'len=' + crossText.length);
+    await page.evaluate(() => window.getSelection().removeAllRanges());
+  } else {
+    check('G4 跨卡拖拽不带入下一题', false, '注入题卡不可见');
+    check('G5 跨卡拖拽仍选中本题正文', false, '注入题卡不可见');
   }
 
   console.log('\n【E】无 JS 报错');

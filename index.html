@@ -1554,6 +1554,37 @@ input[type="range"],
   user-select: none !important;
   -webkit-touch-callout: none !important;
 }
+/* [UI 20261210n] 选区收进正文块，别跨卡片：
+   此前只封了题头与选项，题卡里的判定行、按钮行、块间空隙仍是默认可选。
+   iOS 上从题干往下拖，选区会顺着这些空隙一路拉到下一张卡，
+   屏幕上就是一条贯穿两题的细长蓝条，还把下一题圈进来。
+   这里先把整张卡置 none，再只让「题干 / 材料 / 解析 / 申论答案」这些正文块可选；
+   文本块本身仍能正常选字复制，只是选不出卡片之外。 */
+.question {
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+.question .q-content,
+.question .q-content *,
+.question .q-solution,
+.question .q-solution *,
+.question .q-material,
+.question .q-material *,
+.question .essay-answer,
+.question .essay-answer *,
+.question .essay-analysis,
+.question .essay-analysis *,
+.question .mian-shi-answer,
+.question .mian-shi-answer * {
+  -webkit-user-select: text;
+  -khtml-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
 .btn-primary { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color: var(--on-main); }
 .btn-primary:hover { background: var(--deep); color: #fff; transform: translateY(-1px) scale(1.03); box-shadow: 0 4px 14px rgba(74,144,217,0.35); }
 .btn-outline { background: #fff; border: 2px solid var(--main); color: var(--accent-text); }
@@ -12323,6 +12354,46 @@ document.addEventListener('click', function(e){
   e.preventDefault();
   openImgZoom(src);
 }, false);
+/* [UI 20261210n] 选区不许跨出正文块：
+   iOS 从题干往下拖时，选区会越过卡片间隙继续延伸到下一题，画面上是一条贯穿两张卡的细长蓝条。
+   CSS 已把卡片内其余部分置为不可选，这里再在 selectionchange 里兜一道：
+   一旦起手块与焦点块不是同一个正文块，就把焦点端夹回起手块的末尾。
+   只在「两端不同块」时介入，块内正常选字不受影响；搜索框/正确率输入框不在白名单内，直接跳过。 */
+(function installCardSelectionClamp(){
+  if(window.__cardSelClampInstalled) return;
+  window.__cardSelClampInstalled=true;
+  var BLOCK='.q-content, .q-solution, .q-material, .essay-answer, .essay-analysis, .mian-shi-answer';
+  var fixing=false;
+  function blockOf(node){
+    var el=node && (node.nodeType===1 ? node : node.parentNode);
+    if(!el || !el.closest) return null;
+    return el.closest(BLOCK);
+  }
+  document.addEventListener('selectionchange', function(){
+    if(fixing) return;
+    var sel=window.getSelection ? window.getSelection() : null;
+    if(!sel || !sel.rangeCount || sel.isCollapsed) return;
+    var r=sel.getRangeAt(0);
+    var bStart=blockOf(r.startContainer), bEnd=blockOf(r.endContainer);
+    if(bStart && bStart===bEnd) return;
+    if(!bStart && !bEnd) return;
+    fixing=true;
+    try{
+      var fixed=document.createRange();
+      if(bStart){
+        fixed.selectNodeContents(bStart);
+        fixed.setStart(r.startContainer, r.startOffset);
+        fixed.setEnd(bStart, bStart.childNodes.length);
+      }else{
+        fixed.selectNodeContents(bEnd);
+        fixed.setStart(bEnd, 0);
+        fixed.setEnd(r.endContainer, r.endOffset);
+      }
+      sel.removeAllRanges();
+      sel.addRange(fixed);
+    }catch(e){}finally{ fixing=false; }
+  }, false);
+})();
 /* [FEATURE 2026-11-27] 选项里塞长图（如 2022 国考地市 85 题 C 项的量表表格 400×31）缩到容器宽度后字很小，
    作答完再点它应该能全屏放大看。必须用**捕获阶段**：选项自己的 onclick=selectOption 一进来就
    event.stopPropagation()，冒泡阶段根本到不了 document（第一版就是这么静默失败的）。
