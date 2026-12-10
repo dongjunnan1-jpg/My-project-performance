@@ -16605,6 +16605,13 @@ async function importBackupFromObject(data){
             }, null);
           }, null);
           let match = qidMap[qid];
+          // [FIX 2026-12-11] 跨文件导入时 chatHistory 的外层键是小库的位置键（f<小库fileId>_q<n>），
+          //   在目标库里必然查不到；但消息本身带 qid（saveAIHistoryMessage 写入），
+          //   用它做兜底才能真正按「同一道题」归位，否则简化解析会停在 0 条。
+          if(!match){
+            const msgQid = messages.map(function(m){ return m && m.qid; }).filter(Boolean)[0];
+            if(msgQid && qidMap[msgQid]) match = qidMap[msgQid];
+          }
           // [AI 2026-10-22] 备份里 chatHistory 的键其实是**题目 key**（f<fileId>_q<n>，见 exportBackup），
           //   不是 qid。先用 keyMap 做一次精确命中，避免退化成 findQuestionByContent 的全文扫描。
           if(!match && keyMap[qid]){
@@ -16673,12 +16680,16 @@ async function importBackupFromObject(data){
               const same = current.some(function(m){
                 return m && m.type === 'simplify' && String(m.content || '') === String(incoming.content || '');
               });
-              // [AI 2026-10-22b] 独立库是**真源**：只要它已经有简化解析文本，就不拿备份里的旧文本覆盖；
-              //   只在独立库确实缺这条时才补写（「镜像有、独立库空」该走的就是这条路）。
-              const hasAny = current.some(function(m){
+              // [FIX 2026-12-11] 原口径「独立库已有就绝不覆盖」在用户的真实流程里是错的：
+              //   小库刚做完、解析是最新的，导入大库时被一律跳过 ⇒ 新解析永远进不来。
+              //   改为按消息时间戳比较：备份里的更晚才覆盖；时间相同、任一方无时间戳则保留目标。
+              //   这样重复导入同一份备份是幂等的，导入旧备份也不会把新解析降级。
+              const currentSimplify = current.filter(function(m){
                 return m && m.type === 'simplify' && String(m.content || '').trim();
-              });
-              if (same || hasAny) { simplifyKept++; continue; }
+              }).pop();
+              const incomingAt = Number(incoming && incoming.at) || 0;
+              const currentAt = Number(currentSimplify && currentSimplify.at) || 0;
+              if (same || (currentSimplify && !(incomingAt > currentAt))) { simplifyKept++; continue; }
               const kept = current.filter(function(m){ return !(m && m.type === 'simplify'); });
               const merged = kept.concat([incoming]);
               const ok = await new Promise(function(resolve){
@@ -16826,9 +16837,23 @@ async function importBackupFromObject(data){
     setImportProgress(99, '正在写回并刷新界面…');
     await importProgressYield();
     // 第七步：保存恢复结果
-    ZONE_IDS.forEach(function(z){
-      (index[z] || []).forEach(function(m){ saveFile(z, m.id); });
-    });
+    // [FIX 2026-12-11] 作答已解耦到 state:<zone>:<fileId>（ansStateKey）为权威源，
+    //   原实现只写 file 记录：目标文件此前做过题（必然已有 state 键）时，
+    //   hydrateAnsweredState 会用旧 state 覆盖刚导入的 answered ⇒ 导入的进度等于没生效。
+    //   这里把「已有 state ∪ 导入结果」合并后写进 state（导入侧优先），file 记录仍写一份兼容旧数据。
+    for (const __z of ZONE_IDS) {
+      for (const __m of (index[__z] || [])) {
+        const __f = db[__z] && db[__z][__m.id];
+        if (!__f) continue;
+        let __merged = (__f.answered && typeof __f.answered === 'object') ? __f.answered : {};
+        try{
+          const __existing = await loadQuestionState(__z, __m.id);
+          if (__existing && Object.keys(__existing).length) __merged = Object.assign({}, __existing, __merged);
+        }catch(e){}
+        if (__merged && Object.keys(__merged).length) saveQuestionStates(__z, __m.id, __merged);
+        saveFile(__z, __m.id);   // 未加载 / 非壳时仍写 file 记录；壳会被 saveFile 自行拒绝
+      }
+    }
     ZONE_IDS.forEach(function(z){ releaseZoneBodies(z); }); // C2-C5：全库写回已完成 ⇒ 释放恢复期间临时加载的全库正文（幂等、只动内存）
     const v = data.view || null;
     if (v && v.activeZone && ZONE_IDS.indexOf(v.activeZone)!==-1) {
