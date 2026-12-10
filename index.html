@@ -6938,6 +6938,19 @@ function isQuestionFileLoaded(zone, fileId){
   return f[BODY_SHELL_MARK] !== true;
 }
 
+// [FIX 2026-12-11] 导入「同名文件」前的正文就绪闸门。
+//   背景：大分区（模考 2.5 万题）走按需加载，prepareZoneView 建完视图就把正文释放成轻量壳，
+//   壳里没有 questions。此后的同名合并（addNew(ef)）或申论/综应覆盖（buildRescueSnapshot）
+//   都默认正文在内存 —— 合并分支因此拿到 undefined，误报「找不到原文件记录」；
+//   覆盖分支则只能产出空快照（进度/评论/心得全部抢救不到）。
+//   语义：正文已在内存 ⇒ 直接 resolve（零 IDB 读）；是轻量壳或缺失 ⇒ 读回 IDB 再 resolve。
+function ensureFileBodyLoaded(zone, fileId){
+  const fid = String(fileId);
+  const cur = db[zone] && db[zone][fid];
+  if(cur && cur[BODY_SHELL_MARK] !== true && Array.isArray(cur.questions)) return Promise.resolve(cur);
+  return loadQuestionFile(zone, fid);
+}
+
 // 由完整 file 生成轻量壳。只读：不改 file、不保留 file.questions 的任何引用。
 // answered 按引用共享（它本来就是同一个「state 内存视图」）。
 function bodyShellFor(zone, fileId, file){
@@ -8789,22 +8802,43 @@ function handleFiles(fileListArr){
           const ef=exist; // 闭包快照，供确认回调使用
           if(isEssay){
             // 申论/综应整卷：试卷壳没有稳定的题目身份键，不能按题合并，维持「快照+覆盖」
-            showConfirm('分区「'+zoneName(zone)+'」中已存在同名文件「'+file.name+'」，是否覆盖？', ()=>{
-              // [20261020] 覆盖前先快照旧题的评论区 + 做题记录 + 收藏/错题/心得，重建后按身份键补回
-              cmtRescue = buildRescueSnapshot(db[zone][ef.id], zone);
-              delete db[zone][ef.id];
-              bumpDbEpoch();
-              index[zone]=index[zone].filter(x=>x.id!==ef.id);
-              try{ idbDel('file:'+zone+':'+ef.id); }catch(e){}
-              // Stage B：覆盖同名文件走的是「删旧 + 建新（新 id）」，旧 id 的 meta 必须一并清掉，
-              //   否则旧 meta 会作为 orphan 留在 meta store 里（且它的 key 永远不会再被命中）。
-              deleteMetaIndex(zone, ef.id);
-              addNew(); // 覆盖：先删旧，再写入新文件
+            // [FIX 2026-12-11] 快照必须基于真实正文：同名文件此刻可能只剩轻量壳（正文已释放），
+            //   壳里没有 questions，buildRescueSnapshot 只会产出空快照 ⇒ 覆盖后进度/评论全丢。
+            //   先把正文读回再弹确认；正文在 IDB 里确实不存在时放行（没有可抢救的数据）。
+            ensureFileBodyLoaded(zone, ef.id).catch(function(e){
+              console.warn('[导入] 同名文件正文读取失败，按无可抢救数据处理', zone, ef.id, e);
+              return null;
+            }).then(function(){
+              showConfirm('分区「'+zoneName(zone)+'」中已存在同名文件「'+file.name+'」，是否覆盖？', ()=>{
+                // [20261020] 覆盖前先快照旧题的评论区 + 做题记录 + 收藏/错题/心得，重建后按身份键补回
+                cmtRescue = buildRescueSnapshot(db[zone][ef.id], zone);
+                delete db[zone][ef.id];
+                bumpDbEpoch();
+                index[zone]=index[zone].filter(x=>x.id!==ef.id);
+                try{ idbDel('file:'+zone+':'+ef.id); }catch(e){}
+                // Stage B：覆盖同名文件走的是「删旧 + 建新（新 id）」，旧 id 的 meta 必须一并清掉，
+                //   否则旧 meta 会作为 orphan 留在 meta store 里（且它的 key 永远不会再被命中）。
+                deleteMetaIndex(zone, ef.id);
+                addNew(); // 覆盖：先删旧，再写入新文件
+              });
             });
           } else {
             // [MERGE 20261130] 普通题库（行测/公基/模考等）：同名文件改为「合并导入」——
             //   非破坏性，无需确认：老题一律不动（进度绝对安全），只把新题追加进原文件。
-            addNew(ef);
+            // [FIX 2026-12-11] 合并必须有原文件正文：大分区按需加载后，同名文件在内存里
+            //   往往只剩轻量壳（无 questions），此时追加没有落点，旧代码直接报
+            //   「找不到原文件记录」—— 有害误导（记录其实在，只是正文被释放了）。
+            //   现在先读回正文再合并；读不回来才提示真失败，并给出可执行的替代方案。
+            ensureFileBodyLoaded(zone, ef.id).then(function(){
+              addNew(ef);
+            }, function(e){
+              console.warn('[导入] 同名文件正文读取失败，放弃合并', zone, ef.id, e);
+              alert('合并失败：读不到原文件「'+file.name+'」的正文数据。\n\n'
+                + '目录里有这个文件的记录，但磁盘上没有它的题目正文（可能是上次导入未完成或被清理），'
+                + '因此无法把新题追加进去。\n\n'
+                + '处理办法：刷新页面后重试；若仍失败，请把文件名改一下（例如加「-2」）作为新文件导入。'
+                + (e && e.message ? '\n\n（'+e.message+'）' : ''));
+            });
           }
         } else {
           addNew();
