@@ -2188,7 +2188,7 @@ body.skin-dark .review-scope .rs-clear:hover { background: rgba(96,165,250,0.20)
 body.skin-dark .q-solution-toggle { background:var(--surface); color:var(--text); border-color:var(--border); }
 .q-ai-btn { margin-top:8px; padding:6px 14px; background:linear-gradient(135deg,#a78bfa,#7c3aed); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
 .q-ai-btn:hover { transform:translateY(-1px) scale(1.02); box-shadow:0 4px 12px rgba(124,58,237,0.35); }
-.q-ai-btn:disabled { opacity:0.6; cursor:wait; }
+.q-ai-btn:disabled, .q-ai-btn.is-busy { opacity:0.6; cursor:wait; }
 .q-ai-result { margin-top:10px; padding:12px; background:linear-gradient(135deg,#faf5ff,#f3e8ff); border-left:4px solid #7c3aed; border-radius:8px; font-size:14px; line-height:1.6; display:none; }
 .q-ai-result.show { display:block; }
 .q-chat-btn { margin-top:8px; margin-left:8px; padding:6px 14px; background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
@@ -19637,44 +19637,135 @@ function buildSimplifySystemPrompt(item, useThinking, provider){
   return AI_SIMPLIFY_CORE + '\n' + typeLine + '\n' + strategy + '\n' + AI_SIMPLIFY_OUTPUT_FORMAT + strictTail;
 }
 
+// [AI-FIX 20261210m] 「点了好多次没反应」的自愈入口。
+//   成因：题卡 DOM 还在，但内存里的正文可能已被 release 成壳（BODY_SHELL_MARK），
+//   或筛选重算后 filteredQuestions 换了一批对象 ⇒ simplifySolution 里 find 不到 key，
+//   旧代码直接 return，界面上一点反馈都没有。
+//   做法：按 key 反解 fileId/序号，把该文件正文读回来，再用 prepareQuestion 就地重建题目对象；
+//   派生字段（作答态、收藏、正确率等）仍从列表里的同名 key 对象补齐。
+async function rehydrateQuestionForAI(key){
+  const m=/^f(.+)_q(\d+)$/.exec(String(key||''));
+  if(!m) return null;
+  const fid=m[1], qi=parseInt(m[2],10);
+  if(!fid || !isFinite(qi)) return null;
+  const z=activeZone;
+  let f=db[z] && db[z][fid];
+  try{
+    if(f && f[BODY_SHELL_MARK]===true) await loadQuestionFile(z, fid);
+  }catch(e){ console.warn('[AI] 重载正文失败', z, fid, e); }
+  f=db[z] && db[z][fid];
+  if(!f || !Array.isArray(f.questions)) return null;
+  const raw=f.questions[qi];
+  if(!raw || typeof raw!=='object') return null;
+  let item=null;
+  try{ item=prepareQuestion(z, f, raw, qi); }catch(e){ console.warn('[AI] 重建题目失败', e); }
+  if(!item || typeof item!=='object') item={};
+  // prepareQuestion 产出的视图记录会剔掉 content / solution（VIEW_HEAVY_FIELDS），
+  // 正文刚读回内存时必须再挂一次，否则重建出来的对象仍然「没有解析」。
+  if(item._view===1){
+    try{ item=viewRecordMaterialize(item) || item; }catch(e){ console.warn('[AI] 挂载正文失败', e); }
+  }
+  if(!item._key) item._key=key;
+  const exist=(typeof filteredQuestions!=='undefined' && filteredQuestions)
+    ? filteredQuestions.find(function(q){ return q._key===key; }) : null;
+  if(exist && exist!==item){
+    Object.keys(exist).forEach(function(k){ if(item[k]===undefined) item[k]=exist[k]; });
+  }
+  return item;
+}
+
 async function simplifySolution(key, btn){
-  const item=filteredQuestions.find(function(q){ return q._key===key; });
-  if(!item || !item.solution) return;
-  const result=document.getElementById('ai-'+key); if(!result) return;
+  // [AI-FIX 20261210m] 结果容器的取法改成「以点击的那张卡为准」：
+  //   页面上若出现两张卡共用同一个 key（同名题库重复导入、复盘池与列表同题），
+  //   getElementById 永远只返回第一张 ⇒ 提示被写到屏幕外的卡上，用户看到的就是「点了没反应」。
+  const _card = (btn && btn.closest) ? btn.closest('.question') : null;
+  const result = (_card && _card.querySelector('.q-ai-result')) || document.getElementById('ai-'+key);
+  const showTip=function(msg){ if(!result) return; result.className='q-ai-result show'; result.innerHTML='<span class="q-ai-error">'+msg+'</span>'; };
+
+  // [AI-FIX 20261210m] 原来这三处 return 全是静默的，用户只能看到「点了没反应」。现在都有可见原因：
+  //   ① 找不到题目 → 先按 key 把正文读回来重试一次，仍失败则明说；
+  //   ② 题目没有原解析 → 明确提示，并指向「AI 答疑」；
+  //   ③ 结果容器缺失 → 无落点可显示，只留控制台告警。
+  let item=filteredQuestions.find(function(q){ return q._key===key; });
+  if(!item || !item.solution){
+    const revived=await rehydrateQuestionForAI(key);
+    if(revived) item=revived;
+  }
+  if(!item){
+    console.warn('[AI] 找不到题目', key);
+    showTip('未找到这道题（页面数据已刷新），请切换一次筛选或刷新页面后重试');
+    return;
+  }
+  if(!result){ console.warn('[AI] 缺少结果容器', 'ai-'+key); return; }
+  if(!item.solution){
+    showTip('这道题没有原解析，暂无法生成简化解析；可点「💬 AI 答疑」直接提问');
+    return;
+  }
   if(!aiConfig.apiKey){ result.className='q-ai-result show'; result.innerHTML='<span class="q-ai-error">请先点左下角 ⚙️ 配置 API Key</span>'; return; }
   const ep=AI_ENDPOINTS[aiConfig.provider];
   if(!ep){ result.className='q-ai-result show'; result.innerHTML='<span class="q-ai-error">未知的 AI 服务商，请先配置</span>'; return; }
 
-  if(window.__simplifyingKeys && window.__simplifyingKeys[key]) return;
+  // [AI-FIX 20261210m] 并发锁改成「时间戳」：上一轮若因 iOS 切后台、断网、流卡住而没走到收尾，
+  //   旧代码会把这个 key 永久钉成 true ⇒ 之后怎么点都无反应，只能刷新页面。
+  //   现在记录发起时刻，超过 150 秒视为失效并自动重置；仍在跑则给一句可见提示，不再静默。
   window.__simplifyingKeys = window.__simplifyingKeys || {};
-  window.__simplifyingKeys[key] = true;
+  const _prev=window.__simplifyingKeys[key];
+  if(_prev){
+    const _age=Date.now()-(typeof _prev==='number'?_prev:0);
+    if(_age<150000){
+      if(result.innerHTML.indexOf('q-ai-stream')<0){
+        showTip('⏳ 上一次生成还没结束，请稍候；超过 150 秒未返回会自动重试');
+      }
+      return;
+    }
+    console.warn('[AI] 上一轮请求疑似卡死，已自动重置', key, _age+'ms');
+  }
+  window.__simplifyingKeys[key] = Date.now();
 
-  btn.disabled=true;
+  // [AI-FIX 20261210m] 不再用 btn.disabled：禁用后浏览器不派发 click，
+  //   「上一轮还在重试」期间用户怎么点都毫无反应（正是本次报障的观感）。
+  //   改成忙碌样式标记，点击仍会落到上面的并发锁分支，给出可见提示。
+  if(btn && btn.classList) btn.classList.add('is-busy');
+  if(btn && btn.setAttribute) btn.setAttribute('aria-busy','1');
   result.className='q-ai-result show';
   result.innerHTML='<strong>🤖 AI 简化解析</strong><br><span class="q-ai-stream"></span><span class="q-ai-loading">▌</span>';
   const streamTarget=result.querySelector('.q-ai-stream');
 
-  const useThinking = !!aiConfig.enableThinking;
+  // [AI-FIX 20261210m] 提示词 / 参数构造原先裸奔在 try 之外：任一步抛错都会让函数带着
+  //   btn.disabled=true 与已置位的并发锁直接退出 ⇒ 该题之后永远点不动（只能刷新页面）。
+  //   这里单独包一层，失败就立刻解锁并把原因显示出来。
+  let body=null;
+  let thinkParams={};
+  try{
+    const useThinking = !!aiConfig.enableThinking;
 
-  // 所有 provider 统一走 DeepSeek 那套完整提示词；非 DeepSeek 模型额外追加"最终输出契约"强化层。
-  const systemPrompt = buildSimplifySystemPrompt(item, useThinking, aiConfig.provider);
+    // 所有 provider 统一走 DeepSeek 那套完整提示词；非 DeepSeek 模型额外追加"最终输出契约"强化层。
+    const systemPrompt = buildSimplifySystemPrompt(item, useThinking, aiConfig.provider);
 
-  // 按 provider 选 max_tokens
-  const tokCfg = MAX_TOKENS_BY_PROVIDER[aiConfig.provider] || { normal: 1000, thinking: 1500 };
-  const maxTok = useThinking ? tokCfg.thinking : tokCfg.normal;
+    // 按 provider 选 max_tokens
+    const tokCfg = MAX_TOKENS_BY_PROVIDER[aiConfig.provider] || { normal: 1000, thinking: 1500 };
+    const maxTok = useThinking ? tokCfg.thinking : tokCfg.normal;
 
-  // [AI 2026-10-21f] 按厂商真实字段下发思考参数（详见 buildThinkingParams）
-  const thinkParams = buildThinkingParams(aiConfig.provider, useThinking);
-  const body={
-    model: aiConfig.model || ep.model,
-    messages:[
-      {role:'system', content: systemPrompt},
-      {role:'user', content: buildSimplifyUserContent(item, aiConfig.provider)}
-    ],
-    temperature:0.5, max_tokens:maxTok,
-    stream:true,
-    ...thinkParams
-  };
+    // [AI 2026-10-21f] 按厂商真实字段下发思考参数（详见 buildThinkingParams）
+    thinkParams = buildThinkingParams(aiConfig.provider, useThinking);
+    body={
+      model: aiConfig.model || ep.model,
+      messages:[
+        {role:'system', content: systemPrompt},
+        {role:'user', content: buildSimplifyUserContent(item, aiConfig.provider)}
+      ],
+      temperature:0.5, max_tokens:maxTok,
+      stream:true,
+      ...thinkParams
+    };
+  }catch(e){
+    console.warn('[AI] 请求构造失败', e);
+    delete window.__simplifyingKeys[key];
+    if(btn && btn.classList) btn.classList.remove('is-busy');
+    if(btn && btn.removeAttribute) btn.removeAttribute('aria-busy');
+    showTip('❌ 生成请求失败：' + (e && e.message ? e.message : '未知错误'));
+    return;
+  }
 
   const MAX_RETRY=3;
   let lastError=null;
@@ -19869,7 +19960,8 @@ async function simplifySolution(key, btn){
       }catch(e){ console.warn('保存简化解析历史失败:', e); }
 
       delete window.__simplifyingKeys[key];
-      btn.disabled=false;
+      if(btn && btn.classList) btn.classList.remove('is-busy');
+      if(btn && btn.removeAttribute) btn.removeAttribute('aria-busy');
       return;
     }catch(e){
       lastError=e;
@@ -19884,7 +19976,8 @@ async function simplifySolution(key, btn){
   if(loadingEl) loadingEl.remove();
   result.innerHTML='<span class="q-ai-error">❌ AI 调用失败：'+(lastError?lastError.message:'未知错误')+'</span>';
   delete window.__simplifyingKeys[key];
-  btn.disabled=false;
+  if(btn && btn.classList) btn.classList.remove('is-busy');
+  if(btn && btn.removeAttribute) btn.removeAttribute('aria-busy');
 }
 
 // AI 答疑对话
