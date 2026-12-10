@@ -16498,10 +16498,19 @@ async function importBackupFromObject(data){
           // [FIX 2026-12-01] 迁移占位 null 必须跳过（不能删：数组序号=进度键 _q<序号>，删了会错位）。
           if (!q || typeof q !== 'object') return;
           if (!q._qid) q._qid = generateQuestionId(q);
-          const qid = q._qid;
           const key = 'f' + fileId + '_q' + qi;
-          qidMap[qid] = { zone: z, fileId, qi, key };
-          keyMap[key] = { zone: z, fileId, qi, qid };
+          const entry = { zone: z, fileId, qi, key };
+          qidMap[q._qid] = entry;
+          // [FIX 2026-12-11] 库里的 _qid 可能是**历史版本**算出来的：旧版导入、或题目正文/选项/答案
+          //   被订正过而 _qid 没跟着重算。此前的匹配只认存量 _qid，于是「同一道题、正文完全一致」
+          //   也会判不中（用户实测：159 条备份里 35 条报未找到，而按当前字段重算有 158 条对得上）。
+          //   这里按当前字段再算一次并同时登记：两个键指向同一个 entry，命中任一即恢复；
+          //   值相同时不写第二次（绝大多数情况无额外内存）。
+          const freshQid = generateQuestionId(q);
+          //   只在没被占用时登记：题干雷同造成的指纹撞车（实测 5 万题里有数百处）不得覆盖已有映射，
+          //   否则会把用户答案恢复到另一道题上。
+          if (freshQid !== q._qid && !qidMap[freshQid]) qidMap[freshQid] = entry;
+          keyMap[key] = { zone: z, fileId, qi, qid: q._qid };
         });
       });
       releaseZoneBodies(z);   // 本区索引建完立刻释放正文，峰值内存 = 单区而非全库
@@ -16517,7 +16526,12 @@ async function importBackupFromObject(data){
     await importProgressYield();
     // 第二步：遍历备份数据，用 qid 匹配并恢复做题记录
     let matchedCount = 0, skippedCount = 0;
+    const skippedSamples = [];   // 未命中题的题干摘录（最多 3 条，写进完成提示）
     const backupData = data.data || {};
+    // [FIX 2026-12-11] 备份内旧 qid → 当前算法重算的 qid；错题/收藏/次数/对话只有 qid 没有正文，
+    //   统一走 resolveQidMatch 才能享受同一层兜底。
+    const bkAlias = {};
+    const resolveQidMatch = (k) => qidMap[k] || (bkAlias[k] ? qidMap[bkAlias[k]] : null);
     let answerTimeRestoreFailed=false;
     if(data.answerTimeMap&&typeof data.answerTimeMap==='object'){
       for(const qid of Object.keys(data.answerTimeMap)){
@@ -16541,7 +16555,17 @@ async function importBackupFromObject(data){
           const qid = qBackup.qid;
           if (!qid) return;
           
-          const match = qidMap[qid];
+          // [FIX 2026-12-11] 备份里的 qid 也可能是历史版本算出来的（备份来自旧库/正文被订正过）。
+          //   备份自带 content/options/correctAnswer，可按当前算法就地重算一次：与自己存的 qid 不同
+          //   就记进 bkAlias，后续错题/收藏/次数/对话的 qid 循环也能靠它回到同一道题。
+          let freshBk = qid;
+          try{
+            if(qBackup.content || (Array.isArray(qBackup.options) && qBackup.options.length)){
+              freshBk = generateQuestionId(qBackup);
+            }
+          }catch(e){ freshBk = qid; }
+          if(freshBk !== qid) bkAlias[qid] = freshBk;
+          const match = qidMap[qid] || (freshBk !== qid ? qidMap[freshBk] : null);
           if (match) {
             // 匹配成功：恢复答案
             const currentFileData = db[match.zone][match.fileId];
@@ -16551,8 +16575,14 @@ async function importBackupFromObject(data){
             currentFileData.answered[match.key] = qBackup.answer;
             matchedCount++;
           } else {
-            // 匹配失败：记录跳过
+            // 匹配失败：记录跳过。
+            // [FIX 2026-12-11] 同时留题干摘录：只报一个数字时用户无法判断「是题目不在库里，
+            //   还是同一道题的选项顺序/答案版本不同」，三条样例足够肉眼定位类型。
             skippedCount++;
+            if(skippedSamples.length < 3){
+              let __t = String(qBackup.content || '').replace(/<[^>]*>/g, '').replace(/[\s\u00a0\u3000]+/g, '');
+              if(__t) skippedSamples.push(__t.slice(0, 22));
+            }
           }
         });
       });
@@ -16568,7 +16598,7 @@ async function importBackupFromObject(data){
         if (!wrongSet[zone]) wrongSet[zone] = {};
         
         Object.keys(data.wrongSet[zone] || {}).forEach(qid => {
-          const match = qidMap[qid];
+          const match = resolveQidMatch(qid);
           if (match) {
             wrongSet[match.zone][match.key] = true;
             wrongSetRestored++;
@@ -16587,7 +16617,7 @@ async function importBackupFromObject(data){
         if (!favorites[zone]) favorites[zone] = {};
         
         Object.keys(data.favorites[zone] || {}).forEach(qid => {
-          const match = qidMap[qid];
+          const match = resolveQidMatch(qid);
           if (match) {
             favorites[match.zone][match.key] = true;
             favoritesRestored++;
@@ -16607,7 +16637,7 @@ async function importBackupFromObject(data){
       
       if (data.attempts) {
         Object.keys(data.attempts).forEach(qid => {
-          const match = qidMap[qid];
+          const match = resolveQidMatch(qid);
           if (match) {
             attempts[match.key] = data.attempts[qid];
             attemptsRestored++;
@@ -16638,13 +16668,13 @@ async function importBackupFromObject(data){
               return (fileBackup.questions||[]).find(function(question) { return question && question.qid===qid; })||null;
             }, null);
           }, null);
-          let match = qidMap[qid];
+          let match = resolveQidMatch(qid);
           // [FIX 2026-12-11] 跨文件导入时 chatHistory 的外层键是小库的位置键（f<小库fileId>_q<n>），
           //   在目标库里必然查不到；但消息本身带 qid（saveAIHistoryMessage 写入），
           //   用它做兜底才能真正按「同一道题」归位，否则简化解析会停在 0 条。
           if(!match){
             const msgQid = messages.map(function(m){ return m && m.qid; }).filter(Boolean)[0];
-            if(msgQid && qidMap[msgQid]) match = qidMap[msgQid];
+            if(msgQid) match = resolveQidMatch(msgQid) || match;
           }
           // [AI 2026-10-22] 备份里 chatHistory 的键其实是**题目 key**（f<fileId>_q<n>，见 exportBackup），
           //   不是 qid。先用 keyMap 做一次精确命中，避免退化成 findQuestionByContent 的全文扫描。
@@ -16775,7 +16805,7 @@ async function importBackupFromObject(data){
           if (!normalized.length) return;
           
           // 匹配题目：qid 精确 → 指纹 → qid 片段
-          let match = qidMap[qid];
+          let match = resolveQidMatch(qid);
           if (!match) {
             const first = normalized[0];
             const backupQuestion = Object.values(backupData).reduce(function(found, files) {
@@ -16907,6 +16937,9 @@ async function importBackupFromObject(data){
 
     // 显示恢复结果
     let resultMsg = `✅ 恢复完成！\n匹配成功 ${matchedCount} 题，跳过 ${skippedCount} 题（未找到对应题目）\n恢复错题集 ${wrongSetRestored} 题；恢复收藏 ${favoritesRestored} 题；恢复做题次数 ${attemptsRestored} 题；恢复AI对话 ${chatRestored} 条；恢复AI简化解析 ${simplifyRestored} 条${simplifyKept ? '（另有 ' + simplifyKept + ' 条独立库已存在，未覆盖）' : ''}；恢复心得 ${notesRestored} 条；恢复申论笔记 ${essayNotesRestored} 条`;
+    if (skippedSamples.length) {
+      resultMsg += `\n未找到的题例如：${skippedSamples.map(function(x){ return '「' + x + '…」'; }).join(' ')}`;
+    }
     if (matchedCount === 0 && skippedCount > 0) {
       resultMsg += `\n\n⚠️ 一道都没匹配上：这份是「做题备份」，只含做题记录、不含题目文件。\n请先确认：① 题库文件已导入且为本机最新版页面（彻底关闭后重新打开一次）；② 再重新导入本备份。`;
     }
