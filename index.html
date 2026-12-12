@@ -1787,6 +1787,33 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
    图片提升为独立 GPU 合成层，导致 WebKit 在图片加载完成后不刷新纹理、图片始终空白。
    图片的真正显示靠 renderQuestions 末尾的「原生加载 + 公共代理兜底」方案（见 JS）。 */
 .q-content img, .q-solution img { display: block; max-width: 100%; height: auto; -webkit-touch-callout: none; }
+/* [FIX 2026-12-12] 行内公式图被上面的 display:block 强行折行。
+   粉笔富文本把 LaTeX 公式渲染成透明底 PNG，以 <img flag="tex"> 的形式**夹在文字中间**：
+   例如「甲、乙两企业各出资<img flag="tex">万元」，block 化后整句被拆成三行，
+   公式独占一行的长度还只有字符宽，视觉上像图插错了位置。
+   题库里这类公式图共 52 万张、覆盖 10.5 万题（13%），属系统性问题，故按属性区分处理：
+   - 有 flag="tex" ⇒ 内联排版，height:auto 保持等比，max-width 防超宽，natural 尺寸即适配 15px 正文
+     （实测 40 张样本高度 18–37px、中位 28px，与 15px/1.8 的行高相当，不做缩放）；
+   - 其余图片保持 block（图表、思维导图等整幅配图本就应该独占一行并居中）。
+   特异性 (0,2,1) 高于上面的 (0,1,1)，无需 !important。 */
+.q-content img[flag="tex"], .q-solution img[flag="tex"],
+.q-material img[flag="tex"], .essay-answer img[flag="tex"],
+.essay-analysis img[flag="tex"], .mian-shi-answer img[flag="tex"],
+.q-options .option img[flag="tex"] {
+  display: inline-block; vertical-align: baseline; max-width: 100%; height: auto;
+  max-height: 2.6em; margin: 0;
+  /* 材料区的 .q-material img 给所有图套了白底+圆角+边框+内边距（那是给整幅配图做的卡片感），
+     公式图内联后会被套成「小白块」，故在此清零。 */
+  background: none; border: 0; padding: 0; border-radius: 0;
+}
+/* 公式图是纯黑笔画 + 透明底（实测唯一实色为 rgb(0,0,0)），暗夜/深色皮肤下黑字压深底等于消失。
+   invert(1) 只反转 RGB，alpha 为 0 的透明区仍透明，故背景不会被涂黑。 */
+body.skin-dark .q-content img[flag="tex"], body.skin-dark .q-solution img[flag="tex"],
+body.skin-dark .q-material img[flag="tex"], body.skin-dark .essay-answer img[flag="tex"],
+body.skin-dark .essay-analysis img[flag="tex"], body.skin-dark .mian-shi-answer img[flag="tex"],
+body.skin-dark .q-options .option img[flag="tex"] {
+  filter: invert(1);
+}
 /* [FIX 2026-11-27] 选项里的图片一直没被约束：题干与解析早就有 max-width，选项漏了。
    粉笔原图在 option 的 <p> 里写着 width="400px" height="31px"（如 2022 国考地市第 85 题 C 项的量表表格图），
    390px 竖屏下选项内容区只有 320 出头，图片撑到 400px 被 body 的 overflow-x:hidden 裁掉右半 ——
@@ -1798,8 +1825,21 @@ body.skin-dark .search-float-counter { color:#a0aec0; }
   height: auto !important;
   -webkit-touch-callout: none;
 }
-/* 选项里"只有一张图"的情况（本题 C、D 项都是）单独成行并居中，别和 "C." 挤在一行错位 */
-.q-options .option p > img:only-child { display: block; margin: 4px auto; }
+/* [FIX 2026-12-12] 富文本选项的 <p> 会把字母挤到单独一行。
+   粉笔选项有两种形态：纯文本、以及以 <p> 包裹的富文本（含公式图/图片）。后者 DOM 是
+   `<div class="option"> A. <p>内容</p></div>`，<p> 是块级且自带 16px 上边距 ⇒
+   渲染成「A.」独占一行、内容掉到下一行并留一条空档（选项多时整列看着都是断的）。
+   题库实测 13.8% 的选项以 <p> 开头（两个样本文件里 7656/55533）。
+   处理：首个段落改为行内、去掉外边距，字母与内容回到同一行。
+   为什么不用 :has 判断「段落只有一张图」再保留块级：`:only-child` 只数元素不数文字，
+   `<p>当<img ...>时成立</p>` 里的图同样是唯一元素，会误判；而整幅配图本身就是 display:block，
+   段落设为行内后图片照样独占一行（块级元素强制断行），无需额外规则。 */
+.q-options .option > p:first-of-type { display: inline; margin: 0; }
+/* 选项里"只有一张图"的情况（本题 C、D 项都是）单独成行并居中，别和 "C." 挤在一行错位。
+   [FIX 2026-12-12] 原规则没排除行内公式图，而 :only-child 只数「元素」不数「文字」——
+   `<p>当<img flag="tex">时成立</p>` 里的公式图是唯一元素，同样命中，于是「文字+公式」的选项
+   又被拆成两行（与题干同一类故障）。排除 tex 后，整幅配图仍居中，公式图一律内联。 */
+.q-options .option p > img:only-child:not([flag="tex"]) { display: block; margin: 4px auto; }
 /* [FIX 2026-11-05] 申论/综应「参考答案 · 解析」里的图片原来没有 max-width：
    粉笔原图自带 width="800px" 之类的表现属性（HTML 属性优先级低于 CSS，但没写 CSS 就等于不生效），
    手机上图片直接撑到 800px 宽，被 html/body 的 overflow-x:hidden 裁掉右半边 —— 表现就是「解析配图看不全」。
