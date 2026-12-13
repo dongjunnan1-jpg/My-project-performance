@@ -4417,6 +4417,14 @@ body.fb-docked.fb-open #fbDockMask { display: block; }
 /* 摘要行只在吸顶+折叠时出现（未吸顶时彻底 display:none，不占 grid 行） */
 .fb-dock-row { display: none; }
 
+/* [FIX 2026-12-13c] 折叠态高度唯一真源：CSS 定值 + JS 读它算「吸顶时机」。
+   为什么要这一项：整块筛选区（手机上约 231px）滚出屏幕后，条变 fixed、占位靠 #fbSpacer
+   撑住原高度；若「条顶过视口 1px 就吸顶」，此刻题目列表还在下面 231px 处 ⇒ 条与题目之间
+   **空出一大块真空区**（用户截图：条下面 200px 全是背景色）。正确时机是「条的底边刚好走到
+   折叠条下沿」才吸顶，那时切过去画面完全连续、没有空白。 */
+#filterBar { --fb-collapsed-h: 52px; }
+@media (max-width: 768px) { #filterBar { --fb-collapsed-h: 56px; } }
+
 body.fb-docked #filterBar {
   position: fixed !important;
   top: 0 !important;
@@ -4446,7 +4454,7 @@ body.fb-docked:not(.fb-open) #filterBar {
      都在 top:12，恰好落在条的两端）。桌面与手机都要让：.container 的 max-width
      在 2026 年那轮「横向溢出」修补里已改成 100%，条宽 = 整列宽，右端必与右上圆钮相撞。 */
   padding: 6px 56px !important;
-  min-height: 52px;
+  min-height: var(--fb-collapsed-h);
   overflow: hidden;
   box-sizing: border-box !important;
 }
@@ -4460,7 +4468,7 @@ body.fb-docked:not(.fb-open) #filterBar > .fb-dock-row {
   box-sizing: border-box;
 }
 @media (max-width: 768px) {
-  body.fb-docked:not(.fb-open) #filterBar { padding-left: 52px !important; padding-right: 52px !important; min-height: 56px; }
+  body.fb-docked:not(.fb-open) #filterBar { padding-left: 52px !important; padding-right: 52px !important; }
 }
 
 .fb-dock-summary {
@@ -28014,14 +28022,37 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
     }
   }
 
+  // [FIX 2026-12-13c] 吸顶时机必须等到「整块筛选区的底边刚好落到折叠条下沿」，
+  // 不能在「条顶越过视口 1px」时就吸 —— 那时题目列表还在下面整整一整块（手机 231px）处，
+  // 条下会空出一大片背景色真空区（用户截图就是这个）。判据里减去折叠高度即可：
+  //   未吸顶：top < -(barH - collapsedH)   吸顶；已吸顶：top >= -(barH - collapsedH) 解除。
+  // 用同一个阈值来回切，画面在切换那一点上完全连续（条的底边 = 折叠条下沿），不会抖。
+  function collapsedHeight(){
+    try{
+      var v = parseFloat(getComputedStyle(bar).getPropertyValue('--fb-collapsed-h'));
+      if(isFinite(v) && v > 10) return v;
+    }catch(e){}
+    return 56;
+  }
+  function dockLine(){
+    // barH = 条高 + 14px 原 margin-bottom（= 哨兵到题目列表的整段距离）
+    return Math.max(1, barH - collapsedHeight());
+  }
+
   function tick(){
     rafId = 0;
     if(!bar) return;
     // 英语模块 / 考试模式下 #mainContent 被隐藏，条必须复位（否则 fixed 元素仍浮着）
     if(mainEl && mainEl.getBoundingClientRect().width === 0){ applyDock(false); return; }
+    // 未吸顶时现量条高：筛选面板/选项重建会改变整块高度，写死一个值会在窄屏上错位
+    if(!docked){
+      var h = bar.getBoundingClientRect().height;
+      if(h > 1) barH = Math.round(h) + 14;
+    }
     var top = sentinel.getBoundingClientRect().top;
-    if(!docked && top < -1) applyDock(true);
-    else if(docked && top >= 0) applyDock(false);
+    var line = dockLine();
+    if(!docked && top < -line) applyDock(true);
+    else if(docked && top >= -line) applyDock(false);
     // 折叠态每 400ms 内最多重算一次摘要（用户可能在展开面板里刚改完条件）
     if(docked && !opened && Date.now() - lastSummaryAt > 400){
       lastSummaryAt = Date.now();

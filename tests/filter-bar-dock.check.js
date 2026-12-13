@@ -119,6 +119,55 @@ async function readDockState(p) {
   check('继续滚动：仍吸在顶部（top 不变）', Math.abs(r2.top) <= 1 && r2.docked === true, JSON.stringify(r2));
   check('继续滚动：仍是折叠一行（高度不变）', Math.abs(r2.height - r1.height) <= 1, JSON.stringify(r2));
 
+  // 2b) 不能出现「空白真空区」（用户截图：条下面 200px 全是背景色）
+  //     旧实现：条的顶边越过视口 1px 就吸顶，此刻题目列表还在下面整整一整块（约 230px）处
+  //     ⇒ gap ≈ 166px。现实现：吸顶时机 = 条底边刚好落到折叠条下沿，切换那一点画面完全连续。
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await sleep(400);
+  const geo = await p.evaluate(() => {
+    const bar = document.getElementById('filterBar');
+    const sen = document.getElementById('fbSentinel').getBoundingClientRect();
+    const colH = parseFloat(getComputedStyle(bar).getPropertyValue('--fb-collapsed-h')) || 56;
+    return {
+      senDoc: sen.top + window.scrollY,
+      barH: Math.round(bar.getBoundingClientRect().height) + 14,
+      colH: colH
+    };
+  });
+  // ① 条顶刚滚出视口的那一小段（旧实现正是在这里空出一大块）
+  await p.evaluate(y => window.scrollTo(0, y), geo.senDoc + 8);
+  await sleep(450);
+  const rEarly = await p.evaluate(() => {
+    const br = document.getElementById('filterBar').getBoundingClientRect();
+    const c = document.getElementById('content').getBoundingClientRect();
+    return {
+      docked: document.body.classList.contains('fb-docked'),
+      barH: Math.round(br.height),
+      gap: Math.round(c.top - br.bottom)
+    };
+  });
+  check('条顶刚滚出视口：条与题目之间没有真空区（gap ∈ [-10, 24]，旧实现 ≈166）',
+    rEarly.gap >= -10 && rEarly.gap <= 24, JSON.stringify(rEarly));
+
+  // ② 吸顶切换点：已折叠且画面连续
+  await p.evaluate(y => window.scrollTo(0, y), geo.senDoc + geo.barH - geo.colH + 2);
+  await sleep(450);
+  const rGap = await p.evaluate(() => {
+    const bar = document.getElementById('filterBar');
+    const br = bar.getBoundingClientRect();
+    const c = document.getElementById('content').getBoundingClientRect();
+    return {
+      docked: document.body.classList.contains('fb-docked'),
+      barH: Math.round(br.height),
+      barBottom: Math.round(br.bottom),
+      contentTop: Math.round(c.top),
+      gap: Math.round(c.top - br.bottom)
+    };
+  });
+  check('切换点：已吸顶且仍是折叠一行', rGap.docked === true && rGap.barH <= 60, JSON.stringify(rGap));
+  check('切换点：画面连续、不留缝隙（gap ∈ [-10, 24]）',
+    rGap.gap >= -10 && rGap.gap <= 24, JSON.stringify(rGap));
+
   // 3a) 作答一道题后，吸顶条必须仍然折叠成一行
   //     旧实现：renderModuleBar() 里 legacyFilterBar.className='filter-bar' 会把条上的
   //     .fb-collapsed 清掉 ⇒ 顶部突然撑开成整个 3×3 面板（fixed、217px、无遮罩），
@@ -231,6 +280,47 @@ async function readDockState(p) {
   check('手机：吸顶且高度仍是紧凑一行（≤ 60px）', r6.docked === true && r6.height <= 60, JSON.stringify(r6));
   check('手机：摘要不横向溢出', r6.summaryClipped === false, JSON.stringify(r6));
   check('手机：条宽 = 题目列宽（390-24）', Math.abs(r6.width - r6.contentW) <= 2, JSON.stringify(r6));
+
+  // 7b) 手机上的真空区（用户就是在手机上看到条下空出一大块）
+  await p.evaluate(() => window.scrollTo(0, 0));
+  await sleep(400);
+  const mGeo = await p.evaluate(() => {
+    const bar = document.getElementById('filterBar');
+    const sen = document.getElementById('fbSentinel').getBoundingClientRect();
+    const colH = parseFloat(getComputedStyle(bar).getPropertyValue('--fb-collapsed-h')) || 56;
+    return {
+      senDoc: sen.top + window.scrollY,
+      barH: Math.round(bar.getBoundingClientRect().height) + 14,
+      colH: colH
+    };
+  });
+  await p.evaluate(y => window.scrollTo(0, y), mGeo.senDoc + mGeo.barH - mGeo.colH + 2);
+  await sleep(500);
+  const r6b = await p.evaluate(() => {
+    const br = document.getElementById('filterBar').getBoundingClientRect();
+    const c = document.getElementById('content').getBoundingClientRect();
+    return {
+      docked: document.body.classList.contains('fb-docked'),
+      barH: Math.round(br.height),
+      gap: Math.round(c.top - br.bottom),
+      colH: parseFloat(getComputedStyle(document.getElementById('filterBar')).getPropertyValue('--fb-collapsed-h')) || 56
+    };
+  });
+  check('手机：吸顶后条高 = 折叠条过高（--fb-collapsed-h=56）',
+    r6b.barH === r6b.colH, JSON.stringify(r6b));
+  check('手机：切换点不留真空区（gap ∈ [-10, 24]）',
+    r6b.gap >= -10 && r6b.gap <= 24, JSON.stringify(r6b));
+
+  // 7c) 手机上「条顶刚滚出视口」那一小段（旧实现正是在这里空出 ≈166px）
+  await p.evaluate(y => window.scrollTo(0, y), mGeo.senDoc + 8);
+  await sleep(450);
+  const r6c = await p.evaluate(() => {
+    const br = document.getElementById('filterBar').getBoundingClientRect();
+    const c = document.getElementById('content').getBoundingClientRect();
+    return { docked: document.body.classList.contains('fb-docked'), gap: Math.round(c.top - br.bottom) };
+  });
+  check('手机：条顶刚滚出视口不留真空区（gap ∈ [-10, 24]）',
+    r6c.gap >= -10 && r6c.gap <= 24, JSON.stringify(r6c));
   const overlapRes = await p.evaluate(() => {
     const s = document.getElementById('fbDockSummary').getBoundingClientRect();
     const t = document.getElementById('fbDockToggle').getBoundingClientRect();
