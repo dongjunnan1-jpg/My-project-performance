@@ -48,7 +48,9 @@ async function readDockState(p) {
     return {
       docked: document.body.classList.contains('fb-docked'),
       opened: document.body.classList.contains('fb-open'),
-      collapsed: bar.classList.contains('fb-collapsed'),
+      // [FIX 2026-12-13b] 折叠态改由 body 判（fb-docked 且 非 fb-open）：条自身的 class 会被
+      // renderModuleBar() 的 className='filter-bar' 清掉，不能再拿它当判据。
+      collapsed: document.body.classList.contains('fb-docked') && !document.body.classList.contains('fb-open'),
       position: cs.position,
       top: Math.round(r.top),
       height: Math.round(r.height),
@@ -117,6 +119,30 @@ async function readDockState(p) {
   check('继续滚动：仍吸在顶部（top 不变）', Math.abs(r2.top) <= 1 && r2.docked === true, JSON.stringify(r2));
   check('继续滚动：仍是折叠一行（高度不变）', Math.abs(r2.height - r1.height) <= 1, JSON.stringify(r2));
 
+  // 3a) 作答一道题后，吸顶条必须仍然折叠成一行
+  //     旧实现：renderModuleBar() 里 legacyFilterBar.className='filter-bar' 会把条上的
+  //     .fb-collapsed 清掉 ⇒ 顶部突然撑开成整个 3×3 面板（fixed、217px、无遮罩），
+  //     题目被盖住，只能滚回页首才消失。现改由 body 上的 fb-open 判折叠。
+  const optPos = await p.evaluate(() => {
+    const list = Array.from(document.querySelectorAll('#content .q-options .option'));
+    for (const el of list) {
+      const r = el.getBoundingClientRect();
+      if (r.top > 70 && r.bottom < window.innerHeight - 20 && r.width > 0) {
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      }
+    }
+    return null;
+  });
+  check('作答前置：视口内有可点选项', !!optPos, JSON.stringify(optPos));
+  if (optPos) {
+    await p.mouse.click(optPos.x, optPos.y);
+    await sleep(900);
+    const r2b = await readDockState(p);
+    check('作答后：仍吸顶且仍是折叠一行（不会被撑成 3×3）',
+      r2b.docked === true && r2b.collapsed === true && r2b.height <= 60, JSON.stringify(r2b));
+    check('作答后：没有误展开（无遮罩）', r2b.maskShown === false, JSON.stringify(r2b));
+  }
+
   // 4) 展开完整面板
   await p.click('#fbDockToggle');
   await sleep(400);
@@ -127,7 +153,9 @@ async function readDockState(p) {
     const br = bar.getBoundingClientRect();
     return {
       opened: document.body.classList.contains('fb-open'),
-      collapsed: bar.classList.contains('fb-collapsed'),
+      // [FIX 2026-12-13b] 折叠态改由 body 判（fb-docked 且 非 fb-open）：条自身的 class 会被
+      // renderModuleBar() 的 className='filter-bar' 清掉，不能再拿它当判据。
+      collapsed: document.body.classList.contains('fb-docked') && !document.body.classList.contains('fb-open'),
       height: Math.round(br.height),
       maskShown: getComputedStyle(document.getElementById('fbDockMask')).display !== 'none',
       yearVisible: getComputedStyle(year).display !== 'none' && yr.width > 0 && yr.top >= -1 && yr.bottom <= window.innerHeight + 1,

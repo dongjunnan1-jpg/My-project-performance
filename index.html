@@ -4431,7 +4431,12 @@ body.fb-docked #filterBar {
 }
 body.skin-dark.fb-docked #filterBar { border-bottom-color: rgba(255, 255, 255, .10); }
 
-body.fb-docked #filterBar.fb-collapsed {
+/* [FIX 2026-12-13b] 折叠态的判据挂在 body 上（fb-docked 且 非 fb-open），**不再用条自身的
+   .fb-collapsed**：renderModuleBar() 里有一句 legacyFilterBar.className='filter-bar'
+   （切分区／作答后重绘都会走到），会把条上的 class 全部清掉；于是「作答后吸顶条突然变成
+   整个 3×3 面板」——fixed 在顶部、高 217px、又没有遮罩，只能滚回页首才消失。
+   body 上的 class 不会被这句重置碰到，作答、改筛选、换分区都不会再抖开。 */
+body.fb-docked:not(.fb-open) #filterBar {
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
@@ -4445,8 +4450,8 @@ body.fb-docked #filterBar.fb-collapsed {
   overflow: hidden;
   box-sizing: border-box !important;
 }
-body.fb-docked #filterBar.fb-collapsed > *:not(.fb-dock-row) { display: none !important; }
-body.fb-docked #filterBar.fb-collapsed > .fb-dock-row {
+body.fb-docked:not(.fb-open) #filterBar > *:not(.fb-dock-row) { display: none !important; }
+body.fb-docked:not(.fb-open) #filterBar > .fb-dock-row {
   display: flex !important;
   flex: 1 1 auto;
   align-items: center;
@@ -4455,7 +4460,7 @@ body.fb-docked #filterBar.fb-collapsed > .fb-dock-row {
   box-sizing: border-box;
 }
 @media (max-width: 768px) {
-  body.fb-docked #filterBar.fb-collapsed { padding-left: 52px !important; padding-right: 52px !important; min-height: 56px; }
+  body.fb-docked:not(.fb-open) #filterBar { padding-left: 52px !important; padding-right: 52px !important; min-height: 56px; }
 }
 
 .fb-dock-summary {
@@ -27894,7 +27899,8 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
    [DOCK 2026-12-13] 筛选条吸顶：紧凑一行 + 点开完整面板
    CSS 同名段落里写了「为什么不用 position:sticky」（overflow-x:hidden 会把
    sticky 的包含块退化成 overflow 祖先，实测吸不住）。
-   这里只做三件事：scroll/rAF 判定 → 切 body.fb-docked；折叠/展开切 .fb-collapsed；
+   这里只做三件事：scroll/rAF 判定 → 切 body.fb-docked；折叠/展开只切 body.fb-open
+   （折叠 = fb-docked 且 非 fb-open，见 [FIX 2026-12-13b] 说明）；
    宽度与左偏移跟随 #content 的 rect（筛选条与题目列表同属 .container 子元素）。
    哨兵 #fbSentinel 是 0 高的锚点，fixed 后它的文档位置不变，因此「滚过哨兵」=
    「筛选条该吸顶」，往返滚动自动解除，不需要记 scrollTop。
@@ -27973,7 +27979,8 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
     if(!docked){ opened = false; document.body.classList.remove('fb-open'); return; }
     if(v === opened) return;
     opened = !!v;
-    bar.classList.toggle('fb-collapsed', !opened);
+    // [FIX 2026-12-13b] 折叠/展开只切 body 上的 fb-open（CSS 用 :not(.fb-open) 判折叠），
+    // 不再往条上写 .fb-collapsed —— renderModuleBar() 的 className='filter-bar' 会把它清掉。
     document.body.classList.toggle('fb-open', opened);
     if(toggleBtn){
       toggleBtn.innerHTML = opened ? EXPANDED_HTML : COLLAPSED_HTML;
@@ -27991,7 +27998,6 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
       document.body.classList.add('fb-docked');
       spacer.style.display = 'block';
       spacer.style.height = barH + 'px';
-      bar.classList.add('fb-collapsed');
       opened = false;
       document.body.classList.remove('fb-open');
       if(toggleBtn){ toggleBtn.innerHTML = COLLAPSED_HTML; toggleBtn.setAttribute('aria-expanded', 'false'); }
@@ -28000,7 +28006,6 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
     }else{
       document.body.classList.remove('fb-docked');
       opened = false;
-      bar.classList.remove('fb-collapsed');
       document.body.classList.remove('fb-open');
       spacer.style.display = 'none';
       spacer.style.height = '';
