@@ -4587,11 +4587,11 @@ body.skin-dark .en-pagination button.active {
             <option value="default">🔀 默认顺序</option>
             <option value="ratioDesc">⬆️ 正确率从高到低</option>
             <option value="ratioAsc">⬇️ 正确率从低到高</option>
-            <option value="range0_20">🕳️ 正确率 0-20%</option>
-            <option value="range21_40">⛏️ 正确率 21-40%</option>
-            <option value="range41_60">📊 正确率 41-60%</option>
-            <option value="range61_80">📈 正确率 61-80%</option>
-            <option value="range81_100">🏆 正确率 81-100%</option>
+            <option value="range0_20">🕳️ 幽微 0-20%</option>
+            <option value="range21_40">⛏️ 涉险 21-40%</option>
+            <option value="range41_60">📊 顿悟 41-60%</option>
+            <option value="range61_80">📈 沉淀 61-80%</option>
+            <option value="range81_100">🏆 归真 81-100%</option>
         </select>
         <!-- [FIX 20260930] 排序 + 正确率区间 多选下拉面板（可同时选择，选中项带 ✓） -->
         <div class="sf-multi" id="sfMulti">
@@ -4606,11 +4606,11 @@ body.skin-dark .en-pagination button.active {
                 <div class="sf-opt" data-group="sort" data-value="ratioAsc" role="option">正确率从低到高</div>
                 <div class="sf-group-title">正确率区间</div>
                 <div class="sf-opt" data-group="range" data-value="all" role="option">全部区间</div>
-                <div class="sf-opt" data-group="range" data-value="range0_20" role="option">正确率 0-20%</div>
-                <div class="sf-opt" data-group="range" data-value="range21_40" role="option">正确率 21-40%</div>
-                <div class="sf-opt" data-group="range" data-value="range41_60" role="option">正确率 41-60%</div>
-                <div class="sf-opt" data-group="range" data-value="range61_80" role="option">正确率 61-80%</div>
-                <div class="sf-opt" data-group="range" data-value="range81_100" role="option">正确率 81-100%</div>
+                <div class="sf-opt" data-group="range" data-value="range0_20" role="option">幽微 0-20%</div>
+                <div class="sf-opt" data-group="range" data-value="range21_40" role="option">涉险 21-40%</div>
+                <div class="sf-opt" data-group="range" data-value="range41_60" role="option">顿悟 41-60%</div>
+                <div class="sf-opt" data-group="range" data-value="range61_80" role="option">沉淀 61-80%</div>
+                <div class="sf-opt" data-group="range" data-value="range81_100" role="option">归真 81-100%</div>
             </div>
         </div> <select id="moduleFilter"><option value="all">全部模块</option></select> <select id="subTypeFilter"><option value="all">全部话题</option></select> <select id="leafTypeFilter"><option value="all">全部细分</option></select> <button class="btn btn-outline" onclick="clearFilters()"><svg class="sf-clear-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.8"/><path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/></svg><span>清除筛选</span></button>
         <!-- [FIX 20261021] 原为 <label>：label 的隐式激活会把整行（「正确率」文字、~、% 及两侧空白）都变成点击热区，
@@ -5506,19 +5506,19 @@ function resetFilterStateObject(){
 //   不丢信息也不占版面。name 只参与文案，不参与筛选判断。
 // ============================================================
 var RATIO_RANGE_DEFS = [
-  { value:'range0_20',   name:'幽微', label:'🕳️ 幽微 · 正确率 0-20%',   short:'0-20%',   min:0,  max:20,
+  { value:'range0_20',   name:'幽微', label:'🕳️ 幽微 0-20%',   short:'0-20%',   min:0,  max:20,
     strategy:'幽微（深渊/争议区）：极难题或争议题，任何阶段都不主动刷',
     test:function(r){ return r>=0  && r<=20;  } },
-  { value:'range21_40',  name:'涉险', label:'⛏️ 涉险 · 正确率 21-40%',  short:'21-40%',  min:20, max:40,
+  { value:'range21_40',  name:'涉险', label:'⛏️ 涉险 21-40%',  short:'21-40%',  min:20, max:40,
     strategy:'涉险（攻坚区）：拉开差距的坑题，强化期专项突破，基础期避开',
     test:function(r){ return r>20  && r<=40;  } },
-  { value:'range41_60',  name:'顿悟', label:'📊 顿悟 · 正确率 41-60%',  short:'41-60%',  min:40, max:60,
+  { value:'range41_60',  name:'顿悟', label:'📊 顿悟 41-60%',  short:'41-60%',  min:40, max:60,
     strategy:'顿悟（黄金易错区）：提分主力，强化期核心死磕，基础期可尝试',
     test:function(r){ return r>40  && r<=60;  } },
-  { value:'range61_80',  name:'沉淀', label:'📈 沉淀 · 正确率 61-80%',  short:'61-80%',  min:60, max:80,
+  { value:'range61_80',  name:'沉淀', label:'📈 沉淀 61-80%',  short:'61-80%',  min:60, max:80,
     strategy:'沉淀（基础巩固区）：套路清晰，基础期主刷，强化期练手感，冲刺期回顾',
     test:function(r){ return r>60  && r<=80;  } },
-  { value:'range81_100', name:'归真', label:'🏆 归真 · 正确率 81-100%', short:'81-100%', min:80, max:100,
+  { value:'range81_100', name:'归真', label:'🏆 归真 81-100%', short:'81-100%', min:80, max:100,
     strategy:'归真（舒适送分区）：简单题，基础期建立自信，冲刺期极速刷，强化期可跳过',
     test:function(r){ return r>80  && r<=100; } }
 ];
@@ -11348,7 +11348,7 @@ function renderRatioRangeOptions(counts, total){
         var opt = panel.querySelector('.sf-opt[data-group="range"][data-value="'+RATIO_RANGE_DEFS[k].value+'"]');
         if(opt){
           var cnt = (counts && counts[k]) || 0;
-          // 保留 emoji 前缀，去掉原 label 里的「正确率」重复，统一为「正确率 X-Y% (N题)」
+          // 保留 emoji 前缀，统一为「段名 X-Y% (N题)」（2026-12-13c 起 label 已不含「正确率」字样）
           opt.textContent = RATIO_RANGE_DEFS[k].label.replace(/^[^\u4e00-\u9fa5A-Za-z0-9]*/, '') + ' (' + cnt + '题)';
         }
       }
@@ -27286,7 +27286,7 @@ window.mlImport = async function(input){
     }
     addRangeOpt('all', '全部区间', '不做正确率区间限制：显示当前筛选下的全部题目');
     RANGE_DEFS.forEach(function(d){
-      // 去掉 label 里的 emoji 前缀，统一成「正确率 X-Y%」（题数由 renderRatioRangeOptions 追加）
+      // 去掉 label 里的 emoji 前缀，统一成「段名 X-Y%」（题数由 renderRatioRangeOptions 追加）
       addRangeOpt(d.value, String(d.label).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]*/, ''), d.strategy || '');
     });
   })();

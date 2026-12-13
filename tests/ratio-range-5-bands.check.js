@@ -7,7 +7,7 @@
  *         61-80（基础巩固）、81-100（舒适送分）。
  *
  * 判据（只看 DOM 与公开状态，不读内部计数函数，避免自证）：
- *   ① 面板区间项恰好 5 个，文案为「段名 · 正确率 X-Y%」且顺序升序；
+ *   ① 面板区间项恰好 5 个，文案为「段名 X-Y% (N题)」（不含「正确率」）且顺序升序；
  *   ② 原生 #sortFilter 的 range 选项同样 5 个（两处选项不允许漂移）；
  *   ③ 五段题数之和 == 全部区间题数（夹具每题都有正确率 ⇒ 应严格相等，不允许漏段/重段）；
  *   ④ 边界值 20 / 40 / 60 / 80 落在「含下界」的段（20→0-20，40→21-40，60→41-60，80→61-80）；
@@ -118,11 +118,19 @@ const pickRange = async (p, v) => {
   check('① 面板区间项恰好 5 个（全部区间另计）', panel.length === 5, panel.length + ' 项');
   check('① 段值 / 顺序与定义一致', panel.map(o => o.v).join(',') === wantVals.join(','), panel.map(o => o.v).join(','));
   const wantTexts = ['0-20%', '21-40%', '41-60%', '61-80%', '81-100%'];
-  /* [RANGE 2026-12-13b] 每段补了段名（幽微/涉险/顿悟/沉淀/归真），文案形如「幽微 · 正确率 0-20% (8题)」 */
+  /* [RANGE 2026-12-13c] 用户要求选项里不再出现「正确率」三字，改为段名：
+     文案形如「幽微 0-20% (8题)」——段名开头、百分比紧随、不含「正确率」。 */
   const wantNames = ['幽微', '涉险', '顿悟', '沉淀', '归真'];
-  check('① 段名 + 边界同排显示',
-    wantTexts.every((t, i) => panel[i].text.indexOf(wantNames[i]) === 0 && panel[i].text.indexOf('正确率 ' + t) > 0),
+  check('① 段名 + 边界同排显示（不含「正确率」）',
+    wantTexts.every((t, i) => panel[i].text.indexOf(wantNames[i]) === 0
+      && panel[i].text.indexOf(t) === wantNames[i].length + 1
+      && panel[i].text.indexOf('正确率') < 0),
     panel.map(o => o.text).join(' | '));
+  /* 原生下拉保留 emoji 前缀（只有自绘面板剥掉），因此这里只断言「含段名、不含正确率」 */
+  const selTexts = await readSelectRanges(p);
+  check('① 下拉选项同样不含「正确率」且带段名',
+    selTexts.every((o, i) => o.text.indexOf(wantNames[i]) >= 0 && o.text.indexOf('正确率') < 0),
+    selTexts.map(o => o.text).join(' | '));
   check('① 每段带策略提示（title）', panel.every(o => o.title.length > 6), panel.map(o => o.title.slice(0, 10)).join(' | '));
   check('① 提示以段名开头且保留原解释',
     panel.every((o, i) => o.title.indexOf(wantNames[i]) === 0 && o.title.indexOf('区') > 0),
