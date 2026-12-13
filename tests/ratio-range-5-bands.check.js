@@ -7,12 +7,12 @@
  *         61-80（基础巩固）、81-100（舒适送分）。
  *
  * 判据（只看 DOM 与公开状态，不读内部计数函数，避免自证）：
- *   ① 面板区间项恰好 5 个，文案与边界一一对应，顺序升序；
+ *   ① 面板区间项恰好 5 个，文案为「段名 · 正确率 X-Y%」且顺序升序；
  *   ② 原生 #sortFilter 的 range 选项同样 5 个（两处选项不允许漂移）；
  *   ③ 五段题数之和 == 全部区间题数（夹具每题都有正确率 ⇒ 应严格相等，不允许漏段/重段）；
  *   ④ 边界值 20 / 40 / 60 / 80 落在「含下界」的段（20→0-20，40→21-40，60→41-60，80→61-80）；
  *   ⑤ 每段选中后，列表题数 == 该段标注题数；
- *   ⑥ 按钮摘要显示所选段（如「默认顺序 61-80%」）；
+ *   ⑥ 按钮摘要显示所选段（如「默认顺序 沉淀 61-80%」）；
  *   ⑦ 已废弃的旧值（range0_40）会被归一成「全部区间」，不留下空白下拉 / 静默失效；
  *   ⑧ 全程无 JS 报错。
  *
@@ -118,9 +118,15 @@ const pickRange = async (p, v) => {
   check('① 面板区间项恰好 5 个（全部区间另计）', panel.length === 5, panel.length + ' 项');
   check('① 段值 / 顺序与定义一致', panel.map(o => o.v).join(',') === wantVals.join(','), panel.map(o => o.v).join(','));
   const wantTexts = ['0-20%', '21-40%', '41-60%', '61-80%', '81-100%'];
-  check('① 文案边界一一对应', wantTexts.every((t, i) => panel[i].text.indexOf(t) === 0 || panel[i].text.indexOf('正确率 ' + t) === 0),
+  /* [RANGE 2026-12-13b] 每段补了段名（幽微/涉险/顿悟/沉淀/归真），文案形如「幽微 · 正确率 0-20% (8题)」 */
+  const wantNames = ['幽微', '涉险', '顿悟', '沉淀', '归真'];
+  check('① 段名 + 边界同排显示',
+    wantTexts.every((t, i) => panel[i].text.indexOf(wantNames[i]) === 0 && panel[i].text.indexOf('正确率 ' + t) > 0),
     panel.map(o => o.text).join(' | '));
   check('① 每段带策略提示（title）', panel.every(o => o.title.length > 6), panel.map(o => o.title.slice(0, 10)).join(' | '));
+  check('① 提示以段名开头且保留原解释',
+    panel.every((o, i) => o.title.indexOf(wantNames[i]) === 0 && o.title.indexOf('区') > 0),
+    panel.map(o => o.title.slice(0, 12)).join(' | '));
 
   const selRanges = await readSelectRanges(p);
   check('② 原生下拉 range 选项同为 5 个', selRanges.length === 5, selRanges.length + ' 项');

@@ -426,6 +426,17 @@ window.qzBusyHide = function(zone){
     font-size: 9px !important;
     flex: 0 0 auto !important;
 }
+/* [RANGE 2026-12-13b] 摘要由「排序 / 段名 / 百分比」三个片段组成：
+   宽格同一行显示（默认顺序 沉淀 61-80%），手机窄格按片段换行 ——
+   否则百分比会被劈成两行，或末尾的 % 直接被 overflow 裁掉。 */
+.filter-bar .sf-multi-label {
+    display: inline-flex !important;
+    flex-wrap: wrap !important;
+    align-items: baseline !important;
+    column-gap: 2px !important;
+    row-gap: 1px !important;
+}
+.filter-bar .sf-multi-label > span { white-space: nowrap !important; }
   #sourceFilter {
     cursor: pointer !important;
   }
@@ -1006,6 +1017,21 @@ body:not(.essay-zone) .ratio-input { -moz-appearance: textfield !important; }
   body.mobile-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
   body.pc-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"] { padding: 0 16px 0 22px !important; white-space: nowrap !important; font-size: 10.5px !important; }
 
+}
+
+/* [RANGE 2026-12-13b] 排序/区间按钮的右内边距随网格宽度递减。
+   背景里那张 9px 箭头贴在 right 7px，22px 内边距是给它留的；手机上格子只有 85~110px，
+   这点留白会把「沉淀 + 61-80%」挤出格或让 % 被 overflow:hidden 裁掉，所以按宽度收窄。
+   ⚠ 这段必须放在上面 @media(max-width:340px) 之后：同特异性下靠后声明才生效。 */
+@media (max-width: 768px) {
+  body:not(.essay-zone) .filter-bar .sf-multi-btn,
+  body.mobile-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
+  body.pc-mode:not(.essay-zone) .filter-bar .sf-multi-btn { padding-right: 10px !important; }
+}
+@media (max-width: 380px) {
+  body:not(.essay-zone) .filter-bar .sf-multi-btn,
+  body.mobile-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
+  body.pc-mode:not(.essay-zone) .filter-bar .sf-multi-btn { padding-right: 9px !important; }
 }
 
 /* ===== [FIX 2026-11-05] 筛选栏图标尺寸兜底 =====
@@ -5475,22 +5501,25 @@ function resetFilterStateObject(){
 //   因此边界按连续值切开：20.7% 归入 21-40% 段（与旧版 40.5% 归入 41-60% 完全同口径）。
 // 五段互斥且覆盖 [0,100]（getRatioValue 会把缺值/越界值钳进该区间），
 //   故五段题数之和恒等于「可落段」题数，且不会重复计数。
+// [RANGE 2026-12-13b] 每段补一个两字段名（幽微 / 涉险 / 顿悟 / 沉淀 / 归真），
+//   与区间标注同排显示；原来的「深渊/攻坚/黄金易错…」解释降级进 strategy（悬停提示），
+//   不丢信息也不占版面。name 只参与文案，不参与筛选判断。
 // ============================================================
 var RATIO_RANGE_DEFS = [
-  { value:'range0_20',   label:'🕳️ 正确率 0-20%',   short:'0-20%',   min:0,  max:20,
-    strategy:'深渊/争议区：极难题或争议题，任何阶段都不主动刷',
+  { value:'range0_20',   name:'幽微', label:'🕳️ 幽微 · 正确率 0-20%',   short:'0-20%',   min:0,  max:20,
+    strategy:'幽微（深渊/争议区）：极难题或争议题，任何阶段都不主动刷',
     test:function(r){ return r>=0  && r<=20;  } },
-  { value:'range21_40',  label:'⛏️ 正确率 21-40%',  short:'21-40%',  min:20, max:40,
-    strategy:'攻坚区：拉开差距的坑题，强化期专项突破，基础期避开',
+  { value:'range21_40',  name:'涉险', label:'⛏️ 涉险 · 正确率 21-40%',  short:'21-40%',  min:20, max:40,
+    strategy:'涉险（攻坚区）：拉开差距的坑题，强化期专项突破，基础期避开',
     test:function(r){ return r>20  && r<=40;  } },
-  { value:'range41_60',  label:'📊 正确率 41-60%',  short:'41-60%',  min:40, max:60,
-    strategy:'黄金易错区：提分主力，强化期核心死磕，基础期可尝试',
+  { value:'range41_60',  name:'顿悟', label:'📊 顿悟 · 正确率 41-60%',  short:'41-60%',  min:40, max:60,
+    strategy:'顿悟（黄金易错区）：提分主力，强化期核心死磕，基础期可尝试',
     test:function(r){ return r>40  && r<=60;  } },
-  { value:'range61_80',  label:'📈 正确率 61-80%',  short:'61-80%',  min:60, max:80,
-    strategy:'基础巩固区：套路清晰，基础期主刷，强化期练手感，冲刺期回顾',
+  { value:'range61_80',  name:'沉淀', label:'📈 沉淀 · 正确率 61-80%',  short:'61-80%',  min:60, max:80,
+    strategy:'沉淀（基础巩固区）：套路清晰，基础期主刷，强化期练手感，冲刺期回顾',
     test:function(r){ return r>60  && r<=80;  } },
-  { value:'range81_100', label:'🏆 正确率 81-100%', short:'81-100%', min:80, max:100,
-    strategy:'舒适送分区：简单题，基础期建立自信，冲刺期极速刷，强化期可跳过',
+  { value:'range81_100', name:'归真', label:'🏆 归真 · 正确率 81-100%', short:'81-100%', min:80, max:100,
+    strategy:'归真（舒适送分区）：简单题，基础期建立自信，冲刺期极速刷，强化期可跳过',
     test:function(r){ return r>80  && r<=100; } }
 ];
 // 取区间定义；非区间值（default / ratioDesc / ratioAsc）返回 null
@@ -13743,7 +13772,9 @@ function reviewScopeChips(){
      && filterState.status!=='answered')
     chips.push(STATUS_OPTION_LABELS[filterState.status] || ('状态 ' + filterState.status));
   const rd = getRatioRangeDef(filterState.ratioRange);
-  if(rd) chips.push(rd.label);
+  /* [RANGE 2026-12-13b] 复盘范围条用「段名 + 百分比」的短文案（沉淀 61-80%），
+     完整 label 带「正确率」前缀与 emoji，放进小胶囊太长。 */
+  if(rd) chips.push(rd.name ? (rd.name + ' ' + (rd.short || rd.label)) : rd.label);
   else if((filterState.minRatio!=='' && filterState.minRatio!==undefined) ||
           (filterState.maxRatio!=='' && filterState.maxRatio!==undefined))
     chips.push('正确率 ' + (filterState.minRatio||0) + '~' + (filterState.maxRatio||100) + '%');
@@ -27271,14 +27302,26 @@ window.mlImport = async function(input){
       opt.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     // 按钮摘要：排序 + 区间（区间为 all 时不显示）
-    // 窄屏用短标签，宽屏用完整标签
-    var narrow = window.innerWidth <= 768;   // [UI 2026-10-21] 仅用于分隔符间距，文案不再按屏宽切换
     var SL = SORT_LABELS;
-    var RL = RANGE_LABELS;
-    var sep = ' ';
-    var txt = SL[sortBy] || SL['default'];
-    if(range && range !== 'all'){ txt += sep + (RL[range] || range); }
-    if(labelEl) labelEl.textContent = txt;
+    /* [RANGE 2026-12-13b] ≤380px 时 4 列格子只有 ~85~99px，写全「默认顺序 + 段名 + 百分比」必然换行到
+       第三行、被 46px 的行高裁掉底部 ⇒ 窄屏把排序换成原有的短形（🔀/⬆️/⬇️），
+       排序状态仍然可读（完整文案在面板里有 ✓ 勾选）。窗口尺寸变化会触发 syncPanel 重算。 */
+    var narrowBtn = window.innerWidth <= 380;
+    var sortTxt = narrowBtn ? (SORT_LABELS_SHORT[sortBy] || SL[sortBy] || SL['default'])
+                            : (SL[sortBy] || SL['default']);
+    var def = null;
+    for(var ri=0;ri<RANGE_DEFS.length;ri++){ if(RANGE_DEFS[ri].value === range){ def = RANGE_DEFS[ri]; break; } }
+    /* [RANGE 2026-12-13b] 摘要拆成「排序 / 段名 / 百分比」三个 nowrap 片段：
+       宽格一行显示（默认顺序 沉淀 61-80%），手机窄格按片段换行 ——
+       不再出现「沉淀 61-」/「80%」这种把百分比劈开、或 % 被裁掉的形态。 */
+    var parts = [sortTxt];
+    if(def){ if(def.name) parts.push(def.name); parts.push(def.short || def.label); }
+    else if(range && range !== 'all'){ parts.push(RANGE_LABELS[range] || range); }
+    if(labelEl){
+      labelEl.innerHTML = parts.map(function(t){
+        return '<span class="sf-ml-part">' + escapeHtml(t) + '</span>';
+      }).join(' ');
+    }
   }
 
   /* [FIX 2026-11-26] 挪到 body 下：面板改成 position:fixed 后，只要祖先链上有
