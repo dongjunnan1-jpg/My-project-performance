@@ -26376,10 +26376,14 @@ function selectJudgeOption(key, value){
   if(!item || item._answered !== undefined) return;
   var file = db[activeZone] && db[activeZone][item._fileId];
   if(file){
-    if(!file.answered) file.answered = {};
-    file.answered[key] = value;
-    try{ markAnswerStateChanged(); }catch(e){}   /* [FIX 2026-11-08] 判断题不走 saveQuestionState，单独标记 */
-    saveFile(activeZone, item._fileId);
+    /* [JUDGE-STATE 2026-12-13] 原来这里写 file.answered + saveFile()，绕过了作答权威源
+       state:<zone>:<fileId>。而 loadAll / loadQuestionFile 都会用 hydrateAnsweredState()
+       拿 state 覆盖 f.answered ⇒ 刚点的判断题在刷新后凭空消失，「已做」分类也不收录
+       （现象：点完 ✅/❌ 当场有判词，刷新即回到未做）。
+       改为与普通单选 / 多选 / 考试同一个单点入口 saveQuestionState()：
+       它写 f.answered 后整体覆盖写 state，内部已含 markAnswerStateChanged()。 */
+    saveQuestionState(activeZone, item._fileId, key, value);
+    try{ markAnswerStateChanged(); }catch(e){}   /* 幂等双保险：saveQuestionState 内部同语义 */
   }
   var jc = extractJudgeCorrect(item);
   // [FIX 20260930] jc 为空（无法解析正确答案）时不再一律判错：

@@ -117,10 +117,10 @@ test('refreshFilterCounters 与 renderAll 都会刷年份 / 来源的题数', fu
   assert.match(ra[1], /refreshFacetCountOptions\s*\(\s*\)/, 'renderAll 没刷年份 / 来源（切筛选 / 切分区后口径会与模块对不上）');
 });
 
-test('来源标签清洗与 updateFilterOptions 同口径（剥「第 N 题」、模考再剥括号卷别）', function () {
+test('来源标签清洗：剥「第 N 题」，模考保留括号卷别（2026-11-26d 定案）', function () {
   const m = html.match(/function\s+cleanFacetSource\s*\([^)]*\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(m, '找不到 cleanFacetSource');
   assert.match(m[1], /第\\d\+题/, '没剥掉「第N题」后缀 —— 来源选项会碎成每卷一题');
-  assert.match(m[1], /activeZone\s*===\s*'mk'/, '模考来源要按 mk 规则剥掉括号里的卷别');
+  assert.doesNotMatch(m[1], /activeZone\s*===\s*'mk'/, 'mk 分区不再剥括号卷别 —— 否则「（地市级）/（副省级）」会被压成同一个来源');
 });
 
