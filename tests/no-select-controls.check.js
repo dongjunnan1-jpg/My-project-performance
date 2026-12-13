@@ -100,7 +100,15 @@ async function styleOf(page, sel) {
     ['A5 导出 PDF 按钮', 'button[onclick="exportPdf()"]'],
     ['A6a 上传按钮', '#uploadButton'],
     ['A6b 文件按钮', '#fileToggleBtn'],
-    ['A7a 正确率容器', '.filter-bar .ratio-label']
+    ['A7a 正确率容器', '.filter-bar .ratio-label'],
+    // [UI 20261214] 顶部横幅 + 分区统计：长按会弹 iOS Copy/Translate，纯读数无需复制
+    ['A8a 进度面板容器', '#progressPanel'],
+    ['A8b 今日刷题卡片', '#progressPanel .pp-card'],
+    ['A8c 考试倒计时数值', '#examCountdown'],
+    ['A8d 分区标签容器', '#zoneTabs'],
+    ['A8e 分区统计条', '#zoneStats'],
+    ['A8f 分区统计数字', '#zoneStats #zoneTotal'],
+    ['A8g 顶部标题', '.header h1']
   ];
   for (const [name, sel] of targets) {
     const st = await styleOf(page, sel);
@@ -127,6 +135,15 @@ async function styleOf(page, sel) {
   await page.keyboard.type('45');
   const ratioVal = await page.inputValue('#minRatioInput');
   check('A7c 正确率输入框可输入', ratioVal === '45', 'value=' + ratioVal);
+
+  console.log('\n【A8h】例外：顶部横幅里的输入框仍可选');
+  const goalSt = await styleOf(page, '#dailyGoalInput');
+  check('A8h #dailyGoalInput 不是 none（容器禁选也不能把输入框一起封死）',
+    !!goalSt && goalSt.select !== 'none',
+    goalSt ? 'select=' + goalSt.select + ', parent=' + goalSt.parentSelect : 'not found');
+  await page.fill('#dailyGoalInput', '241');
+  const goalVal = await page.inputValue('#dailyGoalInput');
+  check('A8i 每日目标输入框仍可改值', goalVal === '241', 'value=' + goalVal);
 
   console.log('\n【B】自绘面板禁选');
   for (const [name, sel] of [['B1 地区面板', '#tstQfPanel'], ['B2 地区选项', '#tstQfPanel .qf-opt'],
@@ -202,6 +219,36 @@ async function styleOf(page, sel) {
       JSON.stringify(selText4.slice(0, 40)));
   } else {
     check('D1c 拖拽题头出处不选中出处文案', false, '题头出处不可见');
+  }
+
+  // D1d：顶部横幅「今日刷题」卡片上横拖，选区不得带出「今日刷题 / 240 / RESET」
+  const ppBox = await page.locator('#progressPanel .pp-card').first().boundingBox();
+  if (ppBox) {
+    const py = ppBox.y + ppBox.height / 2;
+    await page.mouse.move(ppBox.x + 4, py);
+    await page.mouse.down();
+    await page.mouse.move(ppBox.x + ppBox.width - 4, py, { steps: 10 });
+    const selPp = await page.evaluate(() => String(window.getSelection() || ''));
+    await page.mouse.up();
+    check('D1d 拖拽顶部横幅不选中卡片文案', !/今日刷题|240|RESET/i.test(selPp),
+      JSON.stringify(selPp.slice(0, 40)));
+  } else {
+    check('D1d 拖拽顶部横幅不选中卡片文案', false, '今日刷题卡片不可见');
+  }
+
+  // D1e：分区统计条上横拖，选区不得带出「总 N 题 / 已做」
+  const zsBox = await page.locator('#zoneStats').boundingBox();
+  if (zsBox) {
+    const zy = zsBox.y + zsBox.height / 2;
+    await page.mouse.move(zsBox.x + 4, zy);
+    await page.mouse.down();
+    await page.mouse.move(zsBox.x + zsBox.width - 4, zy, { steps: 10 });
+    const selZs = await page.evaluate(() => String(window.getSelection() || ''));
+    await page.mouse.up();
+    check('D1e 拖拽分区统计条不选中文案', !/总\s*\d+\s*题|已做|正确率/.test(selZs),
+      JSON.stringify(selZs.slice(0, 40)));
+  } else {
+    check('D1e 拖拽分区统计条不选中文案', false, '分区统计条不可见');
   }
 
   // D2：正控 —— 题干块上拖拽应能选中文字

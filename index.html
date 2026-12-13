@@ -1563,6 +1563,31 @@ input[type="range"],
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* [UI 20261214] 顶部横幅（Helium 标题 + 「今日刷题」/「考试倒计时」两张卡）与分区统计条也禁选：
+   手机上长按这两处，数字与标签会被圈成蓝色高亮，并弹出 iOS 的 Copy / Look Up /
+   Translate 菜单，纯读数没有复制价值，菜单还挡住下面的按钮。口径同功能控件：
+   容器 + 全部子节点 none（连卡片间隙一起封住，避免选区从卡片一路拉到标题），
+   但里面的「每日目标」「考试日期」输入框保留 text，仍能点进去改值。
+   注：本条独立成规则、不并进 [UI 20261209g] 的列表 —— 回归里的 A0 依赖那块注释后紧跟声明。 */
+.header,
+.header *:not(input),
+#zoneTabs,
+#zoneStats,
+#zoneStats * {
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.header input {
+  -webkit-user-select: text;
+  -khtml-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+}
 /* 例外一：正确率区间输入框、地区面板的搜索框要能点进光标、框选文字改值。
    [UI 20261210k] 题头「出处」`.q-source`（如「2026年广西区考…第30题」）原来的可选中例外已撤销：
    题头整行（题号 + 收藏 + 朗读 + 正确率/难度/评论 + 复制 + 出处）一律禁选；
