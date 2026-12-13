@@ -10,7 +10,7 @@
  * 断言（只看 DOM 与 filterState，不读内部计数函数，避免自证）：
  *   ① 默认：二级列出全部 6 个二级（3 模块 × 2）、三级列出全部 12 个；
  *   ② 选一级「数量关系」后收缩到它的 2 个二级 / 4 个三级；
- *   ③ 加「正确率 0-40%」：二级仍 3 项、三级仍 5 项，B 系列显示 (0题)；
+ *   ③ 加「正确率 0-20%」：二级仍 3 项、三级仍 5 项，B 系列显示 (0题)；
  *   ④ 选中「数量关系-二级B」（0 题）：选中值不被重置，列表 0 题，三级仍 5 项且全 (0题)；
  *   ⑤ 再叠加「只显示未做」：选项集合不变（数字可再变）；
  *   ⑥ 无 JS 运行时报错。
@@ -36,7 +36,7 @@ const check = (name, ok, extra) => {
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// 3 个一级模块 × 10 题：前 5 题落 0-40%（二级A），后 5 题落 61-80%（二级B）
+// 3 个一级模块 × 10 题：前 5 题落 0-20%（二级A，正确率 20），后 5 题落 61-80%（二级B，正确率 70）
 // 叶子：二级A/B 下各 2 个细分（3 题 + 2 题）
 const MODULES = ['判断推理', '常识判断', '数量关系'];
 function buildFixture() {
@@ -110,14 +110,14 @@ const pick = (arr, key) => arr.find(t => t.indexOf(key) === 0) || '';
   check('② 二级收缩到数量关系 2 个', sub.length === 3, JSON.stringify(sub));
   check('② 三级收缩到数量关系 4 个', leaf.length === 5, leaf.length + ' 项');
 
-  // ③ 叠加正确率 0-40%
+  // ③ 叠加正确率 0-20%
   await p.evaluate(() => document.getElementById('sfMultiBtn').click());
   await sleep(200);
-  await p.click('.sf-opt[data-group="range"][data-value="range0_40"]');
+  await p.click('.sf-opt[data-group="range"][data-value="range0_20"]');
   await sleep(900);
   sub = await readOpts(p, 'subTypeFilter');
   leaf = await readOpts(p, 'leafTypeFilter');
-  console.log('  0-40% 二级:', JSON.stringify(sub));
+  console.log('  0-20% 二级:', JSON.stringify(sub));
   check('③ 二级仍 3 项（0 题不消失）', sub.length === 3, sub.length + ' 项');
   check('③ 二级B = 0 题', num(pick(sub, '数量关系-二级B')) === 0, pick(sub, '数量关系-二级B'));
   check('③ 二级A = 5 题', num(pick(sub, '数量关系-二级A')) === 5, pick(sub, '数量关系-二级A'));

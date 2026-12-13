@@ -1,13 +1,13 @@
 /**
  * 回归：「全部区间」后面也要显示总题数，且与列表题数口径一致 —— 2026-11-26
  *
- * 用户诉求：面板里 4 个正确率区间都有 (N题)，「全部区间」后面没有，要补上总题数。
+ * 用户诉求：面板里每个正确率区间都有 (N题)，「全部区间」后面没有，要补上总题数。
  *
  * 断言：
  *   A. 「全部区间」文案带 (N题)；
  *   B. N == 选「全部区间」时列表显示的总题数（pageMeta「共 X 题」）；
- *   C. 4 个区间各自的 (N题) == 选中该区间后列表题数；
- *   D. 4 个区间题数之和 <= 总题数（正确率缺失的题不进任何区间，但属于总题数）；
+ *   C. 各区间（当前 5 段）的 (N题) == 选中该区间后列表题数；
+ *   D. 各区间题数之和 <= 总题数（正确率缺失的题不进任何区间，但属于总题数）；
  *   E. 叠加模块筛选后，「全部区间」总题数跟着变，仍等于列表题数；
  *   F. 全程无 JS 报错。
  *
@@ -117,7 +117,10 @@ const num = s => { const m = String(s || '').match(/\((\d+)题\)/); return m ? N
   check('B1 总题数 == 列表总题数', allN === uiTotal, allN + ' vs ' + uiTotal);
 
   // —— C / D：各区间题数与列表一致 ——
-  const ranges = ['range0_40', 'range41_60', 'range61_80', 'range81_100'];
+  /* [RANGE 2026-12-13] 区间由 4 段改为 5 段（0-20 / 21-40 / 41-60 / 61-80 / 81-100）：
+     这里从面板实读区间值，不再写死数组，改段数时测试无需同步改。 */
+  const ranges = Object.keys(opts).filter(k => k.indexOf('range:') === 0 && k !== 'range:all')
+    .map(k => k.slice('range:'.length));
   const sums = [];
   for (const r of ranges) {
     const labelN = num(opts['range:' + r]);
@@ -129,8 +132,8 @@ const num = s => { const m = String(s || '').match(/\((\d+)题\)/); return m ? N
   const sum = sums.reduce((a, x) => a + (x || 0), 0);
   check('D1 区间之和 <= 总题数', sum <= allN, sum + ' <= ' + allN);
   // 不写死「总题数 - 无正确率题数」：getRatioValue 对各源的比例字段口径不同，
-  // 只保证四段都取到数、且并集不超过总题数（总题数按列表口径算）。
-  check('D2 四段题数都取到数', sums.every(n => typeof n === 'number' && n >= 0), JSON.stringify(sums));
+  // 只保证各段都取到数、且并集不超过总题数（总题数按列表口径算）。
+  check('D2 各段题数都取到数', sums.every(n => typeof n === 'number' && n >= 0), JSON.stringify(sums));
 
   // 回到全部区间
   await pickRange(p, 'all');

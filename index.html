@@ -4561,7 +4561,8 @@ body.skin-dark .en-pagination button.active {
             <option value="default">🔀 默认顺序</option>
             <option value="ratioDesc">⬆️ 正确率从高到低</option>
             <option value="ratioAsc">⬇️ 正确率从低到高</option>
-            <option value="range0_40">📉 正确率 0-40%</option>
+            <option value="range0_20">🕳️ 正确率 0-20%</option>
+            <option value="range21_40">⛏️ 正确率 21-40%</option>
             <option value="range41_60">📊 正确率 41-60%</option>
             <option value="range61_80">📈 正确率 61-80%</option>
             <option value="range81_100">🏆 正确率 81-100%</option>
@@ -4579,7 +4580,8 @@ body.skin-dark .en-pagination button.active {
                 <div class="sf-opt" data-group="sort" data-value="ratioAsc" role="option">正确率从低到高</div>
                 <div class="sf-group-title">正确率区间</div>
                 <div class="sf-opt" data-group="range" data-value="all" role="option">全部区间</div>
-                <div class="sf-opt" data-group="range" data-value="range0_40" role="option">正确率 0-40%</div>
+                <div class="sf-opt" data-group="range" data-value="range0_20" role="option">正确率 0-20%</div>
+                <div class="sf-opt" data-group="range" data-value="range21_40" role="option">正确率 21-40%</div>
                 <div class="sf-opt" data-group="range" data-value="range41_60" role="option">正确率 41-60%</div>
                 <div class="sf-opt" data-group="range" data-value="range61_80" role="option">正确率 61-80%</div>
                 <div class="sf-opt" data-group="range" data-value="range81_100" role="option">正确率 81-100%</div>
@@ -5465,13 +5467,31 @@ function resetFilterStateObject(){
 // 正确率区间筛选
 // 区间值同样是复用 filterState.sortBy 承载（即 sortBy 既可以是 default/ratioDesc/ratioAsc，
 // 也可以是 range*），因此不新增任何筛选状态字段。
-// 区间为左开右闭，避免边界重复：0-40 含 0 与 40；41-60 为 (40,60]；61-80 为 (60,80]；81-100 为 (80,100]
+// [RANGE 2026-12-13] 区间由 4 段改为 5 段（0-20 / 21-40 / 41-60 / 61-80 / 81-100），
+//   与「全区间全局策略」口径对齐。RATIO_RANGE_DEFS 是唯一真源：
+//   下拉选项、面板选项、题数统计、筛选谓词、筛选胶囊文案全部由它派生，别处不许再写区间边界。
+// 区间为左开右闭，避免边界重复：0-20 含 0 与 20；21-40 为 (20,40]；41-60 为 (40,60]；
+//   61-80 为 (60,80]；81-100 为 (80,100]。正确率是带小数的百分比（如 60.39），
+//   因此边界按连续值切开：20.7% 归入 21-40% 段（与旧版 40.5% 归入 41-60% 完全同口径）。
+// 五段互斥且覆盖 [0,100]（getRatioValue 会把缺值/越界值钳进该区间），
+//   故五段题数之和恒等于「可落段」题数，且不会重复计数。
 // ============================================================
 var RATIO_RANGE_DEFS = [
-  { value:'range0_40',   label:'📉 正确率 0-40%',   min:0,  max:40,  test:function(r){ return r>=0  && r<=40;  } },
-  { value:'range41_60',  label:'📊 正确率 41-60%',  min:40, max:60,  test:function(r){ return r>40 && r<=60;  } },
-  { value:'range61_80',  label:'📈 正确率 61-80%',  min:60, max:80,  test:function(r){ return r>60 && r<=80;  } },
-  { value:'range81_100', label:'🏆 正确率 81-100%', min:80, max:100, test:function(r){ return r>80 && r<=100; } }
+  { value:'range0_20',   label:'🕳️ 正确率 0-20%',   short:'0-20%',   min:0,  max:20,
+    strategy:'深渊/争议区：极难题或争议题，任何阶段都不主动刷',
+    test:function(r){ return r>=0  && r<=20;  } },
+  { value:'range21_40',  label:'⛏️ 正确率 21-40%',  short:'21-40%',  min:20, max:40,
+    strategy:'攻坚区：拉开差距的坑题，强化期专项突破，基础期避开',
+    test:function(r){ return r>20  && r<=40;  } },
+  { value:'range41_60',  label:'📊 正确率 41-60%',  short:'41-60%',  min:40, max:60,
+    strategy:'黄金易错区：提分主力，强化期核心死磕，基础期可尝试',
+    test:function(r){ return r>40  && r<=60;  } },
+  { value:'range61_80',  label:'📈 正确率 61-80%',  short:'61-80%',  min:60, max:80,
+    strategy:'基础巩固区：套路清晰，基础期主刷，强化期练手感，冲刺期回顾',
+    test:function(r){ return r>60  && r<=80;  } },
+  { value:'range81_100', label:'🏆 正确率 81-100%', short:'81-100%', min:80, max:100,
+    strategy:'舒适送分区：简单题，基础期建立自信，冲刺期极速刷，强化期可跳过',
+    test:function(r){ return r>80  && r<=100; } }
 ];
 // 取区间定义；非区间值（default / ratioDesc / ratioAsc）返回 null
 function getRatioRangeDef(sortBy){
@@ -5480,6 +5500,14 @@ function getRatioRangeDef(sortBy){
   return null;
 }
 function isRatioRangeMode(sortBy){ return !!getRatioRangeDef(sortBy); }
+/* [RANGE 2026-12-13] 区间改版后的遗留值归一：
+   旧视图（IndexedDB 的 view 记录）里可能存着已废弃的 range0_40 等值。若不归一，
+   表现是「下拉显示空白 + 面板无任何选中项 + 筛选静默失效」，用户看不出发生了什么。
+   口径：认不出的值一律回到 'all'（宁可不筛，也不按一个不存在的区间过滤）。 */
+function normalizeRatioRangeValue(v){
+  if(!v || v === 'all') return 'all';
+  return getRatioRangeDef(v) ? v : 'all';
+}
 // 题目正确率：缺失 / undefined / null / 非数字统一按 0 处理（与原手动范围筛选口径保持一致）；
 // 越界值钳到 [0,100]，保证任何题目都恰好落在其中一个区间里（四个区间的题数合计恒等于题目总数）。
 function getRatioValue(q){
@@ -7138,6 +7166,9 @@ async function loadView(){
     if(v.activeZone && ZONE_IDS.indexOf(v.activeZone)!==-1) activeZone=v.activeZone;
     if(v.activeFile) activeFile=v.activeFile;
     if(v.filterState) filterState=Object.assign(filterState, v.filterState);
+    /* [RANGE 2026-12-13] 旧视图里可能存着已废弃的区间值（如 range0_40），进来先归一到合法值，
+       避免「下拉空白 + 面板无选中 + 区间静默失效」。 */
+    filterState.ratioRange = normalizeRatioRangeValue(filterState.ratioRange);
   }
 }
 
@@ -11296,9 +11327,10 @@ function renderRatioRangeOptions(counts, total){
   }catch(e){}
 }
 
-// 统计一组题目在 4 个正确率区间上的分布：[0-40, 41-60, 61-80, 81-100]
+// 统计一组题目在各正确率区间上的分布（区间数量由 RATIO_RANGE_DEFS 决定，改版后为 5 段）
 function countRatioRanges(qs){
-  var counts=[0,0,0,0];
+  var counts=[];
+  for(var d=0;d<RATIO_RANGE_DEFS.length;d++) counts.push(0);
   if(!qs || !qs.length) return counts;
   for(var i=0;i<qs.length;i++){
     var r=getRatioValue(qs[i]);
@@ -11415,6 +11447,9 @@ function renderSourceSuggestions(query) {
 }
 function setSelectValue(sel, val){ if(!sel) return; if([...sel.options].some(o=>o.value===val)) sel.value=val; else sel.value='all'; }
 function applyFilterStateToUI(){
+  /* [RANGE 2026-12-13] 兜底归一：任何来源（旧视图 / 旧备份 / 调试注入）写进来的废弃区间值
+     都在回填 UI 前清成 'all'，否则 setSelectValue 找不到选项会把下拉置空。 */
+  filterState.ratioRange = normalizeRatioRangeValue(filterState.ratioRange);
   setSelectValue(yearFilter, filterState.year);
   if(provinceFilter) setSelectValue(provinceFilter, filterState.province);
   /* [FEATURE 2026-11-06 / 2026-11-23] 年份与地区改成多选面板后，原生 select 只当
@@ -14025,6 +14060,9 @@ function renderQuestionsAfterFilter(){
   if(!total){
     content.innerHTML = (index[activeZone]&&index[activeZone].length) ? '<div style="text-align:center;padding:40px;color:var(--secondary);">🔍 没有匹配的题目</div>' : '<div style="text-align:center;padding:40px;color:var(--secondary);">📂 上传 JSON 文件开始刷题</div>';
     pageMeta.style.display='none'; pagination.style.display='none'; noResult.style.display='none';
+    /* [FIX 2026-12-13] 空结果时把分页/统计文案清空：它们虽然 display:none，但 textContent
+       会留着上一次的「共 27 题」，读 DOM 的脚本 / 测试会把上一轮的数字当成当前结果。 */
+    pageMeta.textContent=''; pagination.textContent='';
     controls.style.display=(index[activeZone]&&index[activeZone].length)?'flex':'none';
     finishRenderDiagnostics(total,renderStarted,0);
     renderZoneStats();
@@ -14073,7 +14111,9 @@ function renderQuestionsAfterFilter(){
     const hasAnswered=item._answered!==undefined;
     const isCorrect=isAnsweredCorrect(item)||false;
     const correctLetter=getCorrectLetter(item);
-    const ratio=item.correctRatio||0;
+    /* [FIX 2026-12-13] correctRatio 可能是字符串（部分题库 JSON 用 "88.49" 存百分比），
+       直接 .toFixed() 会抛 TypeError 让整页渲染中断。统一先转数字再判断。 */
+    const ratio=Number(item.correctRatio)||0;
     // 无有效正确率（缺字段 或 totalCount=0 无人作答）→ 不显示 0.00，显示「正确率未收录」
     // 只要没有正确率（缺失 / 0 / 非正数）就显示「正确率未收录」
     const _hasRatio = Number(ratio)>0;
@@ -27186,10 +27226,39 @@ window.mlImport = async function(input){
   qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥：别的面板打开时关掉我 */
 
   var SORT_LABELS = { 'default':'默认顺序', 'ratioDesc':'正确率高→低', 'ratioAsc':'正确率低→高' };
-  var RANGE_LABELS = { 'all':'全部区间', 'range0_40':'0-40%', 'range41_60':'41-60%', 'range61_80':'61-80%', 'range81_100':'81-100%' };
+  /* [RANGE 2026-12-13] 区间文案与选项一律从 RATIO_RANGE_DEFS 派生（唯一真源）：
+     改段数 / 改边界只动定义一处，面板选项、按钮摘要、勾选态自动跟上，不会再出现「定义改了面板漏项」。 */
+  var RANGE_DEFS = (typeof RATIO_RANGE_DEFS !== 'undefined' && RATIO_RANGE_DEFS) || [];
+  var RANGE_LABELS = { 'all':'全部区间' };
+  var RANGE_LABELS_SHORT = { 'all':'默认' };
+  RANGE_DEFS.forEach(function(d){
+    RANGE_LABELS[d.value] = d.short || d.label;
+    RANGE_LABELS_SHORT[d.value] = d.short || d.value;
+  });
   // [FIX 20260930] 窄屏（手机端）用短标签，避免文字被截断
   var SORT_LABELS_SHORT = { 'default':'🔀', 'ratioDesc':'⬆️', 'ratioAsc':'⬇️' };
-  var RANGE_LABELS_SHORT = { 'all':'默认', 'range0_40':'0-40%', 'range41_60':'41-60%', 'range61_80':'61-80%', 'range81_100':'81-100%' };
+
+  /* 重建面板里的区间选项（HTML 静态项只作无脚本兜底）：
+     ① 顺序固定为「全部区间 → 各段升序」；② title 挂策略提示，鼠标悬停可看该段的用法。 */
+  (function rebuildRangeOptions(){
+    if(!RANGE_DEFS.length) return;
+    panel.querySelectorAll('.sf-opt[data-group="range"]').forEach(function(o){ o.parentNode.removeChild(o); });
+    function addRangeOpt(value, text, tip){
+      var o = document.createElement('div');
+      o.className = 'sf-opt';
+      o.setAttribute('data-group','range');
+      o.setAttribute('data-value',value);
+      o.setAttribute('role','option');
+      o.textContent = text;
+      if(tip) o.title = tip;
+      panel.appendChild(o);
+    }
+    addRangeOpt('all', '全部区间', '不做正确率区间限制：显示当前筛选下的全部题目');
+    RANGE_DEFS.forEach(function(d){
+      // 去掉 label 里的 emoji 前缀，统一成「正确率 X-Y%」（题数由 renderRatioRangeOptions 追加）
+      addRangeOpt(d.value, String(d.label).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]*/, ''), d.strategy || '');
+    });
+  })();
   // 同步面板选中态 + 按钮摘要文字
   function syncPanel(){
     var sortBy = filterState.sortBy || 'default';
@@ -27218,7 +27287,7 @@ window.mlImport = async function(input){
   if(panel.parentNode !== document.body) document.body.appendChild(panel);
 
   /* [PERF 2026-11-26] 高度预测量：页面空闲时在隐藏状态下量一次面板高度。
-     面板内容是静态的（8 个选项写死在 HTML 里），量一次就够。
+     面板内容只在装载时重建一次（排序 3 项 + 区间 1+5 项），之后不再变，量一次就够。
      这样首次展开时 qfPlacePanel 不必读 scrollHeight，省掉一次同步布局；
      手机端首次显示 position:fixed + overflow:auto 的浮层还要建合成层，
      把它挪出「打开那一帧」可以明显改善手感。 */

@@ -1,12 +1,12 @@
 /**
  * 回归：一级模块下拉在筛选/答题后不消失 —— 2026-11-17
  *
- * 用户反馈：模块选了「只显示未做 + 正确率 0-40%」，把这批题做完后，
+ * 用户反馈：模块选了「只显示未做 + 正确率 0-20%」，把这批题做完后，
  *          一级分类从下拉里整条消失（连选中值都被重置成「全部模块」）。
  * 期望：一级分类始终列在该分区题库里出现过的全部模块，没有题时显示 (0题)。
  *
  * 断言（只看 DOM 与 filterState，不读内部计数函数，避免自证）：
- *   ① 只显示未做 + 0-40%：三个模块全部在册，数量关系(4)、其余(0)；
+ *   ① 只显示未做 + 0-20%：三个模块全部在册，数量关系(4)、其余(0)；
  *   ② 选中「数量关系」后答完 4 题：三个模块仍在册且全部 (0题)；
  *   ③ 选中值仍是「数量关系」，没有被踢回 all；
  *   ④ 区间下拉同步变 (0题)；
@@ -43,7 +43,7 @@ function buildFixture() {
   want.forEach(([mod, n, ratio]) => {
     (by[mod] || []).slice(0, n).forEach((q, i) => {
       const c = JSON.parse(JSON.stringify(q));
-      // 数量关系前 4 题落进 0-40%，其余全部 61-80%
+      // 数量关系前 4 题落进 0-20%（=20%），其余全部 61-80%
       c.questionMeta = Object.assign({}, c.questionMeta, { correctRatio: (mod === '数量关系' && i < 4) ? 20 : ratio });
       c.source = '2024年国考（副省）行测';
       out.push(c);
@@ -81,14 +81,14 @@ const num = t => { const m = String(t).match(/\((\d+)题\)/); return m ? Number(
   await p.evaluate(() => switchZone('gk'));
   await sleep(1200);
 
-  // 选「数量关系」→「只显示未做」→「0-40%」
+  // 选「数量关系」→「只显示未做」→「0-20%」
   await p.evaluate(() => { const s = document.getElementById('moduleFilter'); s.value = '数量关系'; s.dispatchEvent(new Event('change')); });
   await sleep(500);
   await p.evaluate(() => { const s = document.getElementById('statusFilter'); s.value = 'unanswered'; s.dispatchEvent(new Event('change')); });
   await sleep(500);
   await p.evaluate(() => document.getElementById('sfMultiBtn').click());
   await sleep(200);
-  await p.click('.sf-opt[data-group="range"][data-value="range0_40"]');
+  await p.click('.sf-opt[data-group="range"][data-value="range0_20"]');
   await sleep(900);
 
   const m1 = await readModule(p);
@@ -121,7 +121,7 @@ const num = t => { const m = String(t).match(/\((\d+)题\)/); return m ? Number(
   check('③ 选中值仍是「数量关系」', st.module === '数量关系' && st.val === '数量关系', JSON.stringify(st));
 
   const r = await readRange(p);
-  check('④ 区间 0-40% 同步变 0 题', num(r[0] || '') === 0, r[0]);
+  check('④ 区间 0-20% 同步变 0 题', num(r[0] || '') === 0, r[0]);
   check('⑤ 无 JS 运行时报错', errs.length === 0, errs.slice(0, 3).join(' ;; '));
 
   await b.close();
