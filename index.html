@@ -4397,6 +4397,145 @@ body.skin-dark .en-pagination button.active {
   margin-top: 6px;
 }
 
+/* ========== [DOCK 2026-12-13] 筛选条吸顶：紧凑一行 + 点开完整面板 ==========
+   为什么不用 position:sticky：html/body 与 .container 都带 overflow-x:hidden !important，
+   sticky 的包含块会退化成 overflow 祖先 —— 2026-11-29 申论左栏实测滚 1200px 后 top 从 10
+   掉到 -285（完全没吸住）。所以改用「0 高哨兵 + scroll/rAF 判定 + position:fixed」，
+   宽度用 #content 的 getBoundingClientRect 对齐（= 筛选条原本的列宽），resize 重算。
+   吸顶后默认折叠成一行摘要（手机上整块 3×3 约 220-260px，会吃掉近 1/3 屏）；
+   点摘要或「筛选」展开完整面板，遮罩/ESC 收起，滚回原位自动解除吸顶。 */
+#fbSentinel { height: 0; margin: 0; padding: 0; overflow: hidden; }
+#fbSpacer { display: none; }
+#fbDockMask {
+  display: none; position: fixed; inset: 0; z-index: 899;
+  background: rgba(15, 23, 42, .38);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  touch-action: none;
+}
+body.fb-docked.fb-open #fbDockMask { display: block; }
+
+/* 摘要行只在吸顶+折叠时出现（未吸顶时彻底 display:none，不占 grid 行） */
+.fb-dock-row { display: none; }
+
+body.fb-docked #filterBar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0;
+  width: 100%;
+  margin: 0 !important;
+  z-index: 900;
+  border-radius: 0 0 14px 14px;
+  border-bottom: 1px solid rgba(15, 23, 42, .10);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+  box-sizing: border-box;
+}
+body.skin-dark.fb-docked #filterBar { border-bottom-color: rgba(255, 255, 255, .10); }
+
+body.fb-docked #filterBar.fb-collapsed {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  grid-template-columns: none !important;
+  /* 左右 56px 给两个 40px 浮动圆钮（#drawerToggle left:12 / #sidebarToggle right:12，
+     都在 top:12，恰好落在条的两端）。桌面与手机都要让：.container 的 max-width
+     在 2026 年那轮「横向溢出」修补里已改成 100%，条宽 = 整列宽，右端必与右上圆钮相撞。 */
+  padding: 6px 56px !important;
+  min-height: 52px;
+  overflow: hidden;
+  box-sizing: border-box !important;
+}
+body.fb-docked #filterBar.fb-collapsed > *:not(.fb-dock-row) { display: none !important; }
+body.fb-docked #filterBar.fb-collapsed > .fb-dock-row {
+  display: flex !important;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 768px) {
+  body.fb-docked #filterBar.fb-collapsed { padding-left: 52px !important; padding-right: 52px !important; min-height: 56px; }
+}
+
+.fb-dock-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fb-dock-summary:active { background: rgba(125, 125, 125, .18); }
+
+.fb-dock-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--main);
+  color: var(--on-main);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fb-dock-toggle:active { transform: scale(.97); }
+.fb-dock-caret { font-size: 10px; line-height: 1; }
+/* 暗夜里 --main 近黑，按钮会和 #2d3748 的条底糊在一起 ⇒ 换半透明白底 + 亮边 */
+body.skin-dark .fb-dock-toggle {
+  background: rgba(255, 255, 255, .14);
+  color: #e6edf5;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+}
+
+/* 展开态：把摘要行还原成「只有右侧收起按钮」的整行（grid-column 跨满 3 列）。
+   否则展开后没有任何收起入口，只能猜「点遮罩」或按 Esc。 */
+body.fb-docked.fb-open #filterBar > .fb-dock-row {
+  display: flex !important;
+  grid-column: 1 / -1;
+  width: 100%;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+}
+body.fb-docked.fb-open #filterBar > .fb-dock-row #fbDockSummary { display: none !important; }
+
+/* 展开态：不设 max-height/overflow —— 一设就会把 .sf-multi-panel（绝对定位在按钮下方）
+   裁掉，排序/区间面板直接看不见。只在极矮横屏（<560px 高）兜底允许内部滚动。 */
+body.fb-docked.fb-open #filterBar { border-radius: 0 0 16px 16px; }
+body.fb-docked.fb-open #drawerToggle,
+body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: none !important; }
+@media (max-height: 560px) {
+  body.fb-docked.fb-open #filterBar { max-height: 86vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+}
+
+@media print {
+  body.fb-docked #filterBar { position: static !important; width: auto !important; box-shadow: none !important; border-radius: 0 !important; }
+  #fbDockMask, #fbSpacer { display: none !important; }
+  .fb-dock-row { display: none !important; }
+}
+
 </style>
 </head>
 <body class="pc-mode">
@@ -4569,7 +4708,12 @@ body.skin-dark .en-pagination button.active {
     </div>
 
     <!-- 筛选栏 -->
+    <div id="fbSentinel" aria-hidden="true"></div>
     <div class="filter-bar" id="filterBar">
+        <div class="fb-dock-row" id="fbDockRow">
+            <button type="button" class="fb-dock-summary" id="fbDockSummary" aria-label="当前筛选条件，点击展开">全部题目 · 未筛选</button>
+            <button type="button" class="fb-dock-toggle" id="fbDockToggle" aria-expanded="false" aria-controls="filterBar">筛选<span class="fb-dock-caret">▾</span></button>
+        </div>
         <select id="yearFilter"><option value="all">全部年份</option></select><select id="provinceFilter"><option value="all">全部省份</option></select>
         <input id="sourceFilter" type="text" placeholder="全部来源" autocomplete="off" readonly><datalist id="sourceOptions"></datalist>
         <select id="statusFilter">
@@ -4622,6 +4766,9 @@ body.skin-dark .en-pagination button.active {
             <span class="ratio-unit">%</span>
         </div>
     </div>
+
+    <div id="fbSpacer" aria-hidden="true"></div>
+    <div id="fbDockMask" aria-hidden="true"></div>
 
     <div id="content"></div>
     <div class="page-meta" id="pageMeta" style="display:none;"></div>
@@ -27741,6 +27888,169 @@ window.mlImport = async function(input){
 window.__materialDebug = { mlState: mlState, materialRefresh: materialRefresh, materialOpen: materialOpen };
 
 console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）');
+})();
+
+/* ============================================================
+   [DOCK 2026-12-13] 筛选条吸顶：紧凑一行 + 点开完整面板
+   CSS 同名段落里写了「为什么不用 position:sticky」（overflow-x:hidden 会把
+   sticky 的包含块退化成 overflow 祖先，实测吸不住）。
+   这里只做三件事：scroll/rAF 判定 → 切 body.fb-docked；折叠/展开切 .fb-collapsed；
+   宽度与左偏移跟随 #content 的 rect（筛选条与题目列表同属 .container 子元素）。
+   哨兵 #fbSentinel 是 0 高的锚点，fixed 后它的文档位置不变，因此「滚过哨兵」=
+   「筛选条该吸顶」，往返滚动自动解除，不需要记 scrollTop。
+   ============================================================ */
+(function installFilterDock(){
+  if(window.__fbDockInstalled) return;
+  window.__fbDockInstalled = true;
+
+  var bar, sentinel, spacer, mask, summaryBtn, toggleBtn, mainEl;
+  var docked = false, opened = false, barH = 0, rafId = 0, lastSummaryAt = 0;
+  var COLLAPSED_HTML = '筛选<span class="fb-dock-caret">▾</span>';
+  var EXPANDED_HTML  = '收起<span class="fb-dock-caret">▴</span>';
+
+  function $(id){ return document.getElementById(id); }
+  // 下拉文案去掉 emoji 前缀（"🔀 默认顺序" → "默认顺序"），摘要才不花
+  function plain(s){ return String(s == null ? '' : s).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').trim(); }
+  function selText(id){
+    var el = $(id);
+    if(!el || !el.value || el.value === 'all') return '';
+    var opt = el.selectedOptions && el.selectedOptions[0];
+    return plain(opt && opt.text ? opt.text : el.value);
+  }
+
+  function buildSummary(){
+    var parts = [];
+    try{
+      if(filterState.search) parts.push('搜索「' + filterState.search + '」');
+      var y = selText('yearFilter');        if(y) parts.push(y);
+      var p = selText('provinceFilter');    if(p) parts.push(p);
+      var srcEl = $('sourceFilter');
+      var srcTxt = srcEl && srcEl.value ? String(srcEl.value).trim() : '';
+      if(srcTxt) parts.push('来源 ' + srcTxt);
+      var st = selText('statusFilter');     if(st) parts.push(st);
+      var m  = selText('moduleFilter');     if(m) parts.push(m);
+      var sub = selText('subTypeFilter');   if(sub) parts.push(sub);
+      var leaf = selText('leafTypeFilter'); if(leaf) parts.push(leaf);
+      var ml = $('sfMultiLabel');
+      var sr = ml ? String(ml.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if(sr && sr !== '默认顺序') parts.push(sr);
+      var minEl = $('minRatioInput'), maxEl = $('maxRatioInput');
+      var mn = minEl && minEl.value !== '' ? minEl.value : '';
+      var mx = maxEl && maxEl.value !== '' ? maxEl.value : '';
+      if(mn !== '' || mx !== '') parts.push('正确率 ' + (mn === '' ? '0' : mn) + '~' + (mx === '' ? '100' : mx) + '%');
+    }catch(e){}
+    return parts.length ? parts.join(' · ') : '全部题目 · 未筛选';
+  }
+  function refreshSummary(){ if(summaryBtn) summaryBtn.textContent = buildSummary(); }
+
+  // 宽度/左偏移对齐题目列表列宽（= 筛选条原本占的列宽）：桌面居中、手机满列都自动正确，
+  // 比写死 padding 更稳（#mainContent 桌面 20px、手机 12px 两套）。
+  // ⚠ 必须用 setProperty(..., 'important')：fixed 元素的百分比宽度按「视口」算，
+  //   而既有样式里有 `.filter-bar{width:100% !important}`（@media min-width:769px），
+  //   它会赢过 inline 的非 important 声明 ⇒ 条宽变成 100vw、右端溢出视口并被右上圆钮压住。
+  //   right 也要显式归 auto，否则 left+right 同时存在会让浏览器按两者拉伸宽度。
+  function alignWidth(){
+    if(!bar) return;
+    var ref = $('content');
+    var r = ref ? ref.getBoundingClientRect() : null;
+    if(!r || !r.width){
+      var c = document.querySelector('.container');
+      r = c ? c.getBoundingClientRect() : null;
+    }
+    if(!r || !r.width) return;
+    bar.style.setProperty('width', Math.round(r.width) + 'px', 'important');
+    bar.style.setProperty('left', Math.round(r.left) + 'px', 'important');
+    bar.style.setProperty('right', 'auto', 'important');
+  }
+  function clearWidth(){
+    if(!bar) return;
+    bar.style.removeProperty('width');
+    bar.style.removeProperty('left');
+    bar.style.removeProperty('right');
+  }
+
+  function setOpen(v){
+    if(!docked){ opened = false; document.body.classList.remove('fb-open'); return; }
+    if(v === opened) return;
+    opened = !!v;
+    bar.classList.toggle('fb-collapsed', !opened);
+    document.body.classList.toggle('fb-open', opened);
+    if(toggleBtn){
+      toggleBtn.innerHTML = opened ? EXPANDED_HTML : COLLAPSED_HTML;
+      toggleBtn.setAttribute('aria-expanded', opened ? 'true' : 'false');
+    }
+    if(opened) alignWidth(); else refreshSummary();
+  }
+
+  function applyDock(on){
+    if(on === docked) return;
+    docked = !!on;
+    if(docked){
+      // 高度必须在「还没 fixed」时量：fixed 之后量到的是折叠态的 52px
+      barH = Math.round(bar.getBoundingClientRect().height) + 14;   // + 原 margin-bottom
+      document.body.classList.add('fb-docked');
+      spacer.style.display = 'block';
+      spacer.style.height = barH + 'px';
+      bar.classList.add('fb-collapsed');
+      opened = false;
+      document.body.classList.remove('fb-open');
+      if(toggleBtn){ toggleBtn.innerHTML = COLLAPSED_HTML; toggleBtn.setAttribute('aria-expanded', 'false'); }
+      alignWidth();
+      refreshSummary();
+    }else{
+      document.body.classList.remove('fb-docked');
+      opened = false;
+      bar.classList.remove('fb-collapsed');
+      document.body.classList.remove('fb-open');
+      spacer.style.display = 'none';
+      spacer.style.height = '';
+      clearWidth();
+      if(toggleBtn){ toggleBtn.innerHTML = COLLAPSED_HTML; toggleBtn.setAttribute('aria-expanded', 'false'); }
+    }
+  }
+
+  function tick(){
+    rafId = 0;
+    if(!bar) return;
+    // 英语模块 / 考试模式下 #mainContent 被隐藏，条必须复位（否则 fixed 元素仍浮着）
+    if(mainEl && mainEl.getBoundingClientRect().width === 0){ applyDock(false); return; }
+    var top = sentinel.getBoundingClientRect().top;
+    if(!docked && top < -1) applyDock(true);
+    else if(docked && top >= 0) applyDock(false);
+    // 折叠态每 400ms 内最多重算一次摘要（用户可能在展开面板里刚改完条件）
+    if(docked && !opened && Date.now() - lastSummaryAt > 400){
+      lastSummaryAt = Date.now();
+      refreshSummary();
+    }
+  }
+  function onScroll(){ if(rafId) return; rafId = requestAnimationFrame(tick); }
+
+  function bind(){
+    bar = $('filterBar'); sentinel = $('fbSentinel'); spacer = $('fbSpacer'); mask = $('fbDockMask');
+    summaryBtn = $('fbDockSummary'); toggleBtn = $('fbDockToggle'); mainEl = $('mainContent');
+    if(!bar || !sentinel || !spacer || !mask || !summaryBtn || !toggleBtn) return false;
+    if(bar.__fbDockBound) return true;
+    bar.__fbDockBound = true;
+
+    summaryBtn.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); setOpen(true); });
+    toggleBtn.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); setOpen(!opened); });
+    mask.addEventListener('click', function(ev){ ev.preventDefault(); setOpen(false); });
+    document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && opened) setOpen(false); });
+    // 展开时遮罩负责「锁住背景滚动」：手机 touchmove、桌面 wheel 都吞掉
+    mask.addEventListener('touchmove', function(ev){ ev.preventDefault(); }, { passive: false });
+    mask.addEventListener('wheel', function(ev){ ev.preventDefault(); }, { passive: false });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', function(){ if(docked) alignWidth(); onScroll(); });
+    window.addEventListener('orientationchange', function(){
+      setTimeout(function(){ if(docked) alignWidth(); onScroll(); }, 300);
+    });
+    onScroll();
+    return true;
+  }
+  if(!bind()){
+    if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+    else bind();
+  }
 })();
 
 
