@@ -98,8 +98,10 @@ function mkQ(i, answer) {
   const src = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
   check('源码：新增正文就绪闸门 ensureFileBodyLoaded',
     /function ensureFileBodyLoaded\(zone, fileId\)/.test(src), '未找到函数定义');
+  /* [CATFIX 2026-12-13] addNew 改为 async，并统一经 __runAddNew 调用（异常兜底）；
+     闸门语义不变：ensureFileBodyLoaded 成功后才合并。 */
   check('源码：普通题库合并分支走闸门',
-    /ensureFileBodyLoaded\(zone, ef\.id\)\.then\(function\(\)\{\s*\n\s*addNew\(ef\);/.test(src), '合并分支未接闸门');
+    /ensureFileBodyLoaded\(zone, ef\.id\)\.then\(function\(\)\{\s*\n\s*__runAddNew\(ef\);/.test(src), '合并分支未接闸门');
   check('源码：申论/综应覆盖分支走闸门',
     /ensureFileBodyLoaded\(zone, ef\.id\)\.catch\(function\(e\)\{[\s\S]{0,800}?buildRescueSnapshot/.test(src), '覆盖分支未接闸门');
 

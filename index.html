@@ -7088,6 +7088,91 @@ function ensureFileBodyLoaded(zone, fileId){
   return loadQuestionFile(zone, fid);
 }
 
+// ============================================================
+// [CATFIX 2026-12-13] 导入「同名同 ID」时分类字段不生效的补丁
+// ------------------------------------------------------------
+// 现象：改了本地 JSON 的 bigCategory / subCategory / leafCategory 后重传同名文件，
+//   界面分类还是旧的。
+// 根因：题级去重按「身份键 → 位置」命中后，必须拿到旧题对象（oq）才能就地刷新；
+//   一旦该位置是早先「重复题迁移」留下的 null 占位，或该文件正文已被释放为轻量壳，
+//   旧代码在 `if(!oq) return;` 处直接返回 —— 新分类永远进不来，且这条题被当成
+//   「已存在」计入 dedupSkipped，连新题都算不上。
+// 做法：拿不到 oq 时把「身份键 + 位置 + 新题」记入队列；去重循环结束后，按身份键
+//   把该文件正文从 IDB 读回（ensureFileBodyLoaded），定位到这条题，**只覆盖分类字段**。
+//   _ 开头的运行时字段（缓存/标记）与所有进度结构（answered / 收藏 / 错题 / 复盘 /
+//   心得 / 用时）一律不碰：进度键是「文件 + 位置」，这里不换文件、不换位置。
+// ============================================================
+var IMPORT_CATEGORY_FIELDS = ['bigCategory','subCategory','leafCategory','category','subType','leafType','keypoints'];
+// 只把「分类类字段」从导入题搬到已有题；返回是否真的改了值。
+function applyImportedCategoriesOnly(target, src){
+  if(!target || typeof target!=='object' || !src || typeof src!=='object') return false;
+  var changed = false;
+  for(var i=0;i<IMPORT_CATEGORY_FIELDS.length;i++){
+    var f = IMPORT_CATEGORY_FIELDS[i];
+    if(!Object.prototype.hasOwnProperty.call(src, f)) continue;   // 新文件没这个键 → 不动旧值
+    var nv = src[f], ov = target[f], same;
+    if(f === 'keypoints'){
+      try{ same = JSON.stringify(nv===undefined?null:nv) === JSON.stringify(ov===undefined?null:ov); }
+      catch(e){ same = false; }
+    }else{
+      same = (String(nv===undefined||nv===null?'':nv) === String(ov===undefined||ov===null?'':ov));
+    }
+    if(same) continue;
+    target[f] = (f==='keypoints' && nv && typeof nv==='object') ? JSON.parse(JSON.stringify(nv)) : nv;
+    changed = true;
+  }
+  if(changed){
+    // 分类派生缓存（_ 开头）必须失效，否则筛选与题头仍读到旧模块/旧题型
+    try{ delete target._qzModule; }catch(e){}
+    try{ delete target._qzModuleBar; }catch(e){}
+  }
+  return changed;
+}
+// jobs: [{ fid, oi, key, q }]（key = questionIdentityKey）
+// 返回 { patched, files, patchedKeys, miss }；patchedKeys 里的身份键表示「库里确有这条题」。
+async function patchImportedCategories(zone, jobs){
+  var res = { patched:0, files:0, patchedKeys:{}, miss:[] };
+  if(!jobs || !jobs.length) return res;
+  var byFile = {};
+  jobs.forEach(function(j){ (byFile[j.fid] = byFile[j.fid] || []).push(j); });
+  var fids = Object.keys(byFile);
+  for(var fi=0; fi<fids.length; fi++){
+    var fid = fids[fi], list = byFile[fid];
+    var f = db[zone] && db[zone][fid];
+    if(!f){ list.forEach(function(j){ res.miss.push(j); }); continue; }
+    // 正文不在内存（轻量壳 / 未加载）→ 只读这一个文件，读完再改
+    if(f[BODY_SHELL_MARK] === true || !Array.isArray(f.questions)){
+      try{ await ensureFileBodyLoaded(zone, fid); }
+      catch(e){ console.warn('[导入] 分类补丁：正文读取失败', zone, fid, e); }
+      f = db[zone] && db[zone][fid];
+    }
+    if(!f || !Array.isArray(f.questions)){ list.forEach(function(j){ res.miss.push(j); }); continue; }
+    var dirty = false;
+    for(var ji=0; ji<list.length; ji++){
+      var j = list[ji], hit = -1;
+      var at = f.questions[j.oi];
+      if(at && questionIdentityKey(at) === j.key) hit = j.oi;
+      if(hit < 0){
+        // 位置被改写/错位：按身份键全文件再找一次（找不到就是「库里没有」，绝不猜测）
+        for(var qi=0; qi<f.questions.length; qi++){
+          var cq = f.questions[qi];
+          if(cq && questionIdentityKey(cq) === j.key){ hit = qi; break; }
+        }
+      }
+      if(hit < 0){ res.miss.push(j); continue; }
+      if(applyImportedCategoriesOnly(f.questions[hit], j.q)){ dirty = true; res.patched++; }
+      res.patchedKeys[j.key] = true;        // 分类本就一致时也标记：这条题确实在库里
+    }
+    if(dirty){
+      bumpDbEpoch();                      // 题体变了：作废展开缓存与分区快照
+      try{ saveFile(zone, fid); }catch(e){}
+      try{ buildAndSaveMetaForFile(zone, fid); }catch(e){}   // meta 里的 m/s/l 必须跟着改
+      res.files++;
+    }
+  }
+  return res;
+}
+
 // 由完整 file 生成轻量壳。只读：不改 file、不保留 file.questions 的任何引用。
 // answered 按引用共享（它本来就是同一个「state 内存视图」）。
 function bodyShellFor(zone, fileId, file){
@@ -8646,7 +8731,19 @@ function handleFiles(fileListArr){
         // [20261020] 覆盖同名文件时抢救评论区的快照：身份键 → 旧题（删除前生成，重建后补回）
         let cmtRescue = null;
         // 新增/覆盖同一文件：抽成可复用的内部函数，兼容“先确认再执行”的异步确认弹窗
-        function addNew(mergeInto){
+        /* [CATFIX 2026-12-13] 改为 async：分类补丁需要从 IDB 读回正文（await）。
+           三处调用方都不使用返回值，只在其后推进流程，语义不变。 */
+        /* [CATFIX 2026-12-13] addNew 改成 async 后的统一兜底：异常仍按原口径提示，
+           避免 async 化的 throw 变成「静默的 unhandled rejection」。 */
+        function __runAddNew(mergeInto){
+          var r;
+          try{ r = addNew(mergeInto); }
+          catch(e){ console.error('[导入] 失败', e); alert('解析失败: ' + ((e && e.message) || e)); return; }
+          if(r && typeof r.catch === 'function'){
+            r.catch(function(e){ console.error('[导入] 失败', e); alert('导入失败: ' + ((e && e.message) || e)); });
+          }
+        }
+        async function addNew(mergeInto){
           // 补全category和subType
           var fn = file.name;
           var name = fn.replace('.json', '').replace(/_\d+题$/, '');
@@ -8742,6 +8839,8 @@ function handleFiles(fileListArr){
             });
             // 2) 过滤本次导入的题目：与库中重复的不再写入（内容有变则刷新旧记录）
             var touchedFiles = {}, seenKey = {}, keptQuestions = [];
+            /* [CATFIX 2026-12-13] 拿不到旧题对象（oq）的命中：先入队，循环结束后统一补分类 */
+            var __catOrphans = [], __catOrphanOnly = [];
             questions.forEach(function(q){
               if(!q || q._essay){ keptQuestions.push(q); return; }
               var k = questionIdentityKey(q);
@@ -8754,9 +8853,17 @@ function handleFiles(fileListArr){
                 return;
               }
               var sigNew = questionContentSig(q);
+              var realHits = 0;
               hits.forEach(function(h, hi){
                 var f = db[zone][h.fid]; if(!f) return;
-                var oq = f.questions[h.oi]; if(!oq) return;
+                var oq = f.questions[h.oi];
+                if(!oq){
+                  /* [CATFIX 2026-12-13] 旧题对象拿不到（迁移留下的 null 占位，或该文件正文
+                     不在内存）：旧代码在此 return，新分类因此永远进不来。改为入队补丁。 */
+                  __catOrphans.push({ fid:h.fid, oi:h.oi, key:k, q:q });
+                  return;
+                }
+                realHits++;
                 var merged = {};
                 Object.keys(q).forEach(function(kk){ merged[kk] = q[kk]; });
                 Object.keys(oq).forEach(function(kk){ if(kk.charAt(0)==='_') merged[kk] = oq[kk]; });
@@ -8791,8 +8898,23 @@ function handleFiles(fileListArr){
                 }
               });
               seenKey[k] = true;
-              dedupSkipped++;
+              if(realHits > 0){ dedupSkipped++; }
+              else { __catOrphanOnly.push({ key:k, q:q }); }   /* 等补丁结果再定性 */
             });
+            /* [CATFIX 2026-12-13] 空占位命中的分类补丁：按身份键把正文读回、只改分类字段。
+               补上了 ⇒ 视同「已存在」；确实找不到 ⇒ 当新题追加（否则这条题的新分类会丢）。 */
+            if(__catOrphans.length){
+              var __catRes = { patched:0, patchedKeys:{}, miss:[] };
+              try{ __catRes = await patchImportedCategories(zone, __catOrphans); }
+              catch(e){ console.warn('[导入] 分类补丁失败', e); }
+              __catOrphanOnly.forEach(function(o){
+                if(__catRes.patchedKeys && __catRes.patchedKeys[o.key]){ dedupSkipped++; }
+                else { keptQuestions.push(o.q); }
+              });
+              if(__catRes.patched){
+                console.info('[导入] 分类补丁：就地更新 '+__catRes.patched+' 条（'+__catRes.files+' 个文件）');
+              }
+            }
             // 3) 迁移后变空的旧文件直接删除（进度已带走；先删再落盘，避免把占位壳写回盘）
             var emptyRemoved = 0;
             if(migratedCount){
@@ -8959,7 +9081,7 @@ function handleFiles(fileListArr){
                 // Stage B：覆盖同名文件走的是「删旧 + 建新（新 id）」，旧 id 的 meta 必须一并清掉，
                 //   否则旧 meta 会作为 orphan 留在 meta store 里（且它的 key 永远不会再被命中）。
                 deleteMetaIndex(zone, ef.id);
-                addNew(); // 覆盖：先删旧，再写入新文件
+                __runAddNew(); // 覆盖：先删旧，再写入新文件
               });
             });
           } else {
@@ -8970,7 +9092,7 @@ function handleFiles(fileListArr){
             //   「找不到原文件记录」—— 有害误导（记录其实在，只是正文被释放了）。
             //   现在先读回正文再合并；读不回来才提示真失败，并给出可执行的替代方案。
             ensureFileBodyLoaded(zone, ef.id).then(function(){
-              addNew(ef);
+              __runAddNew(ef);
             }, function(e){
               console.warn('[导入] 同名文件正文读取失败，放弃合并', zone, ef.id, e);
               alert('合并失败：读不到原文件「'+file.name+'」的正文数据。\n\n'
@@ -8981,7 +9103,7 @@ function handleFiles(fileListArr){
             });
           }
         } else {
-          addNew();
+          __runAddNew();
         }
       }catch(err){ alert('解析失败: '+err.message); }
     };

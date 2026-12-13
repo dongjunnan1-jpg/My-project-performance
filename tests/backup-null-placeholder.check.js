@@ -31,6 +31,10 @@ const HARD_TIMEOUT_MS = 90_000;
       try {
       const alerts = [];
       window.alert = (m) => alerts.push(String(m));
+      /* [2026-12-13] 恢复结果早已改为自绘弹窗 showRestoreResultDialog（alert 仅兜底），
+         这里拦下弹窗并把 info 收下来断言，否则「成功提示出现」永远读不到。 */
+      const rdialogs = [];
+      try{ window.showRestoreResultDialog = function(info){ rdialogs.push(info || {}); return true; }; }catch(e){}
       window.showConfirm = (msg, cb) => setTimeout(() => { try { cb(); } catch (e) { alerts.push('CONFIRM_CB_ERR:' + e.message); } }, 10);
 
       // 1) 造一个带 null 占位的文件（模拟迁移后的库）
@@ -71,7 +75,8 @@ const HARD_TIMEOUT_MS = 90_000;
         importErr,
         alerts: alerts.map(a => a.slice(0, 200)),
         matched1: /匹配成功 1 题/.test(impAlerts),
-        done: /恢复完成/.test(impAlerts)
+        done: /恢复完成/.test(impAlerts),
+        rd: rdialogs
       });
       } catch (e) { resolve({ fail: 'EVAL:' + (e && e.message || e) }); }
     })),
@@ -89,10 +94,11 @@ const HARD_TIMEOUT_MS = 90_000;
     check('执行体内无异常', false, result.fail);
   } else {
     check('导入不再抛 _qid TypeError', !/_qid|not an object/i.test(result.importErr || ''), result.importErr);
-    check('null 占位不再中断导入（匹配/跳过计数正常出现）', result.matched1, (result.alerts || []).join(' | ').slice(0, 200));
-    check('v2 备份导入完整走完', result.done, '');
-    const impAlerts = (result.alerts || []).join(' | ');
-    check('成功提示出现', result.done, ((result.alerts || []).join(' | ')).slice(0, 160));
+    const rd = result.rd || [];
+    check('null 占位不再中断导入（恢复弹窗如实报 1 条命中）',
+      rd.some(d => Number(d.matched) === 1), JSON.stringify(rd).slice(0, 200));
+    check('v2 备份导入完整走完', rd.length > 0, '');
+    check('成功提示出现（自绘弹窗 showRestoreResultDialog）', rd.length > 0, JSON.stringify(rd).slice(0, 160));
   }
   const jsErrs = errors.filter(e => !/ResizeObserver/.test(e));
   check('无页面 JS 报错', jsErrs.length === 0, jsErrs.slice(0, 3).join('; '));
