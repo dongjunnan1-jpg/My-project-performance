@@ -91,7 +91,14 @@ function mkQ(i, leaf, sub) {
   check('B5 作答未丢（q0/q1 都在）', after.ans && after.ans1, JSON.stringify({ q0: after.ans, q1: after.ans1 }));
   check('B6 收藏 / 错题 / 心得未丢', after.fav && after.wrong && after.note === '心得原文',
     JSON.stringify({ fav: after.fav, wrong: after.wrong, note: after.note }));
-  check('B7 弹窗如实报告「已用新内容刷新」', dialogs.some(m => m.indexOf('已用本次的新内容刷新') >= 0), dialogs.join(' || ').slice(0, 160));
+  /* [IMPUI 2026-12-13] 导入结果已从原生 alert 换成 .rs-* 结构化卡片，改读 DOM */
+  const impDlgText = await p.evaluate(() => {
+    const ov = document.querySelector('.rs-overlay.imp-dialog');
+    return ov ? (ov.innerText || '').replace(/\s+/g, ' ') : '';
+  });
+  check('B7 弹窗如实报告「已就地刷新」',
+    impDlgText.indexOf('已就地刷新') >= 0 && impDlgText.indexOf('6 条') >= 0,
+    (impDlgText || '(无弹窗)').slice(0, 160));
 
   // ---------- C. 拿不到 oq 的补丁路径（壳文件 → 从 IDB 读回 → 只改分类）----------
   const before = await p.evaluate(async fid => {
@@ -136,7 +143,10 @@ function mkQ(i, leaf, sub) {
   check('D5 addNew 已 async 且有统一兜底', /async function addNew\(mergeInto\)/.test(src) && /function __runAddNew\(mergeInto\)/.test(src), '缺失');
 
   check('E1 全程无 JS 报错', errs.length === 0, errs.join('|'));
-  console.log('\n弹窗记录：\n' + (dialogs.join('\n----\n').slice(0, 400) || '(无)'));
+  console.log('\n弹窗记录：\n' + ((await p.evaluate(() => {
+    const ov = document.querySelector('.rs-overlay.imp-dialog');
+    return ov ? (ov.innerText || '').replace(/\n{2,}/g, ' / ') : '';
+  })).slice(0, 400) || '(无)'));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

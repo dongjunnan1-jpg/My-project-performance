@@ -1924,7 +1924,7 @@ body.skin-dark .q-options .option img[flag="tex"] {
 .rs-head { display:flex; align-items:center; gap:10px; padding:16px 16px 12px; }
 .rs-ok { flex:0 0 auto; width:22px; height:22px; margin:0; border-radius:50%; background:var(--correct); color:#fff; font-size:13px; font-weight:700; line-height:22px; text-align:center; }
 .rs-title { font-size:16px; font-weight:700; line-height:1.3; }
-.rs-sub { margin-top:2px; font-size:12px; line-height:1.3; opacity:.72; }
+.rs-sub { margin-top:2px; font-size:12px; line-height:1.3; opacity:.72; overflow-wrap:anywhere; }
 .rs-body { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:0 16px 8px; }
 .rs-kpi { display:flex; gap:8px; margin-bottom:12px; }
 .rs-kpi-cell { flex:1 1 0; min-width:0; padding:9px 10px; border:1px solid var(--border); border-radius:11px; background:var(--surface-muted); }
@@ -8959,9 +8959,28 @@ function handleFiles(fileListArr){
                 //   这里必须把 index 落盘，否则刷新页面后会出现「已删文件的幽灵记录」
                 //   （idx 里还留着它、但 file:zone:id 已被 idbDel 清掉）。
                 try{ saveIndex(); }catch(e){}
-                alert('「'+file.name+'」中的 '+dedupSkipped+' 道题已存在于分区「'+zoneName(zone)+'」中，'
-                  + (dedupRefreshed ? ('其中 '+dedupRefreshed+' 条已用本次的新内容刷新。') : '内容与库中完全一致。')
-                  + '\n\n为避免重复，本次未新增文件' + (mergeInto ? '，原文件与做题记录原样保留。' : '。'));
+                /* [IMPUI 2026-12-13] 结构化弹窗（与恢复结果同皮）：原生 alert 已下线 */
+                var __impAll = {
+                  title: dedupRefreshed ? '内容已更新' : '内容无变化',
+                  subtitle: '「' + file.name + '」· 分区「' + zoneName(zone) + '」',
+                  kpis: [
+                    { n: dedupSkipped, label: '已存在', cls: 'ok' },
+                    { n: dedupRefreshed, label: '内容已刷新', cls: dedupRefreshed ? 'ok' : '' }
+                  ],
+                  rows: [
+                    { name: '重复题（题库内仍只有一份）', value: dedupSkipped + ' 题' },
+                    { name: '内容有变化、已就地刷新（进度保留）', value: dedupRefreshed + ' 条', zero: !dedupRefreshed }
+                  ],
+                  warns: ['为避免重复，本次未新增文件' + (mergeInto ? '；原文件与做题记录原样保留。' : '。')]
+                };
+                if(migratedCount) __impAll.rows.push({ name: '重复题迁移进本文件（进度一并带走）', value: migratedCount + ' 道' });
+                if(emptyRemoved) __impAll.rows.push({ name: '旧文件已腾空并自动移除', value: emptyRemoved + ' 个' });
+                if(cmtKept) __impAll.rows.push({ name: '接回原有评论区', value: cmtKept + ' 条' });
+                if(!showImportResultDialog(__impAll)){
+                  alert('「'+file.name+'」中的 '+dedupSkipped+' 道题已存在于分区「'+zoneName(zone)+'」中，'
+                    + (dedupRefreshed ? ('其中 '+dedupRefreshed+' 条已用本次的新内容刷新。') : '内容与库中完全一致。')
+                    + '\n\n为避免重复，本次未新增文件' + (mergeInto ? '，原文件与做题记录原样保留。' : '。'));
+                }
                 // [ANSUPD 2026-12-01] 同名合并且本次无新题（只刷新了旧题内容）时，这里提前 return
                 //   走不到后面 mergeInto 分支的 renderAll —— 界面会停留在旧渲染上，
                 //   刷新后的答案与「✏️ 答案已改」标记都看不见。必须在 return 前补渲染。
@@ -8972,7 +8991,27 @@ function handleFiles(fileListArr){
                 + '\n· 已存在 '+dedupSkipped+' 题（题库内仍只有一份）' + __dupTail;
               /* [MERGE 20261130] 合并导入模式不在这里弹窗 —— 后面 mergeInto 分支会给出
                  合并口径的汇总（新增/已存在/刷新），避免一次导入弹两个框。 */
-              if(!mergeInto) setTimeout(function(){ alert(__dupMsg); }, 600);
+              if(!mergeInto){
+                /* [IMPUI 2026-12-13] 与恢复结果同皮；失败才回退原文案 alert */
+                var __impPart = {
+                  title: '导入完成',
+                  subtitle: '「' + file.name + '」· 分区「' + zoneName(zone) + '」',
+                  kpis: [
+                    { n: keptQuestions.length - migratedCount, label: '新增', cls: 'ok' },
+                    { n: dedupSkipped, label: '已存在', cls: '' }
+                  ],
+                  rows: [
+                    { name: '新增题目', value: (keptQuestions.length - migratedCount) + ' 题' },
+                    { name: '已存在（未重复写入，进度保留）', value: dedupSkipped + ' 题' },
+                    { name: '内容有变、已就地刷新', value: dedupRefreshed + ' 条', zero: !dedupRefreshed }
+                  ],
+                  warns: []
+                };
+                if(migratedCount) __impPart.rows.push({ name: '重复题迁移进本文件（进度一并带走）', value: migratedCount + ' 道' });
+                if(emptyRemoved) __impPart.rows.push({ name: '旧文件已腾空并自动移除', value: emptyRemoved + ' 个' });
+                if(cmtKept) __impPart.rows.push({ name: '接回原有评论区', value: cmtKept + ' 条' });
+                setTimeout(function(){ if(!showImportResultDialog(__impPart)) alert(__dupMsg); }, 600);
+              }
             }
             questions = keptQuestions;
           }
@@ -9018,7 +9057,25 @@ function handleFiles(fileListArr){
               ? ('「'+file.name+'」合并导入完成：\n\n· 新增 '+keptQuestions.length+' 题（已追加进原文件）'
                  + '\n· 已存在 '+dedupSkipped+' 题（未重复写入，原题与做题记录原样保留）' + (__dupTail||''))
               : ('「'+file.name+'」中没有新题：'+dedupSkipped+' 道题均已存在于分区中，原文件未做任何改动。');
-            alert(__mMsg);
+            /* [IMPUI 2026-12-13] 合并汇总同样走结构化弹窗 */
+            var __impMerge = {
+              title: keptQuestions.length ? '合并导入完成' : '未发现新题',
+              subtitle: '「' + file.name + '」· 分区「' + zoneName(zone) + '」',
+              kpis: [
+                { n: keptQuestions.length, label: '新增', cls: keptQuestions.length ? 'ok' : '' },
+                { n: dedupSkipped, label: '已存在', cls: '' }
+              ],
+              rows: [
+                { name: '新增题目（已追加进原文件）', value: keptQuestions.length + ' 题', zero: !keptQuestions.length },
+                { name: '已存在（未重复写入，进度保留）', value: dedupSkipped + ' 题' },
+                { name: '内容有变、已就地刷新', value: dedupRefreshed + ' 条', zero: !dedupRefreshed }
+              ],
+              warns: keptQuestions.length ? [] : ['原文件未做任何改动。']
+            };
+            if(migratedCount) __impMerge.rows.push({ name: '重复题迁移进本文件（进度一并带走）', value: migratedCount + ' 道' });
+            if(emptyRemoved) __impMerge.rows.push({ name: '旧文件已腾空并自动移除', value: emptyRemoved + ' 个' });
+            if(cmtKept) __impMerge.rows.push({ name: '接回原有评论区', value: cmtKept + ' 条' });
+            if(!showImportResultDialog(__impMerge)) alert(__mMsg);
             activeZone=zone; activeFile=mergeInto.id;
             filterState=resetFilterStateObject(); currentPage=1; saveView(); renderAll();
             setTimeout(function(){ try{ window.updateSubTypeFilter(); }catch(e){} }, 500);
@@ -10375,6 +10432,90 @@ function showRestoreResultDialog(info){
     sec.appendChild(h); sec.appendChild(boxS);
     body.appendChild(sec);
   }
+  box.appendChild(body);
+
+  const foot = document.createElement('div'); foot.className = 'rs-foot';
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'btn btn-primary'; btn.textContent = '知道了';
+  foot.appendChild(btn); box.appendChild(foot);
+
+  ov.appendChild(box);
+  document.body.appendChild(ov);
+  function close(){ ov.remove(); document.removeEventListener('keydown', onKey); }
+  function onKey(e){ if(e.key === 'Escape' || e.key === 'Enter'){ e.preventDefault(); close(); } }
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('click', function(e){ if(e.target === ov) close(); });
+  btn.onclick = close;
+  return true;
+}
+
+// ============================================================
+// [IMPUI 2026-12-13] 上传/导入结果弹窗
+//   背景：备份恢复的结果早就换成了 .rs-* 结构化卡片（showRestoreResultDialog），
+//   但「上传文件」这条路径仍是原生 alert（一整段带回车的纯文本，手机上难扫读、
+//   与恢复弹窗观感割裂）。这里复用同一套 .rs-* 组件，只换内容不换皮。
+//   info = { title, subtitle, kpis:[{n,label,cls}], rows:[{name,value,zero}],
+//            warns:[string], groupName }
+//   返回 true = 已弹窗；false = 环境异常（调用方回退原生 alert）。
+// ============================================================
+function showImportResultDialog(info){
+  if(!document.body) return false;
+  info = info || {};
+  const n = function(v){ v = Number(v); return isFinite(v) ? v : 0; };
+  // 同名重复导入可能连点两次：先清掉尚未关闭的旧导入弹窗，避免叠两层
+  try{
+    document.querySelectorAll('.rs-overlay.imp-dialog').forEach(function(el){ el.remove(); });
+  }catch(e){}
+
+  const ov = document.createElement('div'); ov.className = 'rs-overlay imp-dialog';
+  const box = document.createElement('div'); box.className = 'rs-box';
+
+  const head = document.createElement('div'); head.className = 'rs-head';
+  const ok = document.createElement('span'); ok.className = 'rs-ok'; ok.textContent = '✓';
+  const hw = document.createElement('div');
+  const title = document.createElement('div'); title.className = 'rs-title';
+  title.textContent = info.title || '导入结果';
+  const sub = document.createElement('div'); sub.className = 'rs-sub';
+  sub.textContent = info.subtitle || '';
+  hw.appendChild(title); hw.appendChild(sub);
+  head.appendChild(ok); head.appendChild(hw); box.appendChild(head);
+
+  const body = document.createElement('div'); body.className = 'rs-body';
+
+  const kpis = Array.isArray(info.kpis) ? info.kpis.slice(0, 2) : [];
+  if(kpis.length){
+    const kpi = document.createElement('div'); kpi.className = 'rs-kpi';
+    kpis.forEach(function(it){
+      const cell = document.createElement('div');
+      cell.className = 'rs-kpi-cell' + (it.cls ? (' ' + it.cls) : '');
+      const v = document.createElement('div'); v.className = 'rs-kpi-n'; v.textContent = String(n(it.n));
+      const l = document.createElement('div'); l.className = 'rs-kpi-l'; l.textContent = it.label || '';
+      cell.appendChild(v); cell.appendChild(l); kpi.appendChild(cell);
+    });
+    body.appendChild(kpi);
+  }
+
+  const rows = (Array.isArray(info.rows) ? info.rows : []).filter(function(r){ return r && r.name; });
+  if(rows.length){
+    const sec = document.createElement('div'); sec.className = 'rs-sec';
+    const h = document.createElement('div'); h.className = 'rs-sec-h';
+    h.textContent = info.groupName || '本次处理';
+    const list = document.createElement('div'); list.className = 'rs-list';
+    rows.forEach(function(it){
+      const row = document.createElement('div');
+      row.className = 'rs-row' + (it.zero ? ' is-zero' : '');
+      const k = document.createElement('span'); k.className = 'rs-k'; k.textContent = it.name;
+      const v = document.createElement('span'); v.className = 'rs-v'; v.textContent = String(it.value);
+      row.appendChild(k); row.appendChild(v); list.appendChild(row);
+    });
+    sec.appendChild(h); sec.appendChild(list); body.appendChild(sec);
+  }
+
+  (Array.isArray(info.warns) ? info.warns : []).forEach(function(t){
+    if(!t) return;
+    const w = document.createElement('div'); w.className = 'rs-warn'; w.textContent = t;
+    body.appendChild(w);
+  });
   box.appendChild(body);
 
   const foot = document.createElement('div'); foot.className = 'rs-foot';

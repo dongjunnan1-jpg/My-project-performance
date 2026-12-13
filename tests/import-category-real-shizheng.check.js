@@ -13,7 +13,7 @@
  *   C. releaseZoneBodies('mk') 把正文压成轻量壳（大分区真实运行态）；
  *   D. 用**原始文件**（每月分类：2026年10月时政模拟题 等）同名再传一次；
  *   E. 断言：仍是同一个文件 id、内存与磁盘都是新分类、三级分类下拉出现月份项、
- *           四项进度一条不少、弹窗报「919 条已用本次的新内容刷新」。
+ *           四项进度一条不少、结构化弹窗报「已就地刷新 919 条」。
  *
  * 依赖外部真实题库（2.4MB，919 题）。文件缺失时 SKIP，不判 FAIL。
  * 运行：NODE_PATH=<playwright> node tests/import-category-real-shizheng.check.js
@@ -143,8 +143,14 @@ const top = (m, n = 4) => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0,
   check('E6 收藏仍在', info.fav === true, String(info.fav));
   check('E7 错题仍在', info.wrong === true, String(info.wrong));
   check('E8 心得原文未变', info.note === '时政心得原文', String(info.note));
-  const last = dialogs.length ? dialogs[dialogs.length - 1] : '';
-  check('E9 弹窗如实报「已用本次的新内容刷新」', /已用本次的新内容刷新/.test(last), last.replace(/\n/g, ' | ').slice(0, 160));
+  /* [IMPUI 2026-12-13] 导入结果改读结构化弹窗 DOM（原生 alert 已下线，仅作兜底） */
+  const dlgText = await p.evaluate(() => {
+    const ov = document.querySelector('.rs-overlay.imp-dialog');
+    return ov ? (ov.innerText || '').replace(/\s+/g, ' ') : '';
+  });
+  check('E9 弹窗如实报「已就地刷新 919 条」',
+    dlgText.indexOf('已就地刷新') >= 0 && dlgText.indexOf('919 条') >= 0,
+    (dlgText || '(无弹窗)').slice(0, 160));
   check('E10 无页面异常', errs.length === 0, errs.join(' | '));
 
   await b.close();
