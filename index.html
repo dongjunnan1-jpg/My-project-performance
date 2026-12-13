@@ -1599,6 +1599,57 @@ input[type="range"],
   -moz-user-select: text;
   user-select: text;
 }
+/* [UI 20261214b] 禁选口径反转：从「逐个列控件」改成「整页兜底 + 正文白名单」。
+   原因：白名单式列控件永远漏 —— 抽屉头像与名字、右侧复盘统计、分页信息
+   「第 1/1 页 · 共 8 题」、搜索结果计数、考试/申论/成语各模块的工具条读数、
+   各种弹窗文案，都不在 [UI 20261209g] 的名单里，长按仍会被圈蓝并弹 iOS 菜单。
+   新口径：body 默认 none（连 -webkit-touch-callout 一起关掉），只把「正文」与
+   「要输值的输入框」开白名单。未发现的读数区自动落进 none，不用再一个个补。
+   白名单与项目自身的划词白名单（27177 行 mlZoneAllowed 的 BLOCK）保持一致：
+   .q-content / .q-material / .q-solution / .essay-* / .mian-shi-answer。
+   正文白名单必须同时还原 -webkit-touch-callout:default —— 申论「长按选中 → 系统
+   复制菜单 → 写入笔记」（14857 行 getEssayNoteTargetBySelection）依赖系统菜单。 */
+body {
+  -webkit-user-select: none;
+  -khtml-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.q-content, .q-content *,
+.q-material, .q-material *,
+.q-solution, .q-solution *,
+.essay-material, .essay-material *,
+.essay-material-ref, .essay-material-ref *,
+.essay-answer, .essay-answer *,
+.essay-analysis, .essay-analysis *,
+.mian-shi-answer, .mian-shi-answer *,
+.q-note-item-content, .q-note-item-content *,
+.q-note-input,
+.essay-note-input,
+.ml-content, .ml-content *,
+.ml-textarea,
+.en-word-ai-content, .en-word-ai-content *,
+.en-article-original-text,
+.en-grammar-content,
+.en-review-answer,
+.en-detail-original,
+.en-parsed-body,
+.en-grammar-chapter-body,
+.en-reader-dict-body,
+.en-reader-example,
+.cy-recite-answer,
+.cy-meaning,
+.news-reader-article, .news-reader-article *,
+input, textarea, [contenteditable="true"] {
+  -webkit-user-select: text;
+  -khtml-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
 /* [UI 20261210k] 出处再单独钉一道显式声明，不依赖上面的 `.q-title *` 通配：
    iOS Safari 长按时若选区从来源文字起手，会弹出 Copy / Look Up / Translate 菜单，
    而 UX 上要求「来源不可选、题干可选」。这里对 `.q-source` 及其子节点
