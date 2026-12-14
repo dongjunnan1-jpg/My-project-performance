@@ -16804,7 +16804,11 @@ function pdfFetchBytes(urls){
 }
 function pdfEnsureFonts(){
   if(_pdfFontsP) return _pdfFontsP;
-  _pdfFontsP=Promise.all([pdfFetchBytes(PDF_FONT_REGULAR), pdfFetchBytes(PDF_FONT_BOLD)])
+  // file:// 下 fetch 本地字体必被 CORS 拦（只留控制台噪音）⇒ 直接从 jsDelivr 取；http(s) 下同源优先
+  const isFile=(typeof location!=='undefined' && location.protocol==='file:');
+  const reg=isFile ? PDF_FONT_REGULAR.slice(1) : PDF_FONT_REGULAR;
+  const bold=isFile ? PDF_FONT_BOLD.slice(1) : PDF_FONT_BOLD;
+  _pdfFontsP=Promise.all([pdfFetchBytes(reg), pdfFetchBytes(bold)])
     .then(function(a){ return { regular:a[0], bold:a[1] }; })
     .catch(function(e){ _pdfFontsP=null; throw e; });
   return _pdfFontsP;

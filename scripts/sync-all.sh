@@ -130,6 +130,7 @@ fi
 if [ "$CHECK_ONLY" = 0 ]; then
   say "腾讯云静态托管上传"
   for d in "${DIRS[@]}"; do
+    base="https://${d}-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
     for f in "${ALL_FILES[@]}"; do
       # [FIX 2026-12-06] 两处都会让上传静默失败却打印 ✓：
       #   ① `-e` 必须放在子命令**之前**（全局选项），放在末尾会被当成位置参数，
@@ -137,6 +138,14 @@ if [ "$CHECK_ONLY" = 0 ]; then
       #   ② cloudPath 要写全 `目录/index.html`，只给目录名时行为不稳。
       #   另外不能只 grep successCount —— CLI 的失败返回里也可能带这个字段。
       #   [2026-12-15] 大文件上传偶发 hosting_deploy_failed/timeout ⇒ 交给 upload_one 重试。
+      #   [2026-12-15] 额外资产（字体 ~6.7MB×2）线上哈希已一致就跳过，省得每次全量重传。
+      if [ "$f" != "$FILE" ]; then
+        rh="$(sha_url "${base}${f}" || true)"
+        if [ -n "$rh" ] && [ "$rh" = "$(sha_file "$f")" ]; then
+          ok "$d/$f 线上已是最新（跳过上传）"
+          continue
+        fi
+      fi
       if upload_one "$d" "$f"; then
         ok "$d/$f 已上传（真假仍以末尾哈希核对为准）"
       else
