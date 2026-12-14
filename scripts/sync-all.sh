@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键同步：本地 index.html → GitHub main → 腾讯云 turbo-1 / helium-d，并核对四方哈希
+# 一键同步：本地 index.html + sounds/ 资产 → GitHub main → 腾讯云 turbo-1 / helium-d，并核对四方哈希
 #
 #   ./scripts/sync-all.sh          推送 + 上传 + 核对
 #   ./scripts/sync-all.sh --check  只读核对，不改任何东西
@@ -12,6 +12,18 @@ cd "$ROOT" || exit 1
 export PATH="/Users/helium/.workbuddy/binaries/node/cli-connector-packages/bin:$PATH"
 
 FILE="index.html"
+# [AUDIO 2026-12-15] 真实环境音资产（背景音播 ./sounds/*.mp3）。随 index.html 一起同步。
+EXTRA_FILES=(
+  "sounds/rain.mp3"
+  "sounds/forest.mp3"
+  "sounds/campfire.mp3"
+  "sounds/waves.mp3"
+  "sounds/cafe.mp3"
+  "sounds/keyboard.mp3"
+  "sounds/white.mp3"
+  "sounds/wind.mp3"
+  "sounds/NOTICE.md"
+)
 GH_REPO="dongjunnan1-jpg/My-project-performance"
 ENV_ID="helium-d3gmru2j0ff7b83c3"
 DIRS=("turbo-1" "helium-d")
@@ -21,6 +33,16 @@ URLS=(
   "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/turbo-1/index.html"
   "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/helium-d/index.html"
 )
+ASSET_BASE_URLS=(
+  "https://turbo-1-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://helium-d-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/turbo-1/"
+  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/helium-d/"
+)
+CANON_BY_DIR=(
+  "https://turbo-1-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://helium-d-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+)
 
 CHECK_ONLY=0
 [ "${1:-}" = "--check" ] && CHECK_ONLY=1
@@ -29,17 +51,34 @@ say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 sha_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
-sha_url()  { curl -sS --max-time 60 --retry 2 "$1?v=$(date +%s)" | shasum -a 256 | cut -d' ' -f1; }
+sha_url()  { curl -fsS --max-time 120 --retry 4 --retry-all-errors "$1?v=$(date +%s)" 2>/dev/null | shasum -a 256 | cut -d' ' -f1; }
+LAST_UPLOAD_ERR=""
+upload_one() {
+  # $1 = 远端目录, $2 = 本地文件；失败重试 3 次（大文件偶发 hosting_deploy_failed/timeout）
+  local d="$1" f="$2" try out
+  for try in 1 2 3; do
+    out="$(timeout 240 tcb -e "$ENV_ID" hosting deploy "$f" "$d/$f" --json 2>&1)"
+    if printf '%s' "$out" | grep -q '"successCount": 1' && ! printf '%s' "$out" | grep -q '"error"'; then
+      return 0
+    fi
+    LAST_UPLOAD_ERR="$(printf '%s' "$out" | tr -d '\n' | tail -c 220)"
+    sleep 2
+  done
+  return 1
+}
 
 LOCAL_SHA="$(sha_file "$FILE")"
 say "本地"
 printf '  %s  %s bytes\n' "$LOCAL_SHA" "$(stat -f %z "$FILE")"
+for f in "${EXTRA_FILES[@]}"; do
+  printf '  %s  %s (%s bytes)\n' "$(sha_file "$f")" "$f" "$(stat -f %z "$f")"
+done
 
 # ---------- 推送 GitHub ----------
 if [ "$CHECK_ONLY" = 0 ]; then
   say "GitHub 推送"
-  if [ -n "$(git status --porcelain -- "$FILE")" ]; then
-    bad "$FILE 有未提交改动。先 git commit 再同步（脚本不自动提交，避免混进别的东西）"
+  if [ -n "$(git status --porcelain -- "$FILE" "${EXTRA_FILES[@]}")" ]; then
+    bad "有未提交改动（index.html 或 sounds/）。先 git commit 再同步（脚本不自动提交，避免混进别的东西）"
     exit 2
   fi
   LOCAL_HEAD="$(git rev-parse HEAD)"
@@ -57,7 +96,7 @@ if [ "$CHECK_ONLY" = 0 ]; then
     ok "远端 main 已是 ${LOCAL_HEAD}（跳过）"
   else
     printf '  本地 %s → 远端 %s\n' "${LOCAL_HEAD:0:8}" "${REMOTE_HEAD:0:8}"
-    if GIT_TERMINAL_PROMPT=0 timeout 45 git push origin main >/dev/null 2>&1; then
+    if GIT_TERMINAL_PROMPT=0 timeout 60 git push origin main >/dev/null 2>&1; then
       ok "git push 成功"
     else
       printf '  git push 不通（代理常返回 502），改走 Git Data API\n'
@@ -88,18 +127,30 @@ fi
 # ---------- 上传腾讯云 ----------
 if [ "$CHECK_ONLY" = 0 ]; then
   say "腾讯云静态托管上传"
+  di=0
   for d in "${DIRS[@]}"; do
-    # [FIX 2026-12-06] 两处都会让上传静默失败却打印 ✓：
-    #   ① `-e` 必须放在子命令**之前**（全局选项），放在末尾会被当成位置参数，
-    #      CLI 直接报 "No valid identity found"；
-    #   ② cloudPath 要写全 `目录/index.html`，只给目录名时行为不稳。
-    #   另外不能只 grep successCount —— CLI 的失败返回里也可能带这个字段。
-    out="$(timeout 180 tcb -e "$ENV_ID" hosting deploy "$FILE" "$d/index.html" --json 2>&1)"
-    if printf '%s' "$out" | grep -q '"successCount": 1' && ! printf '%s' "$out" | grep -q '"error"'; then
-      ok "$d/index.html 已上传（真假仍以末尾哈希核对为准）"
+    # [FIX 2026-12-06] `-e` 必须在子命令之前（全局选项）；cloudPath 写全 `目录/文件`。
+    if upload_one "$d" "$FILE"; then
+      ok "$d/$FILE 已上传"
     else
-      bad "$d 上传失败：$(printf '%s' "$out" | tr -d '\n' | tail -c 300)"
+      bad "$d/$FILE 上传失败（重试 3 次）：$LAST_UPLOAD_ERR"
     fi
+    canon="${CANON_BY_DIR[$di]}"
+    for f in "${EXTRA_FILES[@]}"; do
+      ls="$(sha_file "$f")"
+      # 线上已一致就跳过上传（省流量/时间；一致性仍以末尾核对为准）
+      rh="$(sha_url "${canon}${f}")"
+      if [ "$rh" = "$ls" ]; then
+        ok "$d/$f 线上已一致（跳过上传）"
+        continue
+      fi
+      if upload_one "$d" "$f"; then
+        ok "$d/$f 已上传"
+      else
+        bad "$d/$f 上传失败（重试 3 次）：$LAST_UPLOAD_ERR"
+      fi
+    done
+    di=$((di + 1))
   done
 fi
 
@@ -107,9 +158,8 @@ fi
 say "一致性核对"
 FAIL=0
 
-# GitHub：优先用本地 git 对象算远端 main 的 index.html 哈希（同内容、不受 API 限制影响）；
+# GitHub：优先用本地 git 对象算远端 main 的文件哈希（同内容、不受 API 限制影响）；
 # 本地没有该提交（别人推的 / 未 fetch）时，再退回 gh api 读 blob。
-# 注意：Blobs API 对 >1MB 的文件偶发返回空 content ⇒ base64 -d 得空串 ⇒ e3b0c442…（空哈希假报警）。
 EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 REMOTE_MAIN="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha' 2>/dev/null)"
 GH_SHA=""
@@ -140,9 +190,29 @@ for u in "${URLS[@]}"; do
   if [ "$h" = "$LOCAL_SHA" ]; then ok "线上$i == 本地"; else bad "线上$i != 本地"; FAIL=1; fi
 done
 
+# 资产（sounds/*）：GitHub 与 4 个入口逐一核对
+say "资产核对"
+for f in "${EXTRA_FILES[@]}"; do
+  ls="$(sha_file "$f")"
+  if [ -n "$REMOTE_MAIN" ]; then
+    ghs="$(git show "$REMOTE_MAIN:$f" 2>/dev/null | shasum -a 256 | cut -d' ' -f1)"
+  else
+    ghs=""
+  fi
+  fbad=0
+  [ "$ghs" = "$ls" ] || { bad "GitHub 资产不一致：$f（${ghs:-读不到}）"; fbad=1; FAIL=1; }
+  for base in "${ASSET_BASE_URLS[@]}"; do
+    h="$(sha_url "${base}${f}")"
+    if [ "$h" != "$ls" ]; then
+      bad "线上资产不一致：${base}${f}（${h:-读取失败}）"; fbad=1; FAIL=1
+    fi
+  done
+  [ "$fbad" = 0 ] && ok "资产一致：$f（GitHub + 4 入口）"
+done
+
 say "结论"
 if [ "$FAIL" = 0 ]; then
-  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云 4 个入口同哈希 %s\n' "${LOCAL_SHA:0:12}"
+  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云 4 个入口同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
 else
   printf '  \033[31m存在不一致\033[0m，见上面标 ✗ 的项\n'
 fi

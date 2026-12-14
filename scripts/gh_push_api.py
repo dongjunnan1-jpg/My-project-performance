@@ -82,13 +82,33 @@ def main():
     if len(parents) != 1:
         raise RuntimeError("只支持单父提交，当前 %d 个父提交" % len(parents))
 
-    blob_sha = git("rev-parse", "%s:%s" % (local_head, a.file)).decode().strip()
-    blob_bytes = git("cat-file", "blob", blob_sha)
+    # [2026-12-15] 复刻本提交对树做的**全部**改动（新增/修改/删除，如 sounds/ 资产），
+    #   只推 --file 一个会让 tree sha 对不上（以前换字体删旧文件时就踩过）。
+    raw = git("diff-tree", "--no-commit-id", "--raw", "-r", "-z", "--no-renames",
+              "%s^" % local_head, local_head)
+    parts = raw.split(b"\0")
+    entries = []
+    i = 0
+    while i < len(parts):
+        entry_meta = parts[i]
+        if not entry_meta:
+            i += 1
+            continue
+        path = parts[i + 1].decode("utf-8")
+        i += 2
+        fields = entry_meta.decode().lstrip(":").split()
+        old_mode, new_mode, old_sha, new_sha, status = fields[:5]
+        entries.append((path, new_mode, new_sha, status))
+
     tree_sha = git("rev-parse", "%s:" % local_head).decode().strip()
     base_tree = git("rev-parse", "%s^:" % local_head).decode().strip()
 
     print("  本地 HEAD   %s" % local_head)
-    print("  blob        %s (%d bytes)" % (blob_sha, len(blob_bytes)))
+    print("  改动条目    %d 个" % len(entries))
+    for path, mode, sha, status in entries[:20]:
+        print("    %s %s %s" % (status, sha[:10] if status != "D" else "-", path))
+    if len(entries) > 20:
+        print("    ...（其余 %d 项省略）" % (len(entries) - 20))
     print("  tree        %s" % tree_sha)
     print("  parent      %s" % parents[0])
 
@@ -96,19 +116,28 @@ def main():
         print("  --dry-run：未写入远端")
         return 0
 
-    # 1) blob
-    got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
-        "content": base64.b64encode(blob_bytes).decode("ascii"),
-        "encoding": "base64",
-    }))["sha"]
-    if got != blob_sha:
-        raise RuntimeError("blob 不一致：远端 %s / 本地 %s" % (got, blob_sha))
-    print("  ✓ blob 一致")
+    # 1) blobs（新增/修改的文件；删除的文件 tree 里写 sha:null）
+    tree_list = []
+    for path, mode, sha, status in entries:
+        if status == "D":
+            tree_list.append({"path": path, "mode": mode or "100644",
+                              "type": "blob", "sha": None})
+            continue
+        blob_bytes_f = git("cat-file", "blob", sha)
+        got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
+            "content": base64.b64encode(blob_bytes_f).decode("ascii"),
+            "encoding": "base64",
+        }))["sha"]
+        if got != sha:
+            raise RuntimeError("blob 不一致（%s）：远端 %s / 本地 %s" % (path, got, sha))
+        tree_list.append({"path": path, "mode": mode or "100644",
+                          "type": "blob", "sha": sha})
+    print("  ✓ blob 一致（%d 个）" % sum(1 for x in entries if x[3] != "D"))
 
     # 2) tree
     got = json.loads(gh(["repos/%s/git/trees" % a.repo, "--method", "POST"], {
         "base_tree": base_tree,
-        "tree": [{"path": a.file, "mode": "100644", "type": "blob", "sha": blob_sha}],
+        "tree": tree_list,
     }))["sha"]
     if got != tree_sha:
         raise RuntimeError("tree 不一致：远端 %s / 本地 %s" % (got, tree_sha))

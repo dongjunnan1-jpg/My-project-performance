@@ -3240,6 +3240,11 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     grid-column: auto !important;
     grid-row: auto !important;
 }
+#sidebar .sound-grid button[data-snd].snd-on {
+    border-color: #60a5fa !important;
+    background: #1e3a5f !important;
+    color: #93c5fd !important;
+}
 #sidebar .sound-grid #sidebarStopAll {
     grid-column: span 2 !important;
     min-height: 36px !important;
@@ -3393,8 +3398,7 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
   border: 1px solid #dbe3ee !important;
 }
 #sidebar .sound-grid button[data-snd]:hover { background: #eef4fc !important; }
-#sidebar .sound-grid button[data-snd="tick"] { background: #fffbeb !important; color: #b45309 !important; border-color: #fcd34d !important; }
-#sidebar .sound-grid button[data-snd="bowl"] { background: #f5f3ff !important; color: #6d28d9 !important; border-color: #c4b5fd !important; }
+#sidebar .sound-grid button[data-snd].snd-on { background: #eff6ff !important; color: #1d4ed8 !important; border-color: #60a5fa !important; }
 #sidebar .sound-grid #sidebarStopAll { background: #ffffff !important; color: #dc2626 !important; border: 1px solid #fca5a5 !important; }
 /* 自定义背景音 / 调试工具 */
 #sidebar label[for="customSoundInput"] { background: #f5f3ff !important; color: #6d28d9 !important; border-color: #c4b5fd !important; }
@@ -23320,20 +23324,16 @@ if (window.renderQuestions) window.renderQuestions();
     </div>
 
     <div style="margin-bottom:10px;">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🎧 专注背景音</div>
-      <div class="sound-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-        <button data-snd="tick" style="padding:4px 6px;border:1px solid #f59e0b;border-radius:4px;background:#0f172a;color:#f59e0b;cursor:pointer;font-size:10px;transition:0.15s;">🕐 机械时钟</button>
-        <button data-snd="brown" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 棕色噪音</button>
-        <button data-snd="wave" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌊 海浪</button>
-        <button data-snd="blood" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌬️ 血流</button>
-        <button data-snd="bowl" style="padding:4px 6px;border:1px solid #a78bfa;border-radius:4px;background:#0f172a;color:#a78bfa;cursor:pointer;font-size:9px;transition:0.15s;">🪷 颂钵</button>
-        <button data-snd="lofi" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎵 Lofi</button>
-        <button data-snd="piano" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎹 钢琴</button>
-        <button data-snd="bamboo" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎋 竹林风声</button>
-        <button data-snd="birds" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🕊️ 远处鸟鸣</button>
-        <button data-snd="chime" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🔔 风铃</button>
-        <button data-snd="deepnight" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌙 深夜底噪</button>
-        <button data-snd="forest" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌿 森林早晨</button>
+      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🎧 专注背景音 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b;">· 真实环境音</span></div>
+            <div class="sound-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+        <button data-snd="rain" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌧️ 雨声</button>
+        <button data-snd="forest" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌲 森林</button>
+        <button data-snd="campfire" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🔥 篝火</button>
+        <button data-snd="waves" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌊 海浪</button>
+        <button data-snd="cafe" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">☕ 咖啡馆</button>
+        <button data-snd="keyboard" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">⌨️ 键盘声</button>
+        <button data-snd="white" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">⚪ 白噪音</button>
+        <button data-snd="wind" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌬️ 风声</button>
         <button id="sidebarStopAll" style="padding:4px 6px;border:1px solid #ef4444;border-radius:4px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;grid-column:span 2;">⏹ 停止播放</button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
@@ -23364,8 +23364,9 @@ if (window.renderQuestions) window.renderQuestions();
 
 <script>
 // ============================================================
-// 专注背景音引擎 - 13种声音
-// 使用 Web Audio API 生成
+// 专注背景音引擎 —— 真实录音环境音（8 种，音源来自 Moodist）
+//   雨声 / 森林 / 篝火 / 海浪 / 咖啡馆 / 键盘声 / 白噪音 / 风声
+//   用 <audio loop> 播 ./sounds/*.mp3；番茄钟提示音仍走 Web Audio
 // ============================================================
 
 var soundCtx = null;
@@ -23373,11 +23374,29 @@ var isSoundPlaying = false;
 var currentSoundType = '';
 var soundTimerId = null;
 var soundUpdateTimer = null;
-var soundNodes = { osc: null, gain: null, filter: null, noise: null, src: null, bowlOscs: [] };
+var soundNodes = { gain: null };
 var soundVolume = 0.6;
 var SOUND_STORAGE_KEY = 'qz_sound_state';
 var pomodoroTotalSeconds = 25 * 60;
 var pomodoroElapsedSeconds = 0;
+
+/* [AUDIO 2026-12-15] 背景音从「代码模拟（振荡器/噪声）」换成真实录音环境音。
+   音源：开源项目 Moodist（https://github.com/remvze/moodist，MIT；个别音效为 CC0 / Pixabay 授权，
+   详见 sounds/NOTICE.md）。文件放在 ./sounds/，点哪个才加载哪个（不预加载）。
+   番茄钟提示音仍是 Web Audio（它是计时器，不是环境音）。 */
+var SOUND_TRACKS = {
+  rain:     { name: '雨声',   file: 'sounds/rain.mp3' },
+  forest:   { name: '森林',   file: 'sounds/forest.mp3' },
+  campfire: { name: '篝火',   file: 'sounds/campfire.mp3' },
+  waves:    { name: '海浪',   file: 'sounds/waves.mp3' },
+  cafe:     { name: '咖啡馆', file: 'sounds/cafe.mp3' },
+  keyboard: { name: '键盘声', file: 'sounds/keyboard.mp3' },
+  white:    { name: '白噪音', file: 'sounds/white.mp3' },
+  wind:     { name: '风声',   file: 'sounds/wind.mp3' }
+};
+var soundAudio = null;
+var soundAudioType = '';
+var soundFadeTimer = null;
 
 function updatePomodoroCard(timeText, statusText, progress, state){
   var card=document.getElementById('pomodoroCard');
@@ -23720,7 +23739,7 @@ function getSoundContext(needResume) {
   // 移动端 AudioContext.resume() = 申请音频焦点，会抢断后台 App（音乐/画中画）
   // 的播放。此前本函数无条件 resume，而它被挂在全局 click 的 activateAudio()
   // 里每次点击都调用，导致用户一操作本页就打断其他 App 的音频。
-  // 现在：只有真正要出声的调用点（playSound / createNoiseBuffer / 番茄钟提示音）
+  // 现在：只有真正要出声的调用点（番茄钟提示音 / 自定义音效）
   // 才传 needResume=true；纯唤醒/状态查询场景不再 resume。
   if (needResume) ensurePlaybackAudioSession();   /* [FIX 2026-11-07] 出声时才切音频会话 */
   var AC = window.AudioContext || window.webkitAudioContext;
@@ -23760,303 +23779,114 @@ function ensurePlaybackAudioSession(){
   } catch(e) {}
 }
 
-function createNoiseBuffer(type) {
-  var c = getSoundContext(true);   // 真正要出声，才 resume
-  var bufSize = 2 * c.sampleRate;
-  var buf = c.createBuffer(1, bufSize, c.sampleRate);
-  var data = buf.getChannelData(0);
-  for (var i = 0; i < bufSize; i++) {
-    var v = Math.random() * 2 - 1;
-    if (type === 'brown') {
-      v = (data[i-1] || 0) + (Math.random() * 2 - 1) * 0.02;
-      v = Math.max(-1, Math.min(1, v));
-    } else if (type === 'wave') {
-      var phase = (i / bufSize) * Math.PI * 2;
-      v = (Math.random() * 2 - 1) * 0.3 + 0.2 * Math.sin(phase * 3) + 0.1 * Math.sin(phase * 7);
-    } else if (type === 'bamboo') {
-      v = (Math.random() * 2 - 1) * 0.2;
-      var wind = Math.sin(i / 300 * Math.PI * 2) * 0.2 * (0.5 + 0.5 * Math.sin(i / 1000 * Math.PI * 2));
-      v = v * 0.5 + wind;
-    } else if (type === 'deepnight') {
-      v = (Math.random() * 2 - 1) * 0.08;
-      var hum = Math.sin(i / 100 * Math.PI * 2) * 0.12;
-      v = v * 0.3 + hum;
-    } else if (type === 'forest') {
-      v = (Math.random() * 2 - 1) * 0.15;
-      var rustle = Math.sin(i / 200 * Math.PI * 2) * 0.12;
-      var breeze = Math.sin(i / 500 * Math.PI * 2) * 0.08;
-      v = v * 0.4 + rustle + breeze;
-    } else {
-      v = (Math.random() * 2 - 1) * 0.6;
-    }
-    data[i] = Math.max(-1, Math.min(1, v));
+function fadeSoundVolume(to, ms){
+  if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
+  if (!soundAudio) return;
+  var from = 0;
+  try { from = soundAudio.volume; } catch(e) {}
+  var steps = Math.max(1, Math.round(ms / 40)), i = 0;
+  if (ms <= 0 || !isFinite(from)) {
+    try { soundAudio.volume = to; } catch(e) {}
+    return;
   }
-  return buf;
+  soundFadeTimer = setInterval(function() {
+    i++;
+    try { if (soundAudio) soundAudio.volume = Math.max(0, Math.min(1, from + (to - from) * (i / steps))); } catch(e) {}
+    if (i >= steps) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
+  }, 40);
 }
 
-function playChimeSound(c) {
-  var notes = [800, 1000, 1200, 900, 1100, 950, 1300, 850];
-  var count = 3 + Math.floor(Math.random() * 4);
-  var gainNode = c.createGain();
-  gainNode.gain.value = soundVolume * 0.15;
-  gainNode.connect(c.destination);
-
-  for (var i = 0; i < count; i++) {
-    (function(idx) {
-      setTimeout(function() {
-        if (!isSoundPlaying || currentSoundType !== 'chime') return;
-        var osc = c.createOscillator();
-        osc.type = 'sine';
-        var noteIdx = Math.floor(Math.random() * notes.length);
-        osc.frequency.value = notes[noteIdx] + (Math.random() - 0.5) * 30;
-        var g = c.createGain();
-        g.gain.setValueAtTime(0.12, c.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 1.2 + Math.random() * 0.8);
-        osc.connect(g);
-        g.connect(gainNode);
-        osc.start();
-        osc.stop(c.currentTime + 1.5 + Math.random() * 0.8);
-      }, idx * (300 + Math.random() * 400));
-    })(i);
-  }
-
-  var nextInterval = 3000 + Math.random() * 5000;
-  soundTimerId = setTimeout(function() {
-    if (isSoundPlaying && currentSoundType === 'chime') playChimeSound(c);
-  }, nextInterval);
+function updateSoundButtons(activeType) {
+  document.querySelectorAll('#sidebar button[data-snd]').forEach(function(b) {
+    b.classList.toggle('snd-on', b.dataset.snd === activeType);
+  });
 }
 
-function playBirdSound(c) {
-  if (!isSoundPlaying || currentSoundType !== 'birds') return;
-  var gainNode = c.createGain();
-  gainNode.gain.value = soundVolume * 0.12;
-  gainNode.connect(c.destination);
-
-  var count = 2 + Math.floor(Math.random() * 4);
-  for (var i = 0; i < count; i++) {
-    (function(idx) {
-      setTimeout(function() {
-        if (!isSoundPlaying || currentSoundType !== 'birds') return;
-        var osc = c.createOscillator();
-        osc.type = 'sine';
-        var base = 1500 + Math.random() * 800;
-        osc.frequency.setValueAtTime(base, c.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(base + 200 + Math.random() * 400, c.currentTime + 0.08);
-        osc.frequency.exponentialRampToValueAtTime(base + 50, c.currentTime + 0.15);
-        var g = c.createGain();
-        g.gain.setValueAtTime(0.1, c.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.2 + Math.random() * 0.15);
-        osc.connect(g);
-        g.connect(gainNode);
-        osc.start();
-        osc.stop(c.currentTime + 0.25 + Math.random() * 0.15);
-      }, idx * (120 + Math.random() * 150));
-    })(i);
+function playRecordedSound(type) {
+  var tr = SOUND_TRACKS[type];
+  if (!tr) return;
+  ensurePlaybackAudioSession();   // 真出声才切音频会话（沿用旧纪律）
+  var statusEl = document.getElementById('sidebarStatus');
+  if (statusEl) statusEl.textContent = '⏳ 正在加载' + tr.name + '…';
+  var a = new Audio();
+  a.preload = 'auto';
+  a.loop = true;
+  a.volume = 0;
+  a.src = tr.file;
+  soundAudio = a;
+  soundAudioType = type;
+  function fail() {
+    if (soundAudio !== a || currentSoundType !== type) return;
+    try { a.pause(); } catch(e) {}
+    soundAudio = null; soundAudioType = '';
+    isSoundPlaying = false; currentSoundType = '';
+    updateSoundButtons('');
+    if (statusEl) statusEl.textContent = '⚠️ 无法播放「' + tr.name + '」：音频文件加载失败';
+    saveSoundState();
   }
-
-  var nextInterval = 4000 + Math.random() * 8000;
-  soundTimerId = setTimeout(function() {
-    if (isSoundPlaying && currentSoundType === 'birds') playBirdSound(c);
-  }, nextInterval);
+  a.addEventListener('error', fail);
+  var p = null;
+  try { p = a.play(); } catch(e) {}
+  if (p && typeof p.then === 'function') {
+    p.then(function() {
+      if (soundAudio !== a) return;
+      if (statusEl) statusEl.textContent = '▶️ ' + tr.name;
+      fadeSoundVolume(soundVolume, 350);
+    }).catch(fail);
+  } else {
+    if (statusEl) statusEl.textContent = '▶️ ' + tr.name;
+    fadeSoundVolume(soundVolume, 350);
+  }
+  saveSoundState();
 }
 
 function stopAllSounds() {
   var stoppedType = currentSoundType;
   isSoundPlaying = false;
   clearTimeout(soundTimerId);
-  if (soundUpdateTimer) clearInterval(soundUpdateTimer);
+  if (soundUpdateTimer) { clearInterval(soundUpdateTimer); soundUpdateTimer = null; }
+  if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
   try {
-    if (soundNodes.noise) { soundNodes.noise.stop(); soundNodes.noise.disconnect(); }
-    if (soundNodes.src) { soundNodes.src.stop(); soundNodes.src.disconnect(); }
-    if (soundNodes.osc) {
-      if (Array.isArray(soundNodes.osc)) {
-        soundNodes.osc.forEach(function(o) { try { o.stop(); o.disconnect(); } catch(e) {} });
-      } else {
-        try { soundNodes.osc.stop(); soundNodes.osc.disconnect(); } catch(e) {}
-      }
+    if (soundAudio) {
+      soundAudio.pause();
+      try { soundAudio.removeAttribute('src'); soundAudio.load(); } catch(e) {}
+      soundAudio = null;
     }
-    if (soundNodes.bowlOscs) {
-      soundNodes.bowlOscs.forEach(function(o) { try { o.stop(); o.disconnect(); } catch(e) {} });
-    }
+    soundAudioType = '';
     if (soundNodes.gain) soundNodes.gain.disconnect();
-    if (soundNodes.filter) soundNodes.filter.disconnect();
   } catch(e) {}
-  soundNodes = { osc: null, gain: null, filter: null, noise: null, src: null, bowlOscs: [] };
+  soundNodes = { gain: null };
   currentSoundType = '';
+  updateSoundButtons('');
   var statusEl = document.getElementById('sidebarStatus');
   if (statusEl) statusEl.textContent = '⏹ 已停止';
   if (stoppedType === 'pomodoro') resetPomodoroCard();
-  document.querySelectorAll('#sidebar button[data-snd]').forEach(function(b) {
-    var bc = '#334155';
-    if (b.dataset.snd === 'bowl') bc = '#a78bfa';
-    else if (b.dataset.snd === 'tick') bc = '#f59e0b';
-    b.style.borderColor = bc;
-    b.style.background = '#0f172a';
-  });
   saveSoundState();
 }
 
 function playSound(type) {
-  var c = getSoundContext(true);   // 真正要出声，才 resume
-  // 修复(2026-09-22)：getSoundContext() 现在可能返回 null（AudioContext 创建失败）。
-  // 此时提前退出并在状态栏提示，避免后续 c.createGain() 抛异常导致整个流程静默中断。
-  if (!c) {
-    var errEl = document.getElementById('sidebarStatus');
-    if (errEl) errEl.textContent = '⚠️ 音频初始化失败，请刷新重试';
-    return;
-  }
-  // 修复：先停自定义音效（替代原来的二次包装），避免两种背景音同时播放
+  // 先停自定义音效（避免两种背景音同时播放）
   if (isCustomSoundPlaying) stopCustomSound();
   if (isSoundPlaying && currentSoundType === type) { stopAllSounds(); return; }
   stopAllSounds();
   isSoundPlaying = true;
   currentSoundType = type;
+  updateSoundButtons(type);
 
-  document.querySelectorAll('#sidebar button[data-snd]').forEach(function(b) {
-    var borderColor = '#334155';
-    if (b.dataset.snd === type) borderColor = '#60a5fa';
-    else if (b.dataset.snd === 'bowl') borderColor = '#a78bfa';
-    else if (b.dataset.snd === 'tick') borderColor = '#f59e0b';
-    b.style.borderColor = borderColor;
-    b.style.background = b.dataset.snd === type ? '#1e3a5f' : '#0f172a';
-  });
+  // ① 真实录音环境音：<audio loop> 直接播 ./sounds/*.mp3
+  if (SOUND_TRACKS[type]) { playRecordedSound(type); return; }
 
-  if (['brown', 'wave', 'bamboo', 'deepnight', 'forest'].includes(type)) {
-    var master = c.createGain();
-    master.gain.value = soundVolume * 0.4;
-    master.connect(c.destination);
-    var filter = c.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 800;
-    filter.connect(master);
-
-    var buf = createNoiseBuffer(type);
-    var src = c.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    if (type === 'brown') { filter.frequency.value = 400; filter.type = 'lowpass'; }
-    else if (type === 'wave') { filter.frequency.value = 500; filter.type = 'lowpass'; }
-    else if (type === 'bamboo') { filter.frequency.value = 800; filter.type = 'bandpass'; filter.Q.value = 1.2; }
-    else if (type === 'deepnight') { filter.frequency.value = 150; filter.type = 'lowpass'; }
-    else if (type === 'forest') { filter.frequency.value = 1200; filter.type = 'lowpass'; }
-    src.connect(filter);
-    src.start();
-    soundNodes.src = src;
-    soundNodes.gain = master;
-    soundNodes.filter = filter;
-    var names = { brown:'棕色噪音', wave:'海浪', bamboo:'竹林风声', deepnight:'深夜底噪', forest:'森林早晨' };
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '▶️ ' + (names[type] || type);
-    saveSoundState();
-    return;
-  }
-
-  if (type === 'chime') {
-    playChimeSound(c);
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '🔔 风铃';
-    saveSoundState();
-    return;
-  }
-
-  if (type === 'birds') {
-    playBirdSound(c);
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '🕊️ 远处鸟鸣';
-    saveSoundState();
-    return;
-  }
-
-  if (type === 'bowl') {
-    var baseFreq = 110 + Math.random() * 10;
-    var overtones = [baseFreq * 1, baseFreq * 1.5, baseFreq * 2.0, baseFreq * 2.5, baseFreq * 3.0];
-    var bowlOscs = [];
-    var bowlGain = c.createGain();
-    bowlGain.gain.value = soundVolume * 0.35;
-    bowlGain.connect(c.destination);
-
-    overtones.forEach(function(freq, idx) {
-      var osc = c.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      var g = c.createGain();
-      var amp = [0.5, 0.3, 0.15, 0.08, 0.04][idx] || 0.05;
-      g.gain.value = soundVolume * amp;
-      osc.connect(g);
-      g.connect(bowlGain);
-      if (idx === 0) {
-        var lfo = c.createOscillator();
-        lfo.type = 'sine';
-        lfo.frequency.value = 0.3 + Math.random() * 0.2;
-        var lfoG = c.createGain();
-        lfoG.gain.value = 1.5;
-        lfo.connect(lfoG);
-        lfoG.connect(osc.frequency);
-        lfo.start();
-        lfo.stop(c.currentTime + 3600);
-        soundNodes.bowlOscs.push(lfo);
-      }
-      osc.start();
-      osc.stop(c.currentTime + 3600);
-      bowlOscs.push(osc);
-    });
-
-    var droneOsc = c.createOscillator();
-    droneOsc.type = 'sine';
-    droneOsc.frequency.value = 65 + Math.random() * 5;
-    var droneGain = c.createGain();
-    droneGain.gain.value = soundVolume * 0.15;
-    droneOsc.connect(droneGain);
-    droneGain.connect(bowlGain);
-    droneOsc.start();
-    droneOsc.stop(c.currentTime + 3600);
-    bowlOscs.push(droneOsc);
-
-    soundNodes.bowlOscs = bowlOscs;
-    soundNodes.gain = bowlGain;
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '🪷 颂钵冥想';
-    saveSoundState();
-    return;
-  }
-
-  if (type === 'tick') {
-    var tg = c.createGain();
-    tg.gain.value = soundVolume * 0.5;
-    tg.connect(c.destination);
-    soundNodes.gain = tg;
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '🕐 机械时钟';
-
-    function playTick() {
-      if (!isSoundPlaying || currentSoundType !== 'tick') return;
-      var osc = c.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = 580 + Math.random() * 40;
-      var noiseBuf = c.createBuffer(1, Math.floor(c.sampleRate * 0.015), c.sampleRate);
-      var nd = noiseBuf.getChannelData(0);
-      for (var i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * 0.12;
-      var noise = c.createBufferSource();
-      noise.buffer = noiseBuf;
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.35, c.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + 0.035);
-      osc.connect(g);
-      noise.connect(g);
-      g.connect(tg);
-      osc.start();
-      osc.stop(c.currentTime + 0.03);
-      noise.start();
-      noise.stop(c.currentTime + 0.03);
-      soundTimerId = setTimeout(playTick, 1000);
-    }
-    setTimeout(playTick, 200);
-    saveSoundState();
+  // ② 番茄钟：保留 Web Audio 计时提示音
+  var c = getSoundContext(true);   // 真正要出声，才 resume
+  if (!c) {
+    isSoundPlaying = false; currentSoundType = '';
+    updateSoundButtons('');
+    var errEl = document.getElementById('sidebarStatus');
+    if (errEl) errEl.textContent = '⚠️ 音频初始化失败，请刷新重试';
     return;
   }
 
   if (type === 'pomodoro') {
-    // 修复：开始时重新读取时长选择器，避免用户改了时长但未重置导致不一致
     var durationSelect = document.getElementById('pomodoroDuration');
     if (durationSelect) {
       pomodoroTotalSeconds = (parseInt(durationSelect.value, 10) || 25) * 60;
@@ -24124,68 +23954,9 @@ function playSound(type) {
     return;
   }
 
-  if (type === 'blood') {
-    var master2 = c.createGain();
-    master2.gain.value = soundVolume * 0.35;
-    master2.connect(c.destination);
-    var o1 = c.createOscillator(); o1.type = 'sine'; o1.frequency.value = 110; o1.connect(master2);
-    var o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.value = 87; o2.connect(master2);
-    var lfo = c.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 0.8;
-    var lfoG = c.createGain(); lfoG.gain.value = 8;
-    lfo.connect(lfoG); lfoG.connect(o1.frequency); lfoG.connect(o2.frequency);
-    o1.start(); o2.start(); lfo.start();
-    o1.stop(c.currentTime + 3600); o2.stop(c.currentTime + 3600); lfo.stop(c.currentTime + 3600);
-    soundNodes.osc = [o1, o2];
-    soundNodes.gain = master2;
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '▶️ 血流';
-    saveSoundState();
-    return;
-  }
-
-  if (type === 'lofi' || type === 'piano') {
-    var isLofi = type === 'lofi';
-    var step = 0;
-    var notes = isLofi ? [60,62,64,65,67,69,71,72] : [60,64,67,72,67,64];
-    var mg = c.createGain(); mg.gain.value = soundVolume * 0.25; mg.connect(c.destination);
-    function playChord() {
-      if (!isSoundPlaying || (currentSoundType !== 'lofi' && currentSoundType !== 'piano')) return;
-      var chord = isLofi ?
-        [notes[step % notes.length], notes[(step+2)%notes.length], notes[(step+4)%notes.length]] :
-        [notes[step % notes.length], notes[(step+1)%notes.length]+4, notes[(step+2)%notes.length]+7];
-      var dur = isLofi ? 0.4 : 0.6;
-      var bufSize = Math.floor(c.sampleRate * dur);
-      var buf = c.createBuffer(1, bufSize, c.sampleRate);
-      var data = buf.getChannelData(0);
-      for (var i = 0; i < bufSize; i++) {
-        var t = i / c.sampleRate;
-        var val = 0;
-        chord.forEach(function(freq, idx) {
-          var decay = Math.exp(-t * 1.5);
-          var amp = 0.15 / (idx + 1);
-          val += amp * decay * Math.sin(2 * Math.PI * 440 * Math.pow(2, (freq-69)/12) * t);
-        });
-        data[i] = Math.max(-1, Math.min(1, val));
-      }
-      var src = c.createBufferSource();
-      src.buffer = buf;
-      src.connect(mg);
-      src.start();
-      step++;
-      var interval = isLofi ? 800 : 1200;
-      soundTimerId = setTimeout(playChord, interval + Math.random() * 200);
-    }
-    soundNodes.gain = mg;
-    var statusEl = document.getElementById('sidebarStatus');
-    if (statusEl) statusEl.textContent = '▶️ ' + (isLofi ? '🎵Lofi' : '🎹钢琴');
-    setTimeout(playChord, 300);
-    saveSoundState();
-    return;
-  }
-
-  var statusEl = document.getElementById('sidebarStatus');
-  if (statusEl) statusEl.textContent = '▶️ ' + type;
-  saveSoundState();
+  // 未知类型兜底
+  isSoundPlaying = false; currentSoundType = '';
+  updateSoundButtons('');
 }
 
 function setSoundVolume(val) {
@@ -24193,6 +23964,8 @@ function setSoundVolume(val) {
   var label = document.getElementById('sidebarVolumeLabel');
   if (label) label.textContent = Math.round(val) + '%';
   if (customSoundGain) customSoundGain.gain.value = soundVolume * 0.5;
+  if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
+  if (soundAudio) { try { soundAudio.volume = soundVolume; } catch(e) {} }
   saveSoundState();
 }
 
@@ -24948,8 +24721,16 @@ document.addEventListener('visibilitychange', function() {
   try {
     if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying && currentSoundType) {
       var t = currentSoundType;
-      isSoundPlaying = false; currentSoundType = '';
-      playSound(t);   // playSound 内部会 getSoundContext(true) 完成 resume
+      if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
+        // 真实录音：切后台本来就继续播；被系统暂停时才续播（不要重建，避免从头开始）
+        if (soundAudio && soundAudioType === t && soundAudio.paused) {
+          var pr = soundAudio.play();
+          if (pr && typeof pr.catch === 'function') pr.catch(function(){});
+        }
+      } else {
+        isSoundPlaying = false; currentSoundType = '';
+        playSound(t);   // 番茄钟：playSound 内部会 getSoundContext(true) 完成 resume
+      }
     }
   } catch(e) {}
 });
@@ -24960,8 +24741,15 @@ document.addEventListener('pageshow', function() {
   try {
     if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying && currentSoundType) {
       var t = currentSoundType;
-      isSoundPlaying = false; currentSoundType = '';
-      playSound(t);
+      if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
+        if (soundAudio && soundAudioType === t && soundAudio.paused) {
+          var pr = soundAudio.play();
+          if (pr && typeof pr.catch === 'function') pr.catch(function(){});
+        }
+      } else {
+        isSoundPlaying = false; currentSoundType = '';
+        playSound(t);
+      }
     }
   } catch(e) {}
 });
