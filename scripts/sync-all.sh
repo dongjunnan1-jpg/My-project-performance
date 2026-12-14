@@ -42,7 +42,24 @@ say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 bad() { printf '  \033[31m✗\033[0m %s\n' "$*"; }
 sha_file() { shasum -a 256 "$1" | cut -d' ' -f1; }
-sha_url()  { curl -sS --max-time 120 --retry 2 "$1?v=$(date +%s)" | shasum -a 256 | cut -d' ' -f1; }
+sha_url()  {
+  # [2026-12-15] 大文件（6.7MB 字体）+ 偶发 SSL 断连：失败不输出内容（调用方按空值判不一致），并自动重试
+  curl -fsSL --max-time 180 --retry 4 --retry-delay 2 --retry-all-errors "$1?v=$(date +%s)" 2>/dev/null | shasum -a 256 | cut -d' ' -f1 || true
+}
+# 上传单个文件，最多试 3 次（tcb 偶尔报 hosting_deploy_failed / 超时，重试即过）
+upload_one() {
+  local d="$1" f="$2" out="" attempt=0
+  while [ "$attempt" -lt 3 ]; do
+    attempt=$((attempt+1))
+    out="$(timeout 420 tcb -e "$ENV_ID" hosting deploy "$f" "$d/$f" --json 2>&1)"
+    if printf '%s' "$out" | grep -q '"successCount": 1' && ! printf '%s' "$out" | grep -q '"error"'; then
+      return 0
+    fi
+    [ "$attempt" -lt 3 ] && sleep $((attempt*3))
+  done
+  printf '%s' "$out" | tr -d '\n' | tail -c 300 >&2
+  return 1
+}
 
 LOCAL_SHA="$(sha_file "$FILE")"
 say "本地"
@@ -119,11 +136,11 @@ if [ "$CHECK_ONLY" = 0 ]; then
       #      CLI 直接报 "No valid identity found"；
       #   ② cloudPath 要写全 `目录/index.html`，只给目录名时行为不稳。
       #   另外不能只 grep successCount —— CLI 的失败返回里也可能带这个字段。
-      out="$(timeout 300 tcb -e "$ENV_ID" hosting deploy "$f" "$d/$f" --json 2>&1)"
-      if printf '%s' "$out" | grep -q '"successCount": 1' && ! printf '%s' "$out" | grep -q '"error"'; then
+      #   [2026-12-15] 大文件上传偶发 hosting_deploy_failed/timeout ⇒ 交给 upload_one 重试。
+      if upload_one "$d" "$f"; then
         ok "$d/$f 已上传（真假仍以末尾哈希核对为准）"
       else
-        bad "$d/$f 上传失败：$(printf '%s' "$out" | tr -d '\n' | tail -c 300)"
+        bad "$d/$f 上传失败（重试 3 次仍失败）"
       fi
     done
   done
@@ -176,8 +193,12 @@ done
 for f in "${EXTRA_FILES[@]}"; do
   ls="$(sha_file "$f")"
   for base in "${BASE_URLS[@]}"; do
-    h="$(sha_url "${base}${f}")"
-    if [ "$h" = "$ls" ]; then ok "线上资产一致 ${base}${f}"; else bad "线上资产不一致 ${base}${f}（$h）"; FAIL=1; fi
+    h="$(sha_url "${base}${f}" || true)"
+    if [ -n "$h" ] && [ "$h" = "$ls" ]; then
+      ok "线上资产一致 ${base}${f}"
+    else
+      bad "线上资产不一致 ${base}${f}（${h:-读取失败}）"; FAIL=1
+    fi
   done
 done
 
