@@ -854,6 +854,11 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
    （马尔斯绿 / 蒂芙尼蓝 / 勃垦地红 / 普鲁士蓝 等都中招）。改为与「未选中=--text-muted、
    选中=--on-main」一致，且两态都不再压不透明度 —— 半透明会按底色二次混色，小字号最先糊掉。 */
 .module-btn.active .count { color: var(--on-main); opacity: 1; }
+/* [UI 2026-12-14] 模块按钮第三行「正确率」：口径＝该模块在当前筛选范围内的 正确数/已做数，
+   未做过的模块显示「正确率 —」而不是 0%（与 #zoneAccuracy 的「不显示凭空 0」一致）。
+   颜色沿用 --text-muted 实色（不压 opacity），与 .count 同一对比度基准。 */
+.module-btn .rate { display: block; font-weight: normal; font-size: 10px; color: var(--text-muted); opacity: 1; margin-top: 1px; white-space: nowrap; }
+.module-btn.active .rate { color: var(--on-main); opacity: 1; }
 
 /* 上传区 */
 .upload-zone { background: #fff; border: 2px dashed var(--mid); border-radius: 14px; padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow); display:flex; gap:12px; flex-wrap:wrap; align-items:center; position: relative; z-index: 1; }
@@ -11309,12 +11314,39 @@ function renderModuleBar(){
     });
     moduleBar.innerHTML = html;
   } else {
+    /* [UI 2026-12-14] 模块按钮同时给出「该模块在当前筛选范围内」的正确率。
+       口径与 #zoneAccuracy 完全一致：分子 = isAnsweredCorrect===true，分母 = 有 _answered 的题；
+       未做过的模块显示「—」，不写 0%（视图未建/无作答时 0% 会被误读成「全错」）。 */
+    var modStat = {};
+    /* _answered 只在「快照命中 → refreshAnsweredCache」或作答时回填；分区视图首次构建
+       （以及 dropSnapshot 后重建）拿到的是未水合的记录 ⇒ 直接读 db[zone][fileId].answered 兜底，
+       否则首帧模块正确率会全显示「—」。临时赋值只为复用 isAnsweredCorrect 的判分口径，用完还原。 */
+    var _zoneDb = db[activeZone] || {};
     qs.forEach(function(q) {
       var m = qzModuleOfBar(q) || '未分类';
       if (!counts[m]) counts[m] = 0;
       counts[m]++;
+      var st = modStat[m] || (modStat[m] = { done: 0, corr: 0 });
+      var a = q._answered;
+      if (a === undefined || a === null) {
+        var f = q._fileId ? _zoneDb[q._fileId] : null;
+        if (f && f.answered) a = f.answered[q._key];
+      }
+      if (a !== undefined && a !== null) {
+        st.done++;
+        var prev = q._answered;
+        q._answered = a;
+        if (isAnsweredCorrect(q) === true) st.corr++;
+        q._answered = prev;
+      }
     });
-    var html = '<button class="module-btn ' + (filterState.module === 'all' ? 'active' : '') + '" data-module="all">📂 全部<span class="count">' + counts.all + ' 题</span></button>';
+    var rateOf = function(st) {
+      if (!st || !st.done) return '<span class="rate">正确率 —</span>';
+      return '<span class="rate">正确率 ' + (st.corr / st.done * 100).toFixed(1) + '%</span>';
+    };
+    var allStat = { done: 0, corr: 0 };
+    Object.keys(modStat).forEach(function(k) { allStat.done += modStat[k].done; allStat.corr += modStat[k].corr; });
+    var html = '<button class="module-btn ' + (filterState.module === 'all' ? 'active' : '') + '" data-module="all">📂 全部<span class="count">' + counts.all + ' 题</span>' + rateOf(allStat) + '</button>';
     // [公基 20261029] 公基的模块是「法律/政治/公文/时政…」这类学科大类，
     //   行测六模块（MODS）的固定顺序对它没有意义（会把 43 题的「数量关系」排到 3127 题的「法律」前面），
     //   所以公基分区直接按题数降序，「未分类」永远垫底。其余分区保持原有顺序不变。
@@ -11335,7 +11367,7 @@ function renderModuleBar(){
     }
     orderedModules.forEach(function(m) {
       if (counts[m] && counts[m] > 0) {
-        html += '<button class="module-btn ' + (filterState.module === m ? 'active' : '') + '" data-module="' + m + '">' + m + '<span class="count">' + counts[m] + ' 题</span></button>';
+        html += '<button class="module-btn ' + (filterState.module === m ? 'active' : '') + '" data-module="' + m + '">' + m + '<span class="count">' + counts[m] + ' 题</span>' + rateOf(modStat[m]) + '</button>';
       }
     });
     moduleBar.innerHTML = html;
@@ -26120,7 +26152,18 @@ document.addEventListener('pageshow', function() {
   function examFetchQuestions(mode,module){var config=EXAM_CONFIG[mode],sources=config.moduleSources[module]||[],pool=[];sources.forEach(function(zone){examAllQuestions(zone).forEach(function(q){var options=getOptions(q);if(!options||!options.length)return;if(!examMatchModule(q,module))return;if(module==='政治理论'&&(zone==='gk'||zone==='sy')){var year=q._examYear||0;if(year>0&&(year<2025||year>2026))return;}pool.push(q);});});var seen={};pool=pool.filter(function(q){if(seen[q._key])return false;seen[q._key]=true;return true;});pool.sort(function(a,b){var yearA=a._examYear||0,yearB=b._examYear||0;if(yearA!==yearB)return yearB-yearA;var keyA=a._fileId+'_'+String(a._qi).padStart(5,'0');var keyB=b._fileId+'_'+String(b._qi).padStart(5,'0');return keyA.localeCompare(keyB);});return pool;}
   function examGetPool(mode,module){return examFetchQuestions(mode,module);}
   function examBalanced(pool,count,history){var available=pool.filter(function(q){return history.indexOf(q._key)<0;}),groups={};if(!available.length)available=pool.slice();if(!available.length)return [];available.forEach(function(q){var year=q._examYear||0;if(!groups[year])groups[year]=[];groups[year].push(q);});var years=Object.keys(groups).map(Number).sort(function(a,b){return b-a;});years.forEach(function(year){shuffle(groups[year]);});var output=[],yearIdx=0,maxIter=available.length*2,iter=0;while(output.length<count&&output.length<available.length&&iter<maxIter&&years.length){iter++;var year=years[yearIdx%years.length],group=groups[year];if(group&&group.length){output.push(group.pop());yearIdx++;}else{var idx=years.indexOf(year);if(idx>=0)years.splice(idx,1);if(yearIdx>=years.length)yearIdx=0;}}return output;}
-  function getQuestionScore(mode,q){var module=examQuestionModule(q),subType=examQuestionSubType(q);if(mode==='gk'){if(module==='判断推理')return ({'图形推理':0.6,'定义判断':0.8,'类比推理':0.6,'逻辑判断':0.8}[subType]||0.7);return ({'政治理论':0.8,'常识判断':0.6,'言语理解':0.8,'数量关系':0.85,'资料分析':0.8}[module]||0.7);}if(mode==='sy'){if(module==='判断推理')return ({'图形推理':1.2,'定义判断':1.4,'类比推理':1.2,'逻辑判断':1.8,'综合判断推理':1.8}[subType]||1.4);return ({'常识判断':1,'言语理解':1.6,'数量关系':2,'资料分析':2}[module]||1.4);}return 0.8;}
+  /* [EXAM-SCORE 2026-12-14] 用户定口径②：重排分值表，使每套卷「全对 = 声明满分」。
+     旧表按单题估分（gk 判断推理 0.6/0.8 分档），卷面合计与 fullScore 对不上：
+     gk 97.50/100、lk 96.00/100、sy 151.20/150（sy 全对能超满分）。
+     新口径：先给每个模块定「模块总分」（Σ 严格等于 EXAM_CONFIG[mode].fullScore），
+     再把模块总分按「配置题数」均分到每题 ⇒ 模块满分可预期、卷面合计恒等于声明满分。
+     代价：模块内子类不再差异化计价（原图推 0.6 / 定义 0.8），换来加总精确与可维护。 */
+  var EXAM_MODULE_POINTS={
+    gk:{'政治理论':12,'常识判断':7.5,'言语理解':24,'数量关系':8.5,'判断推理':28,'资料分析':20},
+    lk:{'政治理论':8,'常识判断':12,'言语理解':30,'数量关系':10,'判断推理':25,'资料分析':15},
+    sy:{'常识判断':20,'言语理解':35,'数量关系':16,'判断推理':50,'资料分析':29}
+  };
+  function getQuestionScore(mode,q){var table=EXAM_MODULE_POINTS[mode],config=EXAM_CONFIG[mode];if(!table||!config)return 0;var module=examQuestionModule(q);var full=Number(table[module]);var count=Number((config.modules||{})[module]);if(!full||!count)return 0;return full/count;}
   function examCorrectLetters(q){return normalizeAnswerLetters(getCorrectLetter(q));}
   function examOptions(q){return getOptions(q);}
   function examOptionText(option){if(option===undefined||option===null)return '';if(typeof option!=='object')return String(option);return String(option.text||option.content||option.value||option.label||option.name||'');}
@@ -26601,6 +26644,15 @@ isAnsweredCorrect = function(item){
   if(!item) return null;
   var a = item._answered;
   if(a === undefined || a === null) return null;
+  /* [JUDGE-FIX 2026-12-14] 视图记录（_view=1）不携带 options 数组 ⇒ getOptions(记录) 恒为空，
+     旧代码会把每一道选项题都送进「判断题」分支：correctAnswer='A' 被 /^A$/ 认成「对」，
+     于是答对的选项题判 false —— 分区/模块/题头正确率被系统性低估（实测答对仍显示 0.0%）。
+     记录在构建期已把正确字母存成 _qzCorrectRaw、判断题答案存成 _qzJudge，按标量路由：
+     有 _qzJudge 的才是判断题，其余一律回原判分函数比对字母。 */
+  if(item._view === 1){
+    if(item._qzJudge === '对' || item._qzJudge === '错') return String(a).trim() === item._qzJudge;
+    return _origIsAnsweredCorrect(item);
+  }
   var opts;
   try{ opts = getOptions(item); }catch(e){ opts = []; }
   if(!opts || !opts.length){
