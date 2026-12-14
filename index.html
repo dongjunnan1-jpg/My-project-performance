@@ -854,11 +854,6 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
    （马尔斯绿 / 蒂芙尼蓝 / 勃垦地红 / 普鲁士蓝 等都中招）。改为与「未选中=--text-muted、
    选中=--on-main」一致，且两态都不再压不透明度 —— 半透明会按底色二次混色，小字号最先糊掉。 */
 .module-btn.active .count { color: var(--on-main); opacity: 1; }
-/* [UI 2026-12-14] 模块按钮第三行「正确率」：口径＝该模块在当前筛选范围内的 正确数/已做数，
-   未做过的模块显示「正确率 —」而不是 0%（与 #zoneAccuracy 的「不显示凭空 0」一致）。
-   颜色沿用 --text-muted 实色（不压 opacity），与 .count 同一对比度基准。 */
-.module-btn .rate { display: block; font-weight: normal; font-size: 10px; color: var(--text-muted); opacity: 1; margin-top: 1px; white-space: nowrap; }
-.module-btn.active .rate { color: var(--on-main); opacity: 1; }
 
 /* 上传区 */
 .upload-zone { background: #fff; border: 2px dashed var(--mid); border-radius: 14px; padding: 18px; margin-bottom: 14px; box-shadow: var(--shadow); display:flex; gap:12px; flex-wrap:wrap; align-items:center; position: relative; z-index: 1; }
@@ -3015,11 +3010,19 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
 /* ====== 做题统计卡片（番茄钟下方 · 按大模块） 2026-12-01 ====== */
 #sidebarDoneCard { background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.06); border-radius:8px; padding:10px 12px; margin-bottom:14px; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
 #sidebarDoneRows { display:flex; flex-direction:column; gap:7px; max-height:230px; overflow-y:auto; overscroll-behavior:contain; }
-.sd-row { display:grid; grid-template-columns:64px 1fr 56px; align-items:center; gap:8px; }
+/* [UI 2026-12-15] 每行四列：模块名 | 条 | 题数 | 正确率（行内，不换行）。
+   抽屉内容宽约 240-260px：62+50+40+3×6=170，条至少还有 70px 可用；
+   minmax(0,1fr) 让长模块名只挤自己那格，不会把正确率顶到第二行。 */
+.sd-row { display:grid; grid-template-columns:62px minmax(0,1fr) 50px 40px; align-items:center; gap:6px; }
 .sd-name { font-size:10.5px; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .sd-bar { height:5px; border-radius:3px; background:rgba(255,255,255,0.08); overflow:hidden; }
 .sd-fill { height:100%; border-radius:3px; width:0; transition:width .5s cubic-bezier(0.22,1,0.36,1); }
 .sd-num { font-size:11px; font-weight:bold; font-variant-numeric:tabular-nums; color:#e2e8f0; text-align:right; line-height:1; }
+.sd-rate { font-size:10px; font-weight:600; font-variant-numeric:tabular-nums; color:#94a3b8; text-align:right; line-height:1; white-space:nowrap; }
+.sd-rate.hi { color:#4ade80; }
+.sd-rate.mid { color:#fbbf24; }
+.sd-rate.lo { color:#f87171; }
+.sd-rate.na { color:#64748b; font-weight:400; }
 .sd-empty { font-size:10.5px; color:#64748b; text-align:center; padding:8px 0; }
 #sidebarDoneTotal { font-size:10px; color:#94a3b8; margin-bottom:8px; font-variant-numeric:tabular-nums; }
 .pomodoro-title { font-size:11px; color:#94a3b8; font-weight:600; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px; }
@@ -6531,6 +6534,10 @@ function saveQuestionState(zone, fileId, key, value){
   if(!f.answered || typeof f.answered!=='object') f.answered = {};
   f.answered[key] = value;
   markAnswerStateChanged();   /* [FIX 2026-11-08] 答题状态变了 ⇒ 分面计数缓存必须失效 */
+  /* [UI 2026-12-15] 顺手记下这道题的对错（侧边栏「做题统计」的每模块正确率要用）。
+     此刻正文必在内存（作答一定发生在已加载的文件上）⇒ 零额外读盘；
+     算不出（题位为空/非客观题）记进 miss，侧栏不再为它读一次正文。失败绝不能影响落盘。 */
+  try{ accRecordAnswer(zone, fileId, key, value); }catch(e){}
   return saveQuestionStates(zone, fileId, f.answered);
 }
 // 单题撤销（考试模式取消选择用）
@@ -6539,6 +6546,7 @@ function removeQuestionState(zone, fileId, key){
   if(!f) return Promise.resolve(false);
   if(f.answered && typeof f.answered==='object') delete f.answered[key];
   markAnswerStateChanged();
+  try{ accForgetAnswer(zone, key); }catch(e){}   /* [UI 2026-12-15] 撤销作答 ⇒ 正确率统计同步作废 */
   return saveQuestionStates(zone, fileId, f.answered || {});
 }
 // 删除整个 file 的 state（迁移回滚 / 测试用；删掉后下次会重新从 file.answered 派生）
@@ -11314,39 +11322,12 @@ function renderModuleBar(){
     });
     moduleBar.innerHTML = html;
   } else {
-    /* [UI 2026-12-14] 模块按钮同时给出「该模块在当前筛选范围内」的正确率。
-       口径与 #zoneAccuracy 完全一致：分子 = isAnsweredCorrect===true，分母 = 有 _answered 的题；
-       未做过的模块显示「—」，不写 0%（视图未建/无作答时 0% 会被误读成「全错」）。 */
-    var modStat = {};
-    /* _answered 只在「快照命中 → refreshAnsweredCache」或作答时回填；分区视图首次构建
-       （以及 dropSnapshot 后重建）拿到的是未水合的记录 ⇒ 直接读 db[zone][fileId].answered 兜底，
-       否则首帧模块正确率会全显示「—」。临时赋值只为复用 isAnsweredCorrect 的判分口径，用完还原。 */
-    var _zoneDb = db[activeZone] || {};
     qs.forEach(function(q) {
       var m = qzModuleOfBar(q) || '未分类';
       if (!counts[m]) counts[m] = 0;
       counts[m]++;
-      var st = modStat[m] || (modStat[m] = { done: 0, corr: 0 });
-      var a = q._answered;
-      if (a === undefined || a === null) {
-        var f = q._fileId ? _zoneDb[q._fileId] : null;
-        if (f && f.answered) a = f.answered[q._key];
-      }
-      if (a !== undefined && a !== null) {
-        st.done++;
-        var prev = q._answered;
-        q._answered = a;
-        if (isAnsweredCorrect(q) === true) st.corr++;
-        q._answered = prev;
-      }
     });
-    var rateOf = function(st) {
-      if (!st || !st.done) return '<span class="rate">正确率 —</span>';
-      return '<span class="rate">正确率 ' + (st.corr / st.done * 100).toFixed(1) + '%</span>';
-    };
-    var allStat = { done: 0, corr: 0 };
-    Object.keys(modStat).forEach(function(k) { allStat.done += modStat[k].done; allStat.corr += modStat[k].corr; });
-    var html = '<button class="module-btn ' + (filterState.module === 'all' ? 'active' : '') + '" data-module="all">📂 全部<span class="count">' + counts.all + ' 题</span>' + rateOf(allStat) + '</button>';
+    var html = '<button class="module-btn ' + (filterState.module === 'all' ? 'active' : '') + '" data-module="all">📂 全部<span class="count">' + counts.all + ' 题</span></button>';
     // [公基 20261029] 公基的模块是「法律/政治/公文/时政…」这类学科大类，
     //   行测六模块（MODS）的固定顺序对它没有意义（会把 43 题的「数量关系」排到 3127 题的「法律」前面），
     //   所以公基分区直接按题数降序，「未分类」永远垫底。其余分区保持原有顺序不变。
@@ -11367,7 +11348,7 @@ function renderModuleBar(){
     }
     orderedModules.forEach(function(m) {
       if (counts[m] && counts[m] > 0) {
-        html += '<button class="module-btn ' + (filterState.module === m ? 'active' : '') + '" data-module="' + m + '">' + m + '<span class="count">' + counts[m] + ' 题</span>' + rateOf(modStat[m]) + '</button>';
+        html += '<button class="module-btn ' + (filterState.module === m ? 'active' : '') + '" data-module="' + m + '">' + m + '<span class="count">' + counts[m] + ' 题</span></button>';
       }
     });
     moduleBar.innerHTML = html;
@@ -23443,7 +23424,7 @@ function setupPomodoroCard(){
 //      META_INCLUDE_SEARCH_TEXT=false 所以 meta 很轻），只对「做过题的文件」读
 // ============================================================
 var _doneStatsStamp = 0;          // markAnswersDirty / saveNote 时 +1，触发重算
-var _doneStatsCache = null;       // { stamp, rows:[{name,count,color}], total }
+var _doneStatsCache = null;       // { stamp, stats:{ byMod:{name:{done,ok,bad}}, total, pending } }
 var DONE_MODULE_COLORS = {
   '常识判断':'#34d399', '政治理论':'#f87171', '言语理解':'#60a5fa', '数量关系':'#f59e0b',
   '判断推理':'#a78bfa', '资料分析':'#38bdf8', '公基':'#818cf8', '事业单位':'#facc15',
@@ -23461,12 +23442,67 @@ function doneModuleColor(name, idx){
   return DONE_MODULE_COLORS[name] || DONE_FALLBACK_COLORS[idx % DONE_FALLBACK_COLORS.length];
 }
 
+/* ====== [UI 2026-12-15] 侧边栏「做题统计」每模块正确率：数据来源与口径 ======
+   口径与 #zoneAccuracy 同源：分子 = isAnsweredCorrect()===true，分母 = 有作答的题（判得出对错的）。
+   对错从哪来（按代价从低到高，三条互补，结果同源同判分函数）：
+     ① 正文在内存（正在做的文件）→ 直接拿题对象判分，零额外读盘；
+     ② 作答落盘那一刻（saveQuestionState / removeQuestionState）→ 顺手记下该 key 的对错；
+     ③ 轻量壳 + 历史作答 → 打开侧栏时按文件 idbGet 原始正文现算：**只读**，
+        不走 loadQuestionFile（那会 hydrate、还可能写 state），算完立即丢引用，逐文件让出主线程。
+   存储只在内存（会话级）：_accFlags[zone][key]=1|0；_accMiss[zone][key]=1 表示该题位判不出
+   （空位 / 非客观题），记下后不再重试。刷新页面重建一次，第二次起零读盘。 */
+var _accFlags = {}, _accMiss = {};
+function _accFlagMap(zone){ return _accFlags[zone] || (_accFlags[zone] = {}); }
+function _accMissMap(zone){ return _accMiss[zone] || (_accMiss[zone] = {}); }
+// 用「完整题对象 + 某个作答值」判一次对错；1=对 0=错 null=判不出。
+//   isAnsweredCorrect 是唯一判分入口（多选 / 判断题 / 状态包装层都在里面），此处不另写比较。
+function accCorrectOfFile(file, key, value){
+  if(!file || !Array.isArray(file.questions)) return null;
+  var mm = /_q(\d+)$/.exec(String(key));
+  if(!mm) return null;
+  var q = file.questions[+mm[1]];
+  if(!q || typeof q !== 'object') return null;
+  var had = Object.prototype.hasOwnProperty.call(q, '_answered');
+  var prev = q._answered;
+  q._answered = value;
+  var ok = null;
+  try{ ok = isAnsweredCorrect(q); }catch(e){ ok = null; }
+  if(had){ q._answered = prev; } else { try{ delete q._answered; }catch(e){ q._answered = undefined; } }
+  return ok === true ? 1 : (ok === false ? 0 : null);
+}
+// 作答写入时记录对错（正文不在手就留给侧栏扫描，绝不为了统计去加载正文）
+function accRecordAnswer(zone, fileId, key, value){
+  var f = db[zone] && db[zone][String(fileId)];
+  if(!f || !Array.isArray(f.questions)) return;
+  var fl = accCorrectOfFile(f, key, value);
+  if(fl === null) _accMissMap(zone)[key] = 1;
+  else _accFlagMap(zone)[key] = fl;
+}
+function accForgetAnswer(zone, key){
+  try{ delete _accFlagMap(zone)[key]; }catch(e){}
+  try{ delete _accMissMap(zone)[key]; }catch(e){}
+}
+
 async function computeDoneStats(){
+  /* [UI 2026-12-15] 聚合结构从「只有题数」升级为 { done, ok, bad }：
+     done = 已做题数（行内那个数字，口径不变）；ok / bad = 判得出对错的题里对 / 错的题数。
+     正确率 = ok/(ok+bad)，而不是 ok/done —— 历史作答还没算出来的那部分只进 done、
+     不进分母，避免「算到一半」时把正确率稀释成一个假的低值。 */
   var byMod = {};
-  function add(name, n){
-    if(!n) return;
-    name = name || '其他';
-    byMod[name] = (byMod[name] || 0) + n;
+  function slot(name){ name = name || '其他'; return byMod[name] || (byMod[name] = { done:0, ok:0, bad:0 }); }
+  function addFlag(name, flag){
+    var s = slot(name); s.done++;
+    if(flag === 1) s.ok++; else if(flag === 0) s.bad++;
+  }
+  function addOnly(name, n){ if(n) slot(name).done += n; }
+
+  // 待算正确率的文件（按文件聚合，一次正文读取覆盖该文件所有历史作答）
+  var pending = [], pendingBy = {};
+  function pendingPush(zone, fid, key, value, name){
+    var id = zone + ':' + fid;
+    var p = pendingBy[id];
+    if(!p){ p = pendingBy[id] = { zone:zone, fid:fid, items:[] }; pending.push(p); }
+    p.items.push({ key:key, value:value, name:name });
   }
 
   // 申论/综应：笔记非空即「已练」，整区一档（与掌握度口径一致）
@@ -23485,13 +23521,15 @@ async function computeDoneStats(){
     }
     return c;
   }
-  byMod['申论'] = countNotesInZone('sl') || undefined;
-  byMod['综应'] = countNotesInZone('zy') || undefined;
+  // 申论/综应是主观题（没有标准对错），只给题数、不给正确率
+  addOnly('申论', countNotesInZone('sl'));
+  addOnly('综应', countNotesInZone('zy'));
 
   for(var zi=0; zi<ZONE_IDS.length; zi++){
     var zone = ZONE_IDS[zi];
     if(zone==='sl' || zone==='zy') continue;    // 上面已按笔记口径处理
     var list = index[zone] || [];
+    var zoneFlags = _accFlags[zone], zoneMiss = _accMiss[zone];
     for(var mi=0; mi<list.length; mi++){
       var m = list[mi];
       var f = db[zone] ? db[zone][m.id] : null;
@@ -23504,59 +23542,119 @@ async function computeDoneStats(){
       }
       if(!keys.length) continue;
       if(f && f[BODY_SHELL_MARK]!==true && Array.isArray(f.questions)){
-        // ① 正文在内存：逐题精确归属
+        // ① 正文在内存：逐题精确归属 + 就地判分（零额外读盘）
         for(var ki=0; ki<keys.length; ki++){
-          var mm2 = /_q(\d+)$/.exec(keys[ki]);
+          var kk = keys[ki];
+          var mm2 = /_q(\d+)$/.exec(kk);
           var q = mm2 ? f.questions[+mm2[1]] : null;
-          add(doneModuleNorm(q && (q.bigCategory || q.category), zone), 1);
+          var name1 = doneModuleNorm(q && (q.bigCategory || q.category), zone);
+          var fl = accCorrectOfFile(f, kk, f.answered[kk]);
+          if(fl === null) _accMissMap(zone)[kk] = 1;
+          else _accFlagMap(zone)[kk] = fl;
+          addFlag(name1, fl);
         }
       } else {
         // ② 壳：先读 meta 索引逐键归属（items 里存有 进度键→模块 映射，meta 很轻；
         //    只对做过的文件读）。注意 index.module 是「文件多数科目」，混合卷
         //    （如模考）不能整文件归入，否则会把所有答案记到同一个模块名下。
         // ③ meta 缺失/读取失败才退回文件级模块（单一科目文件此时仍准确）。
-        var done = false;
+        var k2m = null;
         try{
           var meta = await loadMetaIndex(zone, m.id);
           if(meta && Array.isArray(meta.items) && meta.items.length){
-            var kmap = {};
-            meta.items.forEach(function(it){ kmap[it.k] = it.m; });
-            for(var ki3=0; ki3<keys.length; ki3++){
-              add(doneModuleNorm(kmap[keys[ki3]], zone), 1);
-            }
-            done = true;
+            k2m = {};
+            meta.items.forEach(function(it){ k2m[it.k] = it.m; });
           }
         }catch(e){}
-        if(!done) add(doneModuleNorm(m.module, zone), keys.length);
+        for(var ki3=0; ki3<keys.length; ki3++){
+          var kk3 = keys[ki3];
+          var name3 = doneModuleNorm(k2m ? k2m[kk3] : m.module, zone);
+          var fl3 = zoneFlags ? zoneFlags[kk3] : undefined;
+          if(fl3 === undefined && !(zoneMiss && zoneMiss[kk3])){
+            pendingPush(zone, String(m.id), kk3, f.answered[kk3], name3);
+          }
+          addFlag(name3, fl3);
+        }
       }
     }
   }
-  var rows = [], total = 0, fi = 0;
-  Object.keys(byMod).forEach(function(name){
-    var c = byMod[name]; if(!c) return;
-    total += c; rows.push({ name:name, count:c, color:doneModuleColor(name, fi++) });
+  var total = 0;
+  Object.keys(byMod).forEach(function(name){ total += byMod[name].done; });
+  return { byMod:byMod, total:total, pending:pending };
+}
+
+/* 把 pending 里的历史作答补齐对错：逐文件只读原始正文（idbGet 'file:<zone>:<fid>'）。
+   刻意不走 loadQuestionFile —— 那个入口会 hydrate state，必要时还会补写一次 state
+   （迁移物化）。统计是只读旁路：不改盘、不让答案缓存失效、不占住正文。
+   每算完一个文件让出一次主线程并回调 onTick，让数字一格格长出来而不是卡住整张卡。 */
+async function fillDoneAccuracy(stats, onTick){
+  var list = (stats && stats.pending) || [];
+  if(!list.length) return false;
+  var changed = false;
+  for(var i=0; i<list.length; i++){
+    var p = list[i];
+    var raw = null;
+    try{ raw = await idbGet('file:' + p.zone + ':' + p.fid); }catch(e){ raw = null; }
+    var flags = _accFlagMap(p.zone), miss = _accMissMap(p.zone);
+    for(var k=0; k<p.items.length; k++){
+      var it = p.items[k];
+      var fl = raw ? accCorrectOfFile(raw, it.key, it.value) : null;
+      if(fl === null){ miss[it.key] = 1; continue; }
+      flags[it.key] = fl;
+      var s = stats.byMod[it.name];
+      if(s){ if(fl === 1) s.ok++; else s.bad++; changed = true; }
+    }
+    raw = null;                                   // 立刻丢引用：正文只活在本次循环里
+    if(onTick) onTick();
+    if(i < list.length - 1) await new Promise(function(r){ setTimeout(r, 0); });
+  }
+  return changed;
+}
+
+function doneStatsRows(stats){
+  var arr = [], fi = 0;
+  Object.keys(stats.byMod || {}).forEach(function(name){
+    var st = stats.byMod[name];
+    if(!st || !st.done) return;
+    arr.push({ name:name, count:st.done, ok:st.ok, bad:st.bad, color:doneModuleColor(name, fi++) });
   });
-  rows.sort(function(a,b){ return b.count - a.count; });
-  return { rows:rows, total:total };
+  arr.sort(function(a,b){ return b.count - a.count; });
+  return arr;
+}
+/* 正确率文案：只给百分比，不加「正确率」三个字 —— 标签会把单行撑成两行（用户明确要求不换行）。
+   分母 = 判得出对错的题（ok+bad）；一题都判不出（申论/综应、全空位）显示「—」，不写 0%
+   （0% 会被读成「全错」，与 #zoneAccuracy 的「不显示凭空 0」同一约定）。 */
+function doneRateCell(r){
+  var judged = r.ok + r.bad;
+  if(!judged) return { text:'—', cls:'sd-rate na' };
+  var pct = r.ok / judged * 100;
+  var cls = pct >= 80 ? 'hi' : (pct > 40 ? 'mid' : 'lo');
+  return { text: pct.toFixed(1) + '%', cls: 'sd-rate ' + cls };
 }
 
 function renderDoneStats(stats){
   var totalEl = document.getElementById('sidebarDoneTotal');
   var rowsEl = document.getElementById('sidebarDoneRows');
   if(!totalEl || !rowsEl) return;
-  if(!stats.rows.length){
+  var rows = doneStatsRows(stats);
+  if(!rows.length){
     totalEl.textContent = '全部分区 · 已做 0 题';
     rowsEl.innerHTML = '<div class="sd-empty">还没有做题记录，去题库里练几题吧</div>';
     return;
   }
-  totalEl.textContent = '全部分区 · 已做 ' + stats.total.toLocaleString('zh-CN') + ' 题';
-  var max = stats.rows[0].count;
-  rowsEl.innerHTML = stats.rows.map(function(r){
+  totalEl.textContent = '全部分区 · 已做 ' + (stats.total||0).toLocaleString('zh-CN') + ' 题';
+  var max = rows[0].count;
+  rowsEl.innerHTML = rows.map(function(r){
     var w = Math.max(4, Math.round(r.count / max * 100));
-    return '<div class="sd-row" title="'+r.name+'：'+r.count.toLocaleString('zh-CN')+' 题">'
+    var rate = doneRateCell(r);
+    var judged = r.ok + r.bad;
+    var tip = r.name + '：' + r.count.toLocaleString('zh-CN') + ' 题'
+      + (judged ? ' · 正确 ' + r.ok + ' 题 / 正确率 ' + rate.text : ' · 正确率 —（无客观作答）');
+    return '<div class="sd-row" title="'+tip+'">'
       + '<span class="sd-name">'+r.name+'</span>'
       + '<div class="sd-bar"><div class="sd-fill" style="width:'+w+'%;background:'+r.color+'"></div></div>'
       + '<span class="sd-num">'+r.count.toLocaleString('zh-CN')+'</span>'
+      + '<span class="'+rate.cls+'">'+rate.text+'</span>'
       + '</div>';
   }).join('');
 }
@@ -23573,7 +23671,16 @@ async function refreshSidebarDoneStats(){
   try{
     var stats = await computeDoneStats();
     _doneStatsCache = { stamp:_doneStatsStamp, stats:stats };
-    renderDoneStats(stats);
+    renderDoneStats(stats);                       // 先出题数（正确率先显示 —）
+    if(stats.pending && stats.pending.length){
+      // 历史作答的正确率是「只读补算」：逐文件读正文，边算边重画；作答变过（stamp 变了）就停，
+      // 交给下一次刷新按新数据重算，避免把旧结果画到新状态上。
+      var stamp = _doneStatsStamp;
+      await fillDoneAccuracy(stats, function(){
+        if(_doneStatsStamp === stamp) renderDoneStats(stats);
+      });
+      if(_doneStatsStamp === stamp) renderDoneStats(stats);
+    }
   }catch(e){
     var rowsEl = document.getElementById('sidebarDoneRows');
     if(rowsEl) rowsEl.innerHTML = '<div class="sd-empty">统计加载失败，重开侧边栏再试</div>';
