@@ -12,12 +12,14 @@ cd "$ROOT" || exit 1
 export PATH="/Users/helium/.workbuddy/binaries/node/cli-connector-packages/bin:$PATH"
 
 FILE="index.html"
-# [PDF 2026-12-15] 直接下载 PDF 的两个静态资产（dompdf.js 引擎 + Noto Serif SC 中文 TTF 子集）。
+# [PDF 2026-12-15] 直接下载 PDF 的静态资产（dompdf.js 引擎 + Noto Serif SC 中文 TTF 子集）。
+# [PDF 2026-12-15b] 字体换小（题库∪GB2312 子集 3MB×2，原 GBK 全集 6.7MB×2）+ 分段合并用的 pdf-lib。
 #   与 index.html 一起进 GitHub（file:// 打开时走 jsDelivr 兜底）和腾讯云（同源 ./vendor、./fonts）。
 EXTRA_FILES=(
   "vendor/dompdf-2.1.0.min.js"
-  "fonts/noto-serif-sc-regular-gbk.ttf"
-  "fonts/noto-serif-sc-bold-gbk.ttf"
+  "vendor/pdf-lib-1.17.1.min.js"
+  "fonts/noto-serif-sc-regular-sub.ttf"
+  "fonts/noto-serif-sc-bold-sub.ttf"
 )
 ALL_FILES=("$FILE" "${EXTRA_FILES[@]}")
 GH_REPO="dongjunnan1-jpg/My-project-performance"

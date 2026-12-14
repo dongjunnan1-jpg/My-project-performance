@@ -8,7 +8,7 @@
  *   点「导出 PDF」→ 选项框（附带答案 / 附带解析）→ 点「下载 PDF」→ 浏览器直接落盘一个 .pdf 文件，
  *   不再新开窗口、不再弹打印面板。排版仍是原 buildPdfDoc() / PDF_CSS 的 A4 讲义
  *   （封面只写分区名 + 共 N 题 + 日期；连续题号；双栏选项；✅ 正确答案；💡 解析；.sol 蓝条）。
- *   渲染：隐藏 iframe 按 182mm（687.87px）内容宽排好 → dompdf.js（WASM，纯前端）→ Blob → <a download>。
+ *   渲染：父文档里零尺寸裁剪容器（Shadow DOM 隔离 PDF_CSS）按 182mm（687.87px）内容宽排好 → dompdf.js（WASM，纯前端）→ Blob → <a download>。
  *
  * 断言：
  *   ① 控制栏按钮文案为「导出 PDF」，旧「打印」按钮已不存在；

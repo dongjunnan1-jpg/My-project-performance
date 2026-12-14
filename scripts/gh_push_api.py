@@ -92,9 +92,32 @@ def main():
     tree_sha = git("rev-parse", "%s:" % local_head).decode().strip()
     base_tree = git("rev-parse", "%s^:" % local_head).decode().strip()
 
+    # [PDF 2026-12-15b] base_tree 取父提交，GitHub trees API 要求把「相对父提交的全部变更」都带上
+    #   （包括被 git rm 的旧字体文件，sha 传 null 表示删除），否则算出的 tree 与本地 HEAD 不一致。
+    #   用 git diff-tree --raw 从 HEAD^ 到 HEAD 全量复刻，替换原来只传 --file 列表的做法。
+    diff_entries = []
+    raw = git("diff-tree", "-r", "--no-renames", "--raw", "%s^" % local_head, local_head).decode()
+    for line in raw.splitlines():
+        if not line.strip():
+            continue
+        meta_part, tab, path = line.partition("\t")
+        if not tab:
+            continue
+        parts = meta_part.split()
+        # :<oldmode> <newmode> <oldsha> <newsha> <status>
+        old_mode = parts[0].lstrip(":")
+        new_mode = parts[1]
+        new_sha = parts[3]
+        status = parts[4][0]
+        if status == "D":
+            diff_entries.append({"path": path, "mode": old_mode, "type": "blob", "sha": None})
+        else:
+            diff_entries.append({"path": path, "mode": new_mode, "type": "blob", "sha": new_sha})
+
     print("  本地 HEAD   %s" % local_head)
     for f, s, b in entry:
         print("  blob        %s (%s, %d bytes)" % (f, s, len(b)))
+    print("  变更条目    %d 个（含新增/修改/删除）" % len(diff_entries))
     print("  tree        %s" % tree_sha)
     print("  parent      %s" % parents[0])
 
@@ -102,8 +125,7 @@ def main():
         print("  --dry-run：未写入远端")
         return 0
 
-    # 1) blob
-    tree_list = []
+    # 1) blob（只上传仍存在的 --file；被删除的路径走 diff_entries 里的 sha=null）
     for f, blob_sha_f, blob_bytes_f in entry:
         got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
             "content": base64.b64encode(blob_bytes_f).decode("ascii"),
@@ -111,13 +133,14 @@ def main():
         }))["sha"]
         if got != blob_sha_f:
             raise RuntimeError("blob 不一致（%s）：远端 %s / 本地 %s" % (f, got, blob_sha_f))
-        tree_list.append({"path": f, "mode": "100644", "type": "blob", "sha": blob_sha_f})
     print("  ✓ blob 一致")
 
     # 2) tree
     got = json.loads(gh(["repos/%s/git/trees" % a.repo, "--method", "POST"], {
         "base_tree": base_tree,
-        "tree": tree_list,
+        "tree": diff_entries if diff_entries else [
+            {"path": f, "mode": "100644", "type": "blob", "sha": s} for f, s, _ in entry
+        ],
     }))["sha"]
     if got != tree_sha:
         raise RuntimeError("tree 不一致：远端 %s / 本地 %s" % (got, tree_sha))
