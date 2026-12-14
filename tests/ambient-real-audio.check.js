@@ -40,24 +40,28 @@ const EXPECT = [
   ['rain', '雨声'], ['forest', '森林'], ['campfire', '篝火'], ['waves', '海浪'],
   ['cafe', '咖啡馆'], ['keyboard', '键盘声'], ['white', '白噪音'], ['wind', '风声'],
 ];
+const FILE_OF = k => k === 'white' ? 'white.wav' : k + '.mp3';
 const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamboo', 'birds', 'chime', 'deepnight'];
 
 (async () => {
   // ① 静态检查：文件都在、是 MP3
   console.log('静态资源');
   for (const [key] of EXPECT) {
-    const f = path.join(SOUNDS_DIR, key + '.mp3');
+    const fn = FILE_OF(key);
+    const f = path.join(SOUNDS_DIR, fn);
     const exists = fs.existsSync(f);
     const size = exists ? fs.statSync(f).size : 0;
-    let isMp3 = false;
+    let isMp3 = false, isWav = false;
     if (exists) {
       const fd = fs.openSync(f, 'r');
-      const buf = Buffer.alloc(3);
-      fs.readSync(fd, buf, 0, 3, 0);
+      const buf = Buffer.alloc(12);
+      fs.readSync(fd, buf, 0, 12, 0);
       fs.closeSync(fd);
       isMp3 = (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) || (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0);
+      isWav = buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE';
     }
-    check('① sounds/' + key + '.mp3 存在且是 MP3', exists && size > 50000 && isMp3, exists ? (size + ' B, mp3=' + isMp3) : '缺失');
+    const fmtOk = key === 'white' ? isWav : isMp3;
+    check('① sounds/' + fn + ' 存在且格式正确（' + (key === 'white' ? 'WAV 无损' : 'MP3') + '）', exists && size > 50000 && fmtOk, exists ? (size + ' B, ok=' + fmtOk) : '缺失');
   }
 
   const b = await chromium.launch({ channel: 'chrome' });
@@ -162,7 +166,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     }));
     playResults[key] = r;
   }
-  const allOk = EXPECT.every(([k, n]) => playResults[k].type === k && playResults[k].file === k + '.mp3' && playResults[k].ct > 0.2 && playResults[k].paused === false && playResults[k].status === '▶️ ' + n && playResults[k].live === 1);
+  const allOk = EXPECT.every(([k, n]) => playResults[k].type === k && playResults[k].file === FILE_OF(k) && playResults[k].ct > 0.2 && playResults[k].paused === false && playResults[k].status === '▶️ ' + n && playResults[k].live === 1);
   check('⑥ 8 种环境音逐一点击都能出声且只有一个在播', allOk, JSON.stringify(Object.fromEntries(EXPECT.map(([k]) => [k, playResults[k].ct + 's/' + playResults[k].file]))));
 
   // ⑦ 停止播放按钮

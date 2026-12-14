@@ -23383,6 +23383,7 @@ var pomodoroElapsedSeconds = 0;
 /* [AUDIO 2026-12-15] 背景音从「代码模拟（振荡器/噪声）」换成真实录音环境音。
    音源：开源项目 Moodist（https://github.com/remvze/moodist，MIT；个别音效为 CC0 / Pixabay 授权，
    详见 sounds/NOTICE.md）。文件放在 ./sounds/，点哪个才加载哪个（不预加载）。
+   [HQ 2026-12-15] 全部采用 Moodist 原始文件（未重编码、未改响度），与官网音质一致；白噪音为原始无损 WAV。
    番茄钟提示音仍是 Web Audio（它是计时器，不是环境音）。 */
 var SOUND_TRACKS = {
   rain:     { name: '雨声',   file: 'sounds/rain.mp3' },
@@ -23391,7 +23392,7 @@ var SOUND_TRACKS = {
   waves:    { name: '海浪',   file: 'sounds/waves.mp3' },
   cafe:     { name: '咖啡馆', file: 'sounds/cafe.mp3' },
   keyboard: { name: '键盘声', file: 'sounds/keyboard.mp3' },
-  white:    { name: '白噪音', file: 'sounds/white.mp3' },
+  white:    { name: '白噪音', file: 'sounds/white.wav' },
   wind:     { name: '风声',   file: 'sounds/wind.mp3' }
 };
 var soundAudio = null;

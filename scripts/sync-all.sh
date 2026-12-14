@@ -20,7 +20,7 @@ EXTRA_FILES=(
   "sounds/waves.mp3"
   "sounds/cafe.mp3"
   "sounds/keyboard.mp3"
-  "sounds/white.mp3"
+  "sounds/white.wav"
   "sounds/wind.mp3"
   "sounds/NOTICE.md"
 )
