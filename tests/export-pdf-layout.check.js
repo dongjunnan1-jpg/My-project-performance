@@ -1,24 +1,24 @@
 /**
- * 回归：「导出 PDF」直接下载 —— 2026-12-15
+ * 回归：「打印」→「导出 PDF」排版页 —— 2026-12-09d
  *
  * 用户诉求：
- *   「我希望当前的 导出 pdf 自动弹出下载 pdf 而不是这样保存（打印面板），排版布局目前不要改动」
+ *   把控制栏里的「打印」改成「导出 PDF」；点了以后按**当前筛选出来的题目**一键排版成漂亮文件。
  *
  * 实现口径（本项目）：
- *   点「导出 PDF」→ 选项框（附带答案 / 附带解析）→ 点「下载 PDF」→ 浏览器直接落盘一个 .pdf 文件，
- *   不再新开窗口、不再弹打印面板。排版仍是原 buildPdfDoc() / PDF_CSS 的 A4 讲义
- *   （封面只写分区名 + 共 N 题 + 日期；连续题号；双栏选项；✅ 正确答案；💡 解析；.sol 蓝条）。
- *   渲染：父文档里零尺寸裁剪容器（Shadow DOM 隔离 PDF_CSS）按 182mm（687.87px）内容宽排好 → dompdf.js（WASM，纯前端）→ Blob → <a download>。
+ *   新窗口里生成一份独立 A4 讲义（封面信息 + 连续编号 + 双栏选项 + 正确答案 + 解析），
+ *   自动唤起打印面板，由浏览器「另存为 PDF」落成文件（文本可选中、体积小、不引第三方库）。
  *
  * 断言：
  *   ① 控制栏按钮文案为「导出 PDF」，旧「打印」按钮已不存在；
- *   ② 点按钮先弹选项框（此时无下载、无新窗口）；确认后触发的是**下载事件**而非 popup；
- *   ③ 文件名 = 分区名_N题.pdf，内容以 %PDF 开头、A4 页面、非空；
- *   ④ PDF 可提取文本：题数 === 当前筛选结果题数，编号连续「第 1 题 … 第 N 题」；
- *   ⑤ 页首只有分区名一个标题 + 「共 N 题 · 日期」，正文不含筛选条件/App 界面字样；
- *   ⑥ 每题都有 ABCD 选项、✅ 正确答案、💡 解析；
+ *   ② 点按钮先弹「导出 PDF」选项框（答案 / 解析），确认后打开排版页；
+ *   ③ 排版页题数 === 当前筛选结果题数（不是只导当前页）；
+ *   ④ 页首只有「分区名」一个标题，meta 为「共 N 题 · 日期」，没有任何筛选条件胶囊
+ *      （[2026-12-09e] 用户要求去掉「筛选题目与解析」「模块/年份/来源」这类文字描述）；
+ *   ⑤ 每题有连续编号「第 i 题」、选项 ≥ 4 条、有「✅ 正确答案」、有「💡 解析」；
+ *   ⑥ 排版页不含 App 的界面元素（无 #sidebar / .btn / #controls）；
  *   ⑦ 复盘态导出：题数 === 复盘池题数，且带「我的作答」行；
- *   ⑧ 全程无 JS 报错、无新窗口。
+ *   ⑧ 排版页被浏览器拦截时改下载 HTML 的兜底不影响主流程（此处只验证主路径无异常）；
+ *   ⑨ 全程无 JS 报错。
  *
  * 跑法：
  *   NODE_PATH=~/.npm/_npx/411d535eabdf86de/node_modules node tests/export-pdf-layout.check.js
@@ -27,10 +27,8 @@ const { chromium } = require('playwright');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const http = require('node:http');
-const { execFileSync } = require('node:child_process');
 
-const ROOT = path.join(__dirname, '..');
+const APP = 'file://' + encodeURI(path.join(__dirname, '..', 'index.html'));
 const SRC = process.env.SRC_FILE
   || '/Users/helium/Library/Mobile Documents/com~apple~CloudDocs/题库/2800题_官方分类版/2800题_合并.json';
 const TMP = path.join(os.tmpdir(), 'export-pdf-test');
@@ -41,32 +39,6 @@ const check = (name, ok, extra) => {
   if (!ok) fails++;
 };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-
-/* 生产环境跑在同源静态托管上（./vendor、./fonts 同源可取）；测试用本地静态服务器复现同源路径。 */
-function startServer(root) {
-  const mime = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.ttf': 'font/ttf',
-    '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-  const srv = http.createServer((req, res) => {
-    let p = decodeURIComponent(String(req.url || '/').split('?')[0]);
-    if (p === '/') p = '/index.html';
-    const fp = path.normalize(path.join(root, p));
-    if (!fp.startsWith(root) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'content-type': mime[path.extname(fp)] || 'application/octet-stream' });
-    fs.createReadStream(fp).pipe(res);
-  });
-  return new Promise(resolve => srv.listen(0, '127.0.0.1', () => resolve({ srv, url: 'http://127.0.0.1:' + srv.address().port + '/index.html' })));
-}
-
-function pdfText(file) {
-  return execFileSync('pdftotext', ['-layout', '-enc', 'UTF-8', file, '-'], { maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
-}
-function pdfInfo(file) {
-  const out = execFileSync('pdfinfo', ['-enc', 'UTF-8', file]).toString('utf8');
-  const pages = Number((out.match(/^Pages:\s+(\d+)/m) || [])[1] || 0);
-  const sizeLine = (out.match(/^Page size:\s+(.+)$/m) || [])[1] || '';
-  const title = (out.match(/^Title:\s+(.+)$/m) || [])[1] || '';
-  return { pages, sizeLine, title };
-}
 
 function buildFixture() {
   if (!fs.existsSync(SRC)) return null;
@@ -92,36 +64,54 @@ function buildFixture() {
 
 const pdfBtn = p => p.locator('#controls button', { hasText: '导出 PDF' }).first();
 
-/* [2026-12-15] 两段式不变：先弹选项框，点「下载 PDF」后**下载事件**落盘（不再有新窗口）。 */
-async function downloadPdfViaOptions(page, opts) {
+/* [2026-12-09e] 导出改成两段式：先弹「答案 / 解析」选项框，点「生成 PDF」才开新窗口。
+   这里统一封装，避免每个场景都重复写等待逻辑。 */
+async function openPdfViaOptions(page, opts) {
   await (await pdfBtn(page)).click();
   await page.waitForSelector('#pdfOptGo', { timeout: 8000 });
   if (opts && opts.withAnswer === false) await page.uncheck('#pdfWithAns');
   if (opts && opts.withSolution === false) await page.uncheck('#pdfWithSol');
-  const [dl] = await Promise.all([
-    page.waitForEvent('download', { timeout: 180000 }),
+  const [popup] = await Promise.all([
+    page.waitForEvent('popup', { timeout: 25000 }),
     page.click('#pdfOptGo')
   ]);
-  const tmp = path.join(TMP, 'dl-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) + '.pdf');
-  await dl.saveAs(tmp);
-  return { path: tmp, name: dl.suggestedFilename() };
+  await popup.waitForLoadState('domcontentloaded');
+  await sleep(1200);
+  return popup;
 }
+
+const docState = popup => popup.evaluate(() => {
+  const qs = [...document.querySelectorAll('.q')];
+  const first = qs[0] || null;
+  return {
+    title: document.title,
+    h1: (document.querySelector('.head h1') || {}).textContent || '',
+    meta: (document.querySelector('.head .meta') || {}).textContent || '',
+    chips: document.querySelectorAll('.head .chips span').length,
+    tip: !!document.querySelector('.tip'),
+    count: qs.length,
+    firstNo: first ? ((first.querySelector('.qn') || {}).textContent || '').trim() : null,
+    opts: first ? first.querySelectorAll('.opts li').length : 0,
+    ans: first ? !!first.querySelector('.ans') : false,
+    ansText: first && first.querySelector('.ans') ? first.querySelector('.ans').textContent.trim() : null,
+    sol: first ? !!first.querySelector('.sol') : false,
+    mine: document.querySelectorAll('.mine').length,
+    appChrome: !!(document.querySelector('#sidebar') || document.querySelector('#controls') || document.querySelector('.btn')),
+    bodyFont: getComputedStyle(document.body).fontFamily
+  };
+});
 
 (async () => {
   const fixture = buildFixture();
   if (!fixture) { console.error('源题库不存在或有解析题目不足：' + SRC); process.exit(2); }
 
-  const { srv, url } = await startServer(ROOT);
   const b = await chromium.launch({ channel: 'chrome' });
-  const ctx = await b.newContext({ viewport: { width: 1024, height: 900 }, acceptDownloads: true });
-  const p = await ctx.newPage();
+  const p = await b.newPage({ viewport: { width: 1024, height: 900 } });
   const errs = [];
-  let popupSeen = 0;
   p.on('pageerror', e => errs.push(e.message));
-  p.on('popup', () => { popupSeen++; });
   p.on('dialog', async d => { await d.dismiss(); });
 
-  await p.goto(url, { waitUntil: 'load', timeout: 90000 });
+  await p.goto(APP, { waitUntil: 'load', timeout: 90000 });
   await sleep(1200);
   await p.setInputFiles('#fileInput', [fixture]);
   for (let i = 0; i < 60; i++) {
@@ -136,69 +126,55 @@ async function downloadPdfViaOptions(page, opts) {
   check('① 控制栏有「导出 PDF」按钮', btns.some(t => t.indexOf('导出 PDF') >= 0), JSON.stringify(btns));
   check('① 旧「打印」按钮已移除', !btns.some(t => t === '打印'), JSON.stringify(btns));
 
-  // ② 先做一次筛选：搜索关键词（走真实搜索框）
+  // ② 先做一次筛选：搜索「正确」之类的关键词（走真实搜索框）
   await p.fill('#searchBox', '正确');
   await sleep(1200);
   let filtered = await p.evaluate(() => filteredQuestions.length);
-  if (filtered === 0 || filtered === 16) {
+  if (filtered === 0 || filtered === 16) {   // 关键词不合适就退回「不筛选」场景，保证断言仍有意义
     await p.fill('#searchBox', '');
     await sleep(1000);
     filtered = await p.evaluate(() => filteredQuestions.length);
   }
   console.log('  当前筛选结果:', filtered, '题');
 
-  // ② 点按钮 → 选项框阶段：无下载、无新窗口
-  let earlyDl = 0;
-  const onEarlyDl = () => { earlyDl++; };
-  p.on('download', onEarlyDl);
-  await (await pdfBtn(p)).click();
-  await p.waitForSelector('#pdfOptGo', { timeout: 8000 });
-  await sleep(600);
-  check('② 选项框阶段没有触发下载/新窗口', earlyDl === 0 && popupSeen === 0, 'dl=' + earlyDl + ' popup=' + popupSeen);
-  // 继续走真实流程（选项框已开着）
-  const [dl1] = await Promise.all([
-    p.waitForEvent('download', { timeout: 180000 }),
-    p.click('#pdfOptGo')
-  ]);
-  p.off('download', onEarlyDl);
-  const pdf1 = path.join(TMP, 'dl-main.pdf');
-  await dl1.saveAs(pdf1);
-  const fname1 = dl1.suggestedFilename();
+  // ②③ 点按钮 → 选项框 → 新窗口
+  const popup = await openPdfViaOptions(p);
+  check('② 点击后打开了排版页（新窗口）', !!popup, popup && popup.url());
 
-  // ③ 文件本身
-  const buf = fs.readFileSync(pdf1);
+  let d = await docState(popup);
+  console.log('  排版页:', JSON.stringify({ h1: d.h1, meta: d.meta, count: d.count, firstNo: d.firstNo, opts: d.opts, ans: d.ans, sol: d.sol, font: d.bodyFont }));
+  check('③ 排版页题数 = 筛选结果题数', d.count === filtered, d.count + ' vs ' + filtered);
   const zoneLabel = await p.evaluate(() => zoneName(activeZone));
-  check('③ 触发的是下载而不是新窗口', popupSeen === 0, 'popup=' + popupSeen);
-  check('③ 文件名 = 分区名_N题.pdf', fname1 === zoneLabel + '_' + filtered + '题.pdf', fname1);
-  check('③ 文件以 %PDF 开头且非空', buf.slice(0, 5).toString('latin1') === '%PDF-' && buf.length > 5000, buf.slice(0, 8).toString('latin1') + ' / ' + buf.length + ' B');
-  const info = pdfInfo(pdf1);
-  check('③ A4 页面且页数 > 0', /595\.\d+\s*x\s*841\.\d+/.test(info.sizeLine) && info.pages > 0, info.pages + ' 页 / ' + info.sizeLine);
-  check('③ 文档标题为「分区名 · N 题」', info.title === zoneLabel + ' · ' + filtered + ' 题', info.title);
-
-  // ④⑤⑥ 文本层（矢量文本，可搜索可复制）
-  const txt = pdfText(pdf1);
-  const norm = txt.replace(/\s+/g, '');
-  const count = (re) => (txt.match(re) || []).length;
-  const noMatches = [];
-  for (let i = 1; i <= filtered; i++) if (norm.indexOf('第' + i + '题') < 0) noMatches.push(i);
-  const optMarks = count(/(^|\s)[A-D][.．]/gm);
-  // 解析正文里常出现「故正确答案为B」之类句子 ⇒ 答案行只认带冒号的「正确答案：」
-  const ansLines = count(/正确答案[：:]/g);
-  console.log('  PDF:', JSON.stringify({ pages: info.pages, chars: txt.length, ansLines, sol: count(/💡/g), optMarks, missingNo: noMatches.slice(0, 5) }));
-
-  check('④ PDF 文本里题号连续齐全（第 1 … 第 N 题）', noMatches.length === 0, noMatches.slice(0, 8).join(','));
-  check('④ 未多排题（不含第 N+1 题）', norm.indexOf('第' + (filtered + 1) + '题') < 0);
-  check('⑤ 页首标题写分区名', norm.indexOf(zoneLabel) >= 0, zoneLabel);
-  check('⑤ meta 为「共 N 题 · 日期」', norm.indexOf('共' + filtered + '题') >= 0 && /\d{4}-\d{2}-\d{2}/.test(txt));
-  check('⑤ 页尾有「— 共 N 题 —」', norm.indexOf('—共' + filtered + '题—') >= 0);
-  check('⑤ 正文不含筛选/复盘描述词', !/筛选|复盘|题目与解析|生成于/.test(txt));
-  check('⑤ 不含 App 界面元素字样', !/导出筛选|导出备份|导出PDF|重置进度|做题统计|自动解析：/.test(txt));
-  check('⑥ 每题都有「✅ 正确答案」', count(/✅/g) === filtered && ansLines === filtered, count(/✅/g) + ' / ' + ansLines + ' vs ' + filtered);
-  check('⑥ 每题都有「💡 解析」', count(/💡/g) === filtered, count(/💡/g) + '/' + filtered);
-  check('⑥ 选项标记数量 ≥ 4N（双栏 ABCD）', optMarks >= filtered * 4, optMarks + ' vs ' + filtered * 4);
-  // 留存样例，供人工翻看
-  const sample = path.join(ROOT, 'docs', '20261215-导出PDF直接下载-筛选' + filtered + '题.pdf');
-  try { fs.copyFileSync(pdf1, sample); } catch (e) {}
+  check('④ 页首标题只写分区名（无「筛选/复盘/题目与解析」字样）',
+    d.h1 === zoneLabel && !/筛选|复盘|题目与解析/.test(d.h1), d.h1 + ' | zone=' + zoneLabel);
+  check('④ meta 为「共 N 题 · 日期」且无「生成于」字样',
+    d.meta.indexOf('共') >= 0 && /\d{4}-\d{2}-\d{2}/.test(d.meta) && d.meta.indexOf('生成于') < 0, d.meta);
+  check('④ 页首没有任何筛选条件胶囊', d.chips === 0, d.chips);
+  check('⑤ 首题为「第 1 题」', d.firstNo === '第 1 题', d.firstNo);
+  check('⑤ 首题选项 ≥ 4 条', d.opts >= 4, d.opts);
+  check('⑤ 首题有「✅ 正确答案」', d.ans === true && /正确答案/.test(String(d.ansText)), d.ansText);
+  check('⑤ 首题有「💡 解析」块', d.sol === true, d.sol);
+  check('⑥ 排版页不含 App 界面元素', d.appChrome === false, d.appChrome);
+  check('⑥ 正文字体走衬线（打印可读）', /Songti|Source Han Serif|Noto Serif|SimSun|serif/i.test(String(d.bodyFont)), d.bodyFont);
+  await popup.setViewportSize({ width: 900, height: 1200 });
+  await popup.screenshot({ path: path.join(__dirname, '..', 'docs', '20261209-导出PDF排版页.png') });
+  // 真正走一遍浏览器的「打印 → 另存为 PDF」引擎，验证 A4 分页与文本可选中。
+  // 注意：排版页会自动唤起打印，headless 下该页会停在「打印中」状态（CDP 拒绝再次 printToPDF），
+  //   所以这里把同一份 HTML 的自动打印脚本去掉，另开一页生成，验证的是排版与分页本身。
+  try {
+    const html = await popup.content();
+    const neutral = html.replace(/window\.print\(\)/g, 'void 0');
+    const p2 = await b.newPage();
+    await p2.setContent(neutral, { waitUntil: 'load' });
+    await sleep(500);
+    await p2.pdf({ path: path.join(os.tmpdir(), 'export-pdf-sample.pdf'), format: 'A4', printBackground: true });
+    const st = fs.statSync(path.join(os.tmpdir(), 'export-pdf-sample.pdf'));
+    check('⑤ 打印引擎能产出 A4 PDF（文件非空）', st.size > 3000, st.size + ' bytes');
+    await p2.close();
+  } catch (e) {
+    check('⑤ 打印引擎能产出 A4 PDF（文件非空）', false, e.message);
+  }
+  await popup.close();
 
   // ⑦ 复盘态导出
   await p.fill('#searchBox', '');
@@ -217,21 +193,18 @@ async function downloadPdfViaOptions(page, opts) {
   });
   await sleep(700);
   const pool = await p.evaluate(() => reviewSession.keys.length);
-  const dl2 = await downloadPdfViaOptions(p);
-  const txt2 = pdfText(dl2.path);
-  const mine = (txt2.match(/我的作答/g) || []).length;
-  const ans2 = (txt2.match(/正确答案[：:]/g) || []).length;
-  console.log('  复盘 PDF:', JSON.stringify({ name: dl2.name, mine, ans: ans2 }));
-  check('⑦ 复盘导出文件名 = 分区名_N题.pdf', dl2.name === zoneLabel + '_' + pool + '题.pdf', dl2.name);
-  check('⑦ 复盘导出题数 = 复盘池题数', ans2 === pool, ans2 + ' vs ' + pool);
-  check('⑦ 复盘页首同样只写分区名（无「复盘」字样）', txt2.replace(/\s+/g, '').indexOf(zoneLabel) >= 0 && txt2.indexOf('复盘') < 0);
-  check('⑦ 已作答的题带「我的作答」行', mine >= 1, mine);
+  const popup2 = await openPdfViaOptions(p);
+  d = await docState(popup2);
+  console.log('  复盘排版页:', JSON.stringify({ h1: d.h1, count: d.count, mine: d.mine }));
+  check('⑦ 复盘导出题数 = 复盘池题数', d.count === pool, d.count + ' vs ' + pool);
+  check('⑦ 复盘导出页首同样只写分区名（无「复盘」字样）',
+    d.h1 === zoneLabel && d.h1.indexOf('复盘') < 0, d.h1);
+  check('⑦ 已作答的题带「我的作答」行', d.mine >= 1, d.mine);
+  await popup2.close();
 
   check('⑨ 全程无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
-  check('⑨ 全程没有打开新窗口', popupSeen === 0, popupSeen);
 
   await b.close();
-  srv.close();
   console.log(fails === 0 ? '\n全部通过' : '\n失败 ' + fails + ' 项');
   process.exit(fails === 0 ? 0 : 1);
-})().catch(e => { console.error('FAIL', e); process.exit(1); });
+})();
