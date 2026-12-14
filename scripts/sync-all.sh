@@ -200,14 +200,14 @@ for f in "${EXTRA_FILES[@]}"; do
     ghs=""
   fi
   fbad=0
-  [ "$ghs" = "$ls" ] || { bad "GitHub 资产不一致：$f（${ghs:-读不到}）"; fbad=1; FAIL=1; }
+  [ "$ghs" = "$ls" ] || { bad "GitHub 资产不一致：${f}（${ghs:-读不到}）"; fbad=1; FAIL=1; }
   for base in "${ASSET_BASE_URLS[@]}"; do
     h="$(sha_url "${base}${f}")"
     if [ "$h" != "$ls" ]; then
       bad "线上资产不一致：${base}${f}（${h:-读取失败}）"; fbad=1; FAIL=1
     fi
   done
-  [ "$fbad" = 0 ] && ok "资产一致：$f（GitHub + 4 入口）"
+  [ "$fbad" = 0 ] && ok "资产一致：${f}（GitHub + 4 入口）"
 done
 
 say "结论"
