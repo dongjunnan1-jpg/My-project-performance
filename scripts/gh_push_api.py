@@ -72,9 +72,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="dongjunnan1-jpg/My-project-performance")
     ap.add_argument("--branch", default="main")
-    ap.add_argument("--file", default="index.html")
+    ap.add_argument("--file", action="append", default=None,
+                    help="要复刻到远端的文件（可重复；默认 index.html）")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
+    files = a.file or ["index.html"]
 
     local_head = git("rev-parse", "HEAD").decode().strip()
     meta, msg = parse_commit(git("cat-file", "commit", local_head))
@@ -82,13 +84,17 @@ def main():
     if len(parents) != 1:
         raise RuntimeError("只支持单父提交，当前 %d 个父提交" % len(parents))
 
-    blob_sha = git("rev-parse", "%s:%s" % (local_head, a.file)).decode().strip()
-    blob_bytes = git("cat-file", "blob", blob_sha)
+    entry = []
+    for f in files:
+        blob_sha_f = git("rev-parse", "%s:%s" % (local_head, f)).decode().strip()
+        blob_bytes_f = git("cat-file", "blob", blob_sha_f)
+        entry.append((f, blob_sha_f, blob_bytes_f))
     tree_sha = git("rev-parse", "%s:" % local_head).decode().strip()
     base_tree = git("rev-parse", "%s^:" % local_head).decode().strip()
 
     print("  本地 HEAD   %s" % local_head)
-    print("  blob        %s (%d bytes)" % (blob_sha, len(blob_bytes)))
+    for f, s, b in entry:
+        print("  blob        %s (%s, %d bytes)" % (f, s, len(b)))
     print("  tree        %s" % tree_sha)
     print("  parent      %s" % parents[0])
 
@@ -97,18 +103,21 @@ def main():
         return 0
 
     # 1) blob
-    got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
-        "content": base64.b64encode(blob_bytes).decode("ascii"),
-        "encoding": "base64",
-    }))["sha"]
-    if got != blob_sha:
-        raise RuntimeError("blob 不一致：远端 %s / 本地 %s" % (got, blob_sha))
+    tree_list = []
+    for f, blob_sha_f, blob_bytes_f in entry:
+        got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
+            "content": base64.b64encode(blob_bytes_f).decode("ascii"),
+            "encoding": "base64",
+        }))["sha"]
+        if got != blob_sha_f:
+            raise RuntimeError("blob 不一致（%s）：远端 %s / 本地 %s" % (f, got, blob_sha_f))
+        tree_list.append({"path": f, "mode": "100644", "type": "blob", "sha": blob_sha_f})
     print("  ✓ blob 一致")
 
     # 2) tree
     got = json.loads(gh(["repos/%s/git/trees" % a.repo, "--method", "POST"], {
         "base_tree": base_tree,
-        "tree": [{"path": a.file, "mode": "100644", "type": "blob", "sha": blob_sha}],
+        "tree": tree_list,
     }))["sha"]
     if got != tree_sha:
         raise RuntimeError("tree 不一致：远端 %s / 本地 %s" % (got, tree_sha))

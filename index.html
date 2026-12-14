@@ -16601,13 +16601,30 @@ async function exportFiltered(){
   releaseZoneBodies(activeZone);
 }
 // ============================================================
-// [PDF 2026-12-09d] 「导出 PDF」：把当前筛选结果（复盘模式下 = 复盘池）排成一份 A4 讲义。
-//   落地方式：新窗口的独立排版页 + 自动唤起打印面板 →「另存为 PDF」。
-//   为什么不用第三方 PDF 库：中文字体要整套内嵌（动辄数 MB），html2canvas 那类方案又把文字
-//   变成图片（不可选中、体积暴涨）。浏览器自带排版引擎出的 PDF 是文本、体积小、字形最清。
-//   与旧「打印」的区别：旧按钮打印的是 App 当前页 DOM（带侧栏/按钮/只有当前一页题），
-//   这一版是全新排版页，覆盖**整个筛选结果**（或整场复盘），带封面信息、答案与解析。
+// [PDF 2026-12-09d → 2026-12-15] 「导出 PDF」：把当前筛选结果（复盘模式下 = 复盘池）排成一份 A4 讲义。
+//   2026-12-15 起：不再「新窗口 + 自动唤起打印面板 → 另存为 PDF」，改为**浏览器内直接生成 PDF 并下载**
+//   （用户诉求：点完就落盘，不再经过打印对话框）。
+//   实现链路：同一份 buildPdfDoc() 排版 HTML（PDF_CSS 原样未动）→ 父文档内 Shadow DOM 离屏容器渲染
+//   → dompdf.js 2.1.0（Rust/WASM，纯前端 DOM → 矢量 PDF，文本可选中可搜索）→ Blob → <a download>。
+//   为什么不是 iframe：dompdf 渲染 iframe 文档里的 <img> 会退化成灰底占位图（实测 2026-12-15），
+//   父文档元素才拿得到真实图片像素；Shadow DOM 用来隔离 PDF_CSS，不污染 App 样式。
+//   几何要点（不满足会缩字号 / 分页跑偏）：
+//     ① dompdf 输出宽 = 源元素屏幕 CSS 宽，必须等于 A4 内容宽 182mm = 687.87px（96dpi）；
+//     ② pageConfig:()=>null 关掉 dompdf 默认页眉页脚（否则首行下移、多出 1/N 页码）；
+//     ③ @page{margin} 仍生效（dompdf 只读 ownerDocument 的 <style>，所以渲染期间临时挂一份 @page 到 head）；
+//     ④ 交给 dompdf 的节点是 .pdf-root（≈ body），不是 .doc：页尾 .doc-end 是 .doc 的兄弟节点。
+//   中文字体：dompdf 不读系统字体，必须喂 TTF（glyf；OTF/CFF 会产出坏字体）；内嵌 Noto Serif SC 400/700
+//   的 GBK 子集（各约 6.7MB），按 PDF_CSS 用到的家族名 Songti SC / PingFang SC / -apple-system 注册。
+//   资产分发：优先同源 ./vendor、./fonts（腾讯云托管同步）；file:// 打开时 fetch 读不到本地文件，
+//   自动回退 jsDelivr（GitHub main）。都取不到 ⇒ 回退旧「排版页 + 打印」路径（openPrintDoc），绝不静默失败。
 // ============================================================
+const PDF_RENDER_W = 687.87;
+const PDF_VENDOR_LOCAL = './vendor/dompdf-2.1.0.min.js';
+const PDF_VENDOR_CDN = 'https://cdn.jsdelivr.net/gh/dongjunnan1-jpg/My-project-performance@main/vendor/dompdf-2.1.0.min.js';
+const PDF_FONT_REGULAR = ['./fonts/noto-serif-sc-regular-gbk.ttf',
+  'https://cdn.jsdelivr.net/gh/dongjunnan1-jpg/My-project-performance@main/fonts/noto-serif-sc-regular-gbk.ttf'];
+const PDF_FONT_BOLD = ['./fonts/noto-serif-sc-bold-gbk.ttf',
+  'https://cdn.jsdelivr.net/gh/dongjunnan1-jpg/My-project-performance@main/fonts/noto-serif-sc-bold-gbk.ttf'];
 const PDF_CSS = `
 @page { size: A4; margin: 16mm 14mm 18mm; }
 *{box-sizing:border-box;}
@@ -16655,6 +16672,7 @@ const PDF_PRINT_JS = "(function(){var fired=false;"
   + "function waitImgs(){var t0=Date.now();(function tick(){if(imgsReady()||Date.now()-t0>2500)return go();setTimeout(tick,120);})();}"
   + "if(document.readyState==='complete')waitImgs();else window.addEventListener('load',waitImgs);"
   + "setTimeout(go,4000);})();";
+const PDF_PRINT_TAG = '<script>'+PDF_PRINT_JS+'<'+'/script>';
 
 function pdfSafeHtml(html){
   try{ return fixProtocols(String(html==null?'':html)); }catch(e){ return String(html==null?'':html); }
@@ -16715,14 +16733,180 @@ function buildPdfDoc(zone, items, isReview, opt){
   // 页脚不做 position:fixed：Chrome 打印时固定元素跨页重复的位置不稳定（实测会压住正文或跑到页首），
   //   而 @page 的页边距盒（@bottom-center）Chrome / Safari 至今不支持 ⇒ 改在文末放一行结束标识。
   const foot='</div><div class="doc-end">— 共 '+items.length+' 题 —</div>';
-  const tip='<div class="tip">已按 A4 排版：打印面板里把「目标 / 打印机」选成「另存为 PDF」即可存成 PDF（手机：分享 → 打印 → 存储到文件）。</div>';
+  // [PDF 2026-12-15] 这行 tip 只在「回退到打印」时可见（直接下载路径里被覆盖样式隐藏）。
+  const tip='<div class="tip">直接下载不可用，已改走打印方式：请把「目标 / 打印机」选成「另存为 PDF」（手机：分享 → 打印 → 存储到文件）。</div>';
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>'+escapeHtml(title)+' · '+items.length+' 题</title><style>'+PDF_CSS+'</style></head><body>'
     + tip + head + body + foot
-    + '<script>'+PDF_PRINT_JS+'<'+'/script></body></html>';
+    + PDF_PRINT_TAG+'</body></html>';
 }
-// 打开排版页：优先新窗口（用户点击已构成手势，弹窗一般放行）；
+/* ---------- [PDF 2026-12-15] 直接下载 PDF：加载器 / 渲染 / 落盘 ---------- */
+function pdfBusy(show, msg){
+  let ov=document.getElementById('pdfBusyOv');
+  if(!show){ if(ov) ov.remove(); return; }
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='pdfBusyOv';
+    ov.setAttribute('role','status');
+    ov.style.cssText='position:fixed;inset:0;z-index:100050;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.28);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);cursor:progress;';
+    ov.innerHTML='<div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-radius:12px;background:#fff;color:#111827;font:600 14px/1.4 -apple-system,\'PingFang SC\',sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.2);">'
+      +'<span style="width:16px;height:16px;border-radius:50%;border:2.5px solid #111827;border-right-color:transparent;display:inline-block;animation:pdfSpin .8s linear infinite;"></span>'
+      +'<span id="pdfBusyMsg"></span></div>'
+      +'<style>@keyframes pdfSpin{to{transform:rotate(360deg)}}</style>';
+    document.body.appendChild(ov);
+  }
+  const m=document.getElementById('pdfBusyMsg'); if(m) m.textContent=msg||'正在生成 PDF…';
+}
+let _pdfLibP=null, _pdfFontsP=null;
+function pdfLoadLib(){
+  if(typeof window.dompdf==='function') return Promise.resolve(window.dompdf);
+  if(_pdfLibP) return _pdfLibP;
+  const urls=[PDF_VENDOR_LOCAL, PDF_VENDOR_CDN];
+  _pdfLibP=new Promise(function(resolve, reject){
+    let i=0;
+    function next(){
+      if(i>=urls.length){ reject(new Error('排版引擎 dompdf.js 加载失败')); return; }
+      const url=urls[i++];
+      const s=document.createElement('script');
+      let done=false;
+      const finish=function(ok){
+        if(done) return; done=true;
+        clearTimeout(tm);
+        if(ok && typeof window.dompdf==='function'){ resolve(window.dompdf); return; }
+        try{ s.remove(); }catch(e){}
+        next();
+      };
+      const tm=setTimeout(function(){ finish(false); }, 30000);
+      s.src=url; s.async=true;
+      s.onload=function(){ finish(true); };
+      s.onerror=function(){ finish(false); };
+      document.head.appendChild(s);
+    }
+    next();
+  }).catch(function(e){ _pdfLibP=null; throw e; });
+  return _pdfLibP;
+}
+function pdfFetchBytes(urls){
+  let lastErr=null, i=0;
+  function next(){
+    if(i>=urls.length) return Promise.reject(lastErr || new Error('中文字体加载失败'));
+    const u=urls[i++];
+    return fetch(u, {cache:'force-cache'}).then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      return r.arrayBuffer();
+    }).then(function(ab){
+      if(!ab || ab.byteLength<10000) throw new Error('字体文件为空');
+      return new Uint8Array(ab);
+    }).catch(function(e){ lastErr=e; return next(); });
+  }
+  return next();
+}
+function pdfEnsureFonts(){
+  if(_pdfFontsP) return _pdfFontsP;
+  _pdfFontsP=Promise.all([pdfFetchBytes(PDF_FONT_REGULAR), pdfFetchBytes(PDF_FONT_BOLD)])
+    .then(function(a){ return { regular:a[0], bold:a[1] }; })
+    .catch(function(e){ _pdfFontsP=null; throw e; });
+  return _pdfFontsP;
+}
+function pdfWaitImgs(scope){
+  let imgs=[];
+  try{ imgs=scope && scope.querySelectorAll ? Array.prototype.slice.call(scope.querySelectorAll('img')) : []; }catch(e){}
+  if(!imgs.length) return Promise.resolve();
+  return Promise.all(imgs.map(function(im){
+    if(im.complete) return Promise.resolve();
+    return new Promise(function(res){
+      let done=false;
+      const fin=function(){ if(done) return; done=true; res(); };
+      im.addEventListener('load', fin); im.addEventListener('error', fin);
+      setTimeout(fin, 6000);   // 图挂了也不拖死整个导出
+    });
+  }));
+}
+/* 把 buildPdfDoc() 的排版 HTML 渲染成 PDF Blob。凡是「与印刷版排版对齐」的细节都写在上面头部注释里。 */
+async function buildPdfWithDompdf(html, meta){
+  pdfBusy(true, '正在加载排版引擎…');
+  const dompdfFn=await pdfLoadLib();
+  pdfBusy(true, '正在加载中文字体（首次较慢）…');
+  const fonts=await pdfEnsureFonts();
+  pdfBusy(true, '正在排版生成 PDF…');
+  const W=PDF_RENDER_W;
+  // 从完整排版页里取出 body 内容（DOMParser 只解析不执行脚本，顺带去掉自动打印脚本）
+  let bodyInner='';
+  try{
+    const parsed=new DOMParser().parseFromString(String(html).split(PDF_PRINT_TAG).join(''), 'text/html');
+    bodyInner=parsed.body ? parsed.body.innerHTML : '';
+  }catch(e){ bodyInner=''; }
+  if(!bodyInner) throw new Error('排版内容为空');
+  /* [PDF 2026-12-15] 渲染容器放**父文档**而不是 iframe：
+     实测 dompdf 对 iframe 文档里的 <img> 会退化成灰底占位图（图题全丢），父文档内的元素则能拿到真实像素。
+     用 Shadow DOM 隔离 PDF_CSS（body 选择器改写成 .pdf-root），App 自身样式不受影响、也不被 App 样式污染。 */
+  const host=document.createElement('div');
+  host.id='pdfRenderHost';
+  host.setAttribute('aria-hidden','true');
+  host.style.cssText='position:fixed;left:-12000px;top:0;width:720px;height:auto;overflow:visible;pointer-events:none;opacity:0;';
+  if(!host.attachShadow) throw new Error('浏览器不支持 Shadow DOM');
+  const sh=host.attachShadow({mode:'open'});
+  const scopedCss=PDF_CSS.replace(/(^|[},])\s*body\s*(?=\{)/g, '$1 .pdf-root');
+  const fixCss='.pdf-root{display:block;width:'+W+'px;margin:0;padding:0;letter-spacing:normal;word-spacing:normal;text-align:left;text-transform:none}'
+    +'.doc{padding:0!important;max-width:none!important;margin:0!important;width:'+W+'px!important}'
+    +'.tip{display:none!important}';
+  const styleEl=document.createElement('style');
+  styleEl.textContent=scopedCss+'\n'+fixCss;
+  const root=document.createElement('div');
+  root.className='pdf-root';
+  root.innerHTML=bodyInner;
+  sh.appendChild(styleEl); sh.appendChild(root);
+  document.body.appendChild(host);
+  /* dompdf 只从 ownerDocument 的 <style> 里读 @page（Shadow DOM 里的 style 它看不到）⇒
+     渲染期间临时往 head 挂一份只含 @page 的样式，结束后立刻移除，保证页边距 16/14/18mm 生效。 */
+  let pageStyle=null;
+  try{
+    const m=PDF_CSS.match(/@page\s*\{[^}]*\}/);
+    if(m){
+      pageStyle=document.createElement('style');
+      pageStyle.id='pdfPageRuleTmp';
+      pageStyle.textContent=m[0];
+      document.head.appendChild(pageStyle);
+    }
+    await pdfWaitImgs(root);
+    // 等两帧，让覆盖样式后的布局落定
+    await new Promise(function(r){ requestAnimationFrame(function(){ requestAnimationFrame(r); }); });
+    // 交给 dompdf 的是 .pdf-root（≈ body），不是 .doc：页尾「— 共 N 题 —」(.doc-end) 是 .doc 的兄弟节点
+    const el=root;
+    if(!el.querySelector('.doc')) throw new Error('排版容器缺失');
+    el.style.margin='0'; el.style.padding='0'; el.style.width=W+'px';
+    const docEl=el.querySelector('.doc');
+    docEl.style.padding='0'; docEl.style.maxWidth='none'; docEl.style.margin='0'; docEl.style.width=W+'px';
+    const fontConfig=[
+      { fontFamily:'Songti SC', fontBytes:fonts.regular, fontStyle:'normal', fontWeight:400 },
+      { fontFamily:'Songti SC', fontBytes:fonts.bold, fontStyle:'normal', fontWeight:700 },
+      { fontFamily:'PingFang SC', fontBytes:fonts.bold, fontStyle:'normal', fontWeight:700 },
+      { fontFamily:'PingFang SC', fontBytes:fonts.regular, fontStyle:'normal', fontWeight:400 },
+      { fontFamily:'-apple-system', fontBytes:fonts.regular, fontStyle:'normal', fontWeight:400 }
+    ];
+    const blob=await dompdfFn(el, {
+      format:'a4', pagination:true, backgroundColor:'#ffffff',
+      compress:true, objectStreams:true,
+      pageConfig:function(){ return null; },   // 去掉 dompdf 默认页眉 50px 与「1/N」页脚
+      fontConfig:fontConfig,
+      metadata:{ title:(meta && meta.title) || '导出题目' }
+    });
+    if(!blob || !blob.size) throw new Error('生成的 PDF 为空');
+    return blob;
+  } finally {
+    try{ if(pageStyle) pageStyle.remove(); }catch(e){}
+    try{ host.remove(); }catch(e){}
+  }
+}
+function pdfSaveBlob(blob, fileName){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=fileName; a.style.display='none';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+}
+// 打开排版页（回退路径）：优先新窗口（用户点击已构成手势，弹窗一般放行）；
 // 被拦截时退化为「下载自包含 HTML」，用户打开后按 ⌘/Ctrl+P 一样能另存 PDF，绝不静默失败。
 function openPrintDoc(html, fileName){
   let w=null;
@@ -16762,14 +16946,14 @@ function openPdfOptionsDialog(conf){
   box.innerHTML=
     '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">导出 PDF</div>'
     +'<div style="font-size:12.5px;opacity:.78;margin-bottom:12px;">'
-    +(conf.isReview?'复盘池':'当前筛选')+' · 共 '+conf.count+' 题 · A4 排版</div>'
+    +(conf.isReview?'复盘池':'当前筛选')+' · 共 '+conf.count+' 题 · A4 排版 · 直接下载</div>'
     +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
     +'<input type="checkbox" id="pdfWithAns" checked style="'+cb+'">附带答案</label>'
     +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
     +'<input type="checkbox" id="pdfWithSol" checked style="'+cb+'">附带解析</label>'
     +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">'
     +'<button class="btn btn-outline" id="pdfOptCancel" type="button">取消</button>'
-    +'<button class="btn btn-primary" id="pdfOptGo" type="button">生成 PDF</button></div>';
+    +'<button class="btn btn-primary" id="pdfOptGo" type="button">下载 PDF</button></div>';
   ov.appendChild(box);
   document.body.appendChild(ov);
   function close(){ ov.remove(); document.removeEventListener('keydown',onKey); }
@@ -16817,7 +17001,21 @@ async function exportPdfRun(zone, items, isReview, opt){
   try{ releaseZoneBodies(zone); }catch(e){}
   const suffix=(opt && opt.withAnswer===false ? '_无答案' : '')
     +(opt && opt.withSolution===false ? '_无解析' : '');
-  openPrintDoc(html, zoneName(zone)+'_'+items.length+'题'+suffix);
+  const fileName=zoneName(zone)+'_'+items.length+'题'+suffix;
+  /* [PDF 2026-12-15] 直接下载 PDF：dompdf 渲染 → Blob → <a download>。
+     失败（离线且首次未缓存字体 / WASM 被禁 / 老浏览器）时回退旧的「排版页 + 打印」路径，
+     用户仍能拿到 PDF，不会被静默卡住。 */
+  pdfBusy(true, '正在准备 PDF…');
+  try{
+    const blob=await buildPdfWithDompdf(html, { title: zoneName(zone)+' · '+items.length+' 题' });
+    pdfSaveBlob(blob, fileName+'.pdf');
+    pdfBusy(false);
+    try{ if(typeof mlToast==='function') mlToast('✅ 已开始下载 '+fileName+'.pdf'); }catch(e){}
+  }catch(e){
+    pdfBusy(false);
+    try{ console.warn('[exportPdf] 直接生成 PDF 失败，回退打印方式：', e); }catch(_){}
+    openPrintDoc(html, fileName);
+  }
 }
 async function exportWrong(){
   // C2-B：错题本同样要正文。先保证视图就绪（记录完整），再读回本分区全部正文。
