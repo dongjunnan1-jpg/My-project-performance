@@ -7,12 +7,12 @@
  *   适合刷题/专注：雨声、森林、篝火、海浪、咖啡馆、键盘声、白噪音、风声。
  *
  * 断言：
- *   ① 侧栏背景音按钮恰为这 8 种，旧代码模拟音（机械时钟/棕色噪音/血流/颂钵/lofi/钢琴/竹林/鸟鸣/风铃/深夜/森林早晨）全部移除；
- *   ② 8 个 ./sounds/*.mp3 都存在、体积合理、是 MP3（ID3 / 帧同步头）；
+ *   ① 侧栏背景音按钮恰为这 29 种，旧代码模拟音（机械时钟/棕色噪音/血流/颂钵/lofi/钢琴/竹林/鸟鸣/风铃/深夜/森林早晨）全部移除；
+ *   ② 29 个 ./sounds/* 文件都存在、体积合理、格式正确（MP3 或无损 WAV）；
  *   ③ 点「雨声」→ 真的在播 <audio>：src 指向 sounds/rain.mp3、loop=true、currentTime 在走、状态 ▶️ 雨声、按钮高亮；
  *   ④ 音量滑杆实时改 audio.volume 并持久化（qz_sound_state.volume）；
  *   ⑤ 再点同一按钮 = 停止；点别的 = 切换（同一时刻只有一个音频在播）；
- *   ⑥ 8 种逐一点一遍都能出声（currentTime > 0）；
+ *   ⑥ 29 种逐一点一遍都能出声（currentTime > 0）；
  *   ⑦ 「停止播放」按钮停掉一切并清掉高亮；
  *   ⑧ 音频文件加载失败时：不死循环、不崩，状态栏给 ⚠️ 提示并复位状态；
  *   ⑨ 番茄钟（唯一保留的 Web Audio 提示音）仍能启动/停止；
@@ -39,8 +39,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const EXPECT = [
   ['rain', '雨声'], ['forest', '森林'], ['campfire', '篝火'], ['waves', '海浪'],
   ['cafe', '咖啡馆'], ['keyboard', '键盘声'], ['white', '白噪音'], ['wind', '风声'],
+  // [PICKER 2026-12-15] 用户在勾选清单中选中的 21 种
+  ['light-rain', '小雨'], ['heavy-rain', '大雨'], ['rain-on-car-roof', '雨打车顶'],
+  ['rain-on-umbrella', '雨打伞'], ['rain-on-tent', '雨打帐篷'], ['rain-on-leaves', '雨打树叶'],
+  ['river', '溪流'], ['waterfall', '瀑布'], ['droplets', '雨滴'], ['temple', '寺庙'],
+  ['typewriter', '打字机'], ['singing-bowl', '颂钵'], ['train', '火车'],
+  ['inside-a-train', '火车车厢内'], ['airplane', '飞机舱内'], ['rowing-boat', '划船'],
+  ['binaural-delta', 'Delta'], ['binaural-theta', 'Theta'], ['binaural-alpha', 'Alpha'],
+  ['binaural-beta', 'Beta'], ['binaural-gamma', 'Gamma'],
 ];
-const FILE_OF = k => k === 'white' ? 'white.wav' : k + '.mp3';
+const IS_WAV = k => k === 'white' || k.startsWith('binaural-');
+const FILE_OF = k => IS_WAV(k) ? (k === 'white' ? 'white.wav' : k + '.wav') : k + '.mp3';
 const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamboo', 'birds', 'chime', 'deepnight'];
 
 (async () => {
@@ -60,8 +69,8 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
       isMp3 = (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) || (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0);
       isWav = buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WAVE';
     }
-    const fmtOk = key === 'white' ? isWav : isMp3;
-    check('① sounds/' + fn + ' 存在且格式正确（' + (key === 'white' ? 'WAV 无损' : 'MP3') + '）', exists && size > 50000 && fmtOk, exists ? (size + ' B, ok=' + fmtOk) : '缺失');
+    const fmtOk = IS_WAV(key) ? isWav : isMp3;
+    check('① sounds/' + fn + ' 存在且格式正确（' + (IS_WAV(key) ? 'WAV 无损' : 'MP3') + '）', exists && size > 50000 && fmtOk, exists ? (size + ' B, ok=' + fmtOk) : '缺失');
   }
 
   const b = await chromium.launch({ channel: 'chrome' });
@@ -85,7 +94,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
   const btns = await p.$$eval('#sidebar button[data-snd]', els => els.map(e => ({ k: e.dataset.snd, t: e.textContent.trim() })));
   const gotKeys = btns.map(x => x.k).sort();
   const wantKeys = EXPECT.map(x => x[0]).sort();
-  check('① 背景音按钮恰为 8 种真实环境音', JSON.stringify(gotKeys) === JSON.stringify(wantKeys), gotKeys.join(','));
+  check('① 背景音按钮恰为 ' + EXPECT.length + ' 种真实环境音', JSON.stringify(gotKeys) === JSON.stringify(wantKeys), gotKeys.join(','));
   check('① 按钮文案含对应中文名', EXPECT.every(([k, n]) => { const b2 = btns.find(x => x.k === k); return b2 && b2.t.includes(n); }), btns.map(x => x.t).join(' / '));
   const legacyHits = await p.evaluate((ls) => ls.filter(k => document.querySelector('#sidebar button[data-snd="' + k + '"]')), LEGACY);
   check('① 旧代码模拟音按钮已全部移除', legacyHits.length === 0, legacyHits.join(','));
@@ -167,7 +176,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     playResults[key] = r;
   }
   const allOk = EXPECT.every(([k, n]) => playResults[k].type === k && playResults[k].file === FILE_OF(k) && playResults[k].ct > 0.2 && playResults[k].paused === false && playResults[k].status === '▶️ ' + n && playResults[k].live === 1);
-  check('⑥ 8 种环境音逐一点击都能出声且只有一个在播', allOk, JSON.stringify(Object.fromEntries(EXPECT.map(([k]) => [k, playResults[k].ct + 's/' + playResults[k].file]))));
+  check('⑥ ' + EXPECT.length + ' 种环境音逐一点击都能出声且只有一个在播', allOk, JSON.stringify(Object.fromEntries(EXPECT.map(([k]) => [k, playResults[k].ct + 's/' + playResults[k].file]))));
 
   // ⑦ 停止播放按钮
   await p.locator('#sidebarStopAll').click();

@@ -3215,9 +3215,17 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     gap: 4px !important;
     width: 100% !important;
     box-sizing: border-box !important;
-    padding: 0 !important;
+    padding: 0 2px 0 0 !important;
     margin-top: 2px !important;
+  /* [MORE-SOUNDS 2026-12-15] 音效增至 22 种：列表区限高滚动，避免把侧栏撑太长 */
+    max-height: 228px !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
 }
+#sidebar .sound-grid::-webkit-scrollbar { width: 4px; }
+#sidebar .sound-grid::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
 #sidebar .sound-grid button[data-snd] {
     display: flex !important;
     align-items: center !important;
@@ -3225,7 +3233,7 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     text-align: center !important;
     width: 100% !important;
     min-height: 36px !important;
-    height: 36px !important;
+    height: auto !important;
     padding: 4px 4px !important;
     font-size: 10px !important;
     border-radius: 4px !important;
@@ -3253,6 +3261,10 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     border: 1px solid #ef4444 !important;
     color: #ef4444 !important;
     background: #0f172a !important;
+  /* 滚动列表里始终贴在底部，随时可停 */
+    position: sticky !important;
+    bottom: 0 !important;
+    z-index: 2 !important;
 }
 #sidebar .sidebar-timer-grid {
     display: grid !important;
@@ -23324,7 +23336,7 @@ if (window.renderQuestions) window.renderQuestions();
     </div>
 
     <div style="margin-bottom:10px;">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🎧 专注背景音 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b;">· 真实环境音</span></div>
+      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🎧 专注背景音 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b;">· 29 种 · 可上下滑动</span></div>
             <div class="sound-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
         <button data-snd="rain" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌧️ 雨声</button>
         <button data-snd="forest" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌲 森林</button>
@@ -23334,7 +23346,28 @@ if (window.renderQuestions) window.renderQuestions();
         <button data-snd="keyboard" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">⌨️ 键盘声</button>
         <button data-snd="white" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">⚪ 白噪音</button>
         <button data-snd="wind" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌬️ 风声</button>
-        <button id="sidebarStopAll" style="padding:4px 6px;border:1px solid #ef4444;border-radius:4px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;grid-column:span 2;">⏹ 停止播放</button>
+        <button data-snd="light-rain" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌦️ 小雨</button>
+        <button data-snd="heavy-rain" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">☔ 大雨</button>
+        <button data-snd="rain-on-car-roof" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🚗 雨打车顶</button>
+        <button data-snd="rain-on-umbrella" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">☂️ 雨打伞</button>
+        <button data-snd="rain-on-tent" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">⛺ 雨打帐篷</button>
+        <button data-snd="rain-on-leaves" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🍃 雨打树叶</button>
+        <button data-snd="river" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🏞️ 溪流</button>
+        <button data-snd="waterfall" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">💦 瀑布</button>
+        <button data-snd="droplets" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">💧 雨滴</button>
+        <button data-snd="temple" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🏯 寺庙</button>
+        <button data-snd="typewriter" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🖨️ 打字机</button>
+        <button data-snd="singing-bowl" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🔔 颂钵</button>
+        <button data-snd="train" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🚆 火车</button>
+        <button data-snd="inside-a-train" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🚃 火车车厢内</button>
+        <button data-snd="airplane" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">✈️ 飞机舱内</button>
+        <button data-snd="rowing-boat" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🛶 划船</button>
+        <button data-snd="binaural-delta" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Delta</button>
+        <button data-snd="binaural-theta" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Theta</button>
+        <button data-snd="binaural-alpha" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Alpha</button>
+        <button data-snd="binaural-beta" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Beta</button>
+        <button data-snd="binaural-gamma" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Gamma</button>
+        <button id="sidebarStopAll" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;grid-column:span 2;">⏹ 停止播放</button>
       </div>
       <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
         <span style="font-size:10px;color:#64748b;">🔊</span>
@@ -23364,9 +23397,8 @@ if (window.renderQuestions) window.renderQuestions();
 
 <script>
 // ============================================================
-// 专注背景音引擎 —— 真实录音环境音（8 种，音源来自 Moodist）
-//   雨声 / 森林 / 篝火 / 海浪 / 咖啡馆 / 键盘声 / 白噪音 / 风声
-//   用 <audio loop> 播 ./sounds/*.mp3；番茄钟提示音仍走 Web Audio
+// 专注背景音引擎 —— 真实录音环境音（29 种，音源来自 Moodist）
+//   内置 8 种 + 用户勾选的 21 种；用 <audio loop> 播 ./sounds/*.mp3（双耳节拍为 .wav）；番茄钟提示音仍走 Web Audio
 // ============================================================
 
 var soundCtx = null;
@@ -23386,14 +23418,36 @@ var pomodoroElapsedSeconds = 0;
    [HQ 2026-12-15] 全部采用 Moodist 原始文件（未重编码、未改响度），与官网音质一致；白噪音为原始无损 WAV。
    番茄钟提示音仍是 Web Audio（它是计时器，不是环境音）。 */
 var SOUND_TRACKS = {
-  rain:     { name: '雨声',   file: 'sounds/rain.mp3' },
-  forest:   { name: '森林',   file: 'sounds/forest.mp3' },
-  campfire: { name: '篝火',   file: 'sounds/campfire.mp3' },
-  waves:    { name: '海浪',   file: 'sounds/waves.mp3' },
+  rain:     { name: '雨声', file: 'sounds/rain.mp3' },
+  forest:   { name: '森林', file: 'sounds/forest.mp3' },
+  campfire: { name: '篝火', file: 'sounds/campfire.mp3' },
+  waves:    { name: '海浪', file: 'sounds/waves.mp3' },
   cafe:     { name: '咖啡馆', file: 'sounds/cafe.mp3' },
   keyboard: { name: '键盘声', file: 'sounds/keyboard.mp3' },
   white:    { name: '白噪音', file: 'sounds/white.wav' },
-  wind:     { name: '风声',   file: 'sounds/wind.mp3' }
+  wind:     { name: '风声', file: 'sounds/wind.mp3' },
+  // 用户在勾选清单里选中的 21 种（全部 Moodist 原始文件，未转码/未改响度；双耳节拍为原始 WAV）
+  'light-rain': { name: '小雨', file: 'sounds/light-rain.mp3' },
+  'heavy-rain': { name: '大雨', file: 'sounds/heavy-rain.mp3' },
+  'rain-on-car-roof': { name: '雨打车顶', file: 'sounds/rain-on-car-roof.mp3' },
+  'rain-on-umbrella': { name: '雨打伞', file: 'sounds/rain-on-umbrella.mp3' },
+  'rain-on-tent': { name: '雨打帐篷', file: 'sounds/rain-on-tent.mp3' },
+  'rain-on-leaves': { name: '雨打树叶', file: 'sounds/rain-on-leaves.mp3' },
+  river: { name: '溪流', file: 'sounds/river.mp3' },
+  waterfall: { name: '瀑布', file: 'sounds/waterfall.mp3' },
+  droplets: { name: '雨滴', file: 'sounds/droplets.mp3' },
+  temple: { name: '寺庙', file: 'sounds/temple.mp3' },
+  typewriter: { name: '打字机', file: 'sounds/typewriter.mp3' },
+  'singing-bowl': { name: '颂钵', file: 'sounds/singing-bowl.mp3' },
+  train: { name: '火车', file: 'sounds/train.mp3' },
+  'inside-a-train': { name: '火车车厢内', file: 'sounds/inside-a-train.mp3' },
+  airplane: { name: '飞机舱内', file: 'sounds/airplane.mp3' },
+  'rowing-boat': { name: '划船', file: 'sounds/rowing-boat.mp3' },
+  'binaural-delta': { name: 'Delta', file: 'sounds/binaural-delta.wav' },
+  'binaural-theta': { name: 'Theta', file: 'sounds/binaural-theta.wav' },
+  'binaural-alpha': { name: 'Alpha', file: 'sounds/binaural-alpha.wav' },
+  'binaural-beta': { name: 'Beta', file: 'sounds/binaural-beta.wav' },
+  'binaural-gamma': { name: 'Gamma', file: 'sounds/binaural-gamma.wav' }
 };
 var soundAudio = null;
 var soundAudioType = '';
@@ -24414,7 +24468,11 @@ function forceFixSidebar() {
         'width: 100% !important',
         'box-sizing: border-box !important',
         'padding: 0 !important',
-        'margin-top: 2px !important'
+        'margin-top: 2px !important',
+        'max-height: 228px !important',
+        'overflow-y: auto !important',
+        'overscroll-behavior: contain !important',
+        '-webkit-overflow-scrolling: touch !important'
       ].join(';') + ';';
       return;
     }
