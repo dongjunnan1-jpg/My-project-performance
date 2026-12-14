@@ -98,7 +98,9 @@ def main():
         i += 2
         fields = entry_meta.decode().lstrip(":").split()
         old_mode, new_mode, old_sha, new_sha, status = fields[:5]
-        entries.append((path, new_mode, new_sha, status))
+        # 删除条目在 diff-tree 里 new_mode=000000，GitHub API 只认原文件的 mode
+        mode = old_mode if status == "D" else new_mode
+        entries.append((path, mode, new_sha, status))
 
     tree_sha = git("rev-parse", "%s:" % local_head).decode().strip()
     base_tree = git("rev-parse", "%s^:" % local_head).decode().strip()
@@ -123,6 +125,8 @@ def main():
             tree_list.append({"path": path, "mode": mode or "100644",
                               "type": "blob", "sha": None})
             continue
+        if sha.strip("0") == "":
+            raise RuntimeError("新增/修改条目 sha 异常：%s（%s）" % (path, sha))
         blob_bytes_f = git("cat-file", "blob", sha)
         got = json.loads(gh(["repos/%s/git/blobs" % a.repo, "--method", "POST"], {
             "content": base64.b64encode(blob_bytes_f).decode("ascii"),
