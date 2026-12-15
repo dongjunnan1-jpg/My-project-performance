@@ -20715,11 +20715,9 @@ function selectSkin(s) {
 // 返回顶部按钮（滚动>300px 显示）
 // ============================================================
 function setupBackToTop(){
-  const btn=document.getElementById('backToTop'); if(!btn) return;
-  window.addEventListener('scroll', function(){
-    if(window.scrollY>300) btn.classList.add('visible');
-    else btn.classList.remove('visible');
-  }, {passive:true});
+  // [FLOAT-AUTOHIDE 2026-12-16] 四个悬浮按钮统一改由自动隐藏逻辑控制：
+  // 日常隐藏；点击屏幕四个一起出现（3.2s 后自动隐藏）；滚动时只出现「置顶」，停止滚动 1.5s 后隐藏。
+  if (typeof window.__floatAutoHideBoot === 'function') window.__floatAutoHideBoot();
 }
 
 // ============================================================
@@ -33223,6 +33221,147 @@ function uiIcoCleanPlaceholder(el){
     obs.observe(document.body, { childList:true, subtree:true, characterData:true });
     window.__uiIcoObs = obs;
   }
+})();
+</script>
+
+
+<script>
+/* ============================================================
+   [FLOAT-AUTOHIDE 2026-12-16] 四角悬浮按钮自动隐藏
+   用户要求：四个图标（对话记录 💬 / 置顶 ↑ / 皮肤 🎨 / AI 设置 ⚙️）日常隐藏；
+             点击屏幕才出现；置顶按钮随滑动出现；其他三个只在点击屏幕时出现。
+   规则：
+     · 默认隐藏（opacity:0 + pointer-events:none，视觉不占位，不影响作答）
+     · 点击/触摸屏幕任意处 → 四个一起淡入（若已向下滚 >300px 置顶也在内），3.2s 无操作自动隐藏
+     · 滚动页面 → 只显示「置顶」（滚动距离 >300px 时），停止滚动 1.5s 后自动隐藏；
+       期间其他三个保持隐藏（滚动即收起点击呼出的面板态）
+     · 隐藏态下点到四个按钮原位置（盲区）→ 只呼出按钮，不穿透触发下面的题目/选项；
+       显示态下点按钮正常执行原功能并顺延隐藏倒计时
+     · 打开对话记录面板时沿用原有 body.chat-panel-open 规则隐藏置顶
+   ============================================================ */
+(function setupFloatingAutoHide(){
+  if (window.__floatAutoHideBoot && window.__floatAutoHideBoot.__done) return;
+
+  var IDLE_MS = 3200;          // 点击屏幕呼出后多久自动隐藏
+  var SCROLL_LINGER_MS = 1500; // 停止滚动后「置顶」保留多久
+  var BTN_SEL = '#skinToggleBtn, #aiSettingsBtn, #backToTop, .chat-history-btn';
+  var SHOW_CLASS = 'float-ui-show';
+
+  var style = document.getElementById('floatAutoHideStyle');
+  if (!style) {
+    style = document.createElement('style');
+    style.id = 'floatAutoHideStyle';
+    style.textContent = [
+      '#skinToggleBtn, #aiSettingsBtn, .chat-history-btn { opacity:0 !important; pointer-events:none !important; transform:translateY(6px) scale(.92) !important; transition:opacity .22s ease, transform .22s ease, box-shadow .3s ease !important; }',
+      'body.' + SHOW_CLASS + ' #skinToggleBtn, body.' + SHOW_CLASS + ' #aiSettingsBtn, body.' + SHOW_CLASS + ' .chat-history-btn { opacity:1 !important; pointer-events:auto !important; transform:none !important; }',
+      '#backToTop { transition:opacity .25s ease, transform .3s ease, box-shadow .3s ease !important; }',
+      '@media (prefers-reduced-motion: reduce) { #skinToggleBtn, #aiSettingsBtn, .chat-history-btn, #backToTop { transition:none !important; } }'
+    ].join('\n');
+    document.head.appendChild(style);
+  }
+
+  var revealOn = false;      // 点击屏幕呼出的临时显示
+  var scrollingOn = false;   // 正在滑动（置顶按钮）
+  var revealTimer = null;
+  var scrollTimer = null;
+  var suppressClickUntil = 0;
+
+  function byId(id){ return document.getElementById(id); }
+  function floatButtons(){
+    return Array.prototype.slice.call(document.querySelectorAll(BTN_SEL));
+  }
+  function isScrolledEnough(){
+    var y = Number(window.scrollY) || Number(document.documentElement.scrollTop) || 0;
+    return y > 300;
+  }
+  function apply(){
+    var scrolled = isScrolledEnough();
+    document.body.classList.toggle(SHOW_CLASS, revealOn);
+    var btb = byId('backToTop');
+    if (btb) btb.classList.toggle('visible', (revealOn || scrollingOn) && scrolled && !document.body.classList.contains('chat-panel-open'));
+  }
+  function clearRevealTimer(){ if (revealTimer) { clearTimeout(revealTimer); revealTimer = null; } }
+  function clearScrollTimer(){ if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; } }
+  function scheduleRevealHide(){
+    clearRevealTimer();
+    revealTimer = setTimeout(function(){
+      revealOn = false; revealTimer = null; apply();
+    }, IDLE_MS);
+  }
+  function reveal(){
+    scrollingOn = false;
+    clearScrollTimer();
+    revealOn = true;
+    apply();
+    scheduleRevealHide();
+  }
+  function onScroll(){
+    // 滚动时只让「置顶」出现，收起点击呼出的三个
+    if (revealOn) { revealOn = false; clearRevealTimer(); }
+    scrollingOn = true;
+    apply();
+    clearScrollTimer();
+    scrollTimer = setTimeout(function(){
+      scrollingOn = false; scrollTimer = null; apply();
+    }, SCROLL_LINGER_MS);
+  }
+  function hitFloating(x, y){
+    var list = floatButtons();
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (!el) continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6) return el;
+    }
+    return null;
+  }
+
+  // 点击/触摸屏幕（捕获阶段）——呼出按钮；隐藏态盲区命中时拦截，避免穿透触发题目/选项
+  document.addEventListener('pointerdown', function(e){
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (revealOn) { scheduleRevealHide(); return; }   // 已显示：点按钮本身由原逻辑处理，顺延倒计时
+    if (e.cancelable) {
+      var hit = hitFloating(e.clientX, e.clientY);
+      if (hit) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClickUntil = Date.now() + 450;
+      }
+    }
+    reveal();
+  }, true);
+  // 触摸设备兜底：某些旧 WebView 不派发 pointerdown（同样处理隐藏态盲区，避免首点直接打开面板）
+  document.addEventListener('touchstart', function(e){
+    if (revealOn) { scheduleRevealHide(); return; }
+    var t = e.touches && e.touches[0];
+    if (t) {
+      var hit = hitFloating(t.clientX, t.clientY);
+      if (hit) suppressClickUntil = Date.now() + 450;
+    }
+    reveal();
+  }, { capture: true, passive: true });
+  // 隐藏态盲区呼出时，拦掉随后的合成 click（防止顺手点开下方内容）
+  document.addEventListener('click', function(e){
+    if (suppressClickUntil && Date.now() < suppressClickUntil) {
+      suppressClickUntil = 0;
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  window.addEventListener('scroll', onScroll, { passive: true });
+  // 页面结构/按钮重建（如对话记录按钮异步创建）后刷新一次状态
+  setInterval(function(){ if (revealOn || scrollingOn) apply(); }, 1000);
+
+  window.__floatAutoHideBoot = function(){
+    if (window.__floatAutoHideBoot.__done) return;
+    window.__floatAutoHideBoot.__done = true;
+    apply();
+  };
+  window.__floatAutoHide = { IDLE_MS: IDLE_MS, SCROLL_LINGER_MS: SCROLL_LINGER_MS, reveal: reveal, hide: function(){ revealOn=false; scrollingOn=false; clearRevealTimer(); clearScrollTimer(); apply(); } };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.__floatAutoHideBoot);
+  else window.__floatAutoHideBoot();
 })();
 </script>
 
