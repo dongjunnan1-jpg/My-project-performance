@@ -1,9 +1,10 @@
 /**
- * 回归：图片放大层「保存到本地」—— 2026-12-16
+ * 回归：图片放大层保存按钮——不支持/桌面回退路径「下载文件」—— 2026-12-16
+ *   （手机相册路径见 img-zoom-save-album.check.js；本文件屏蔽 navigator.share 模拟不支持文件分享的浏览器）
  *
  * 需求：部分题带图（图形推理 / 申论综应思维导图等），点开放大后要能存到本地。
  * 断言：
- *   ① 放大层有「⬇ 保存到本地」按钮，出现在视口内且不与底部提示/右上角 ✕ 重叠
+ *   ① 放大层有「保存到本地」按钮（正式 SVG 图标，非 ⬇ 字符），出现在视口内且不与底部提示/右上角 ✕ 重叠
  *   ② 点按钮不会关闭放大层、不会切换放大倍数
  *   ③ data: 图片 → 下载 .png 文件，字节与原图完全一致；按钮变「✓ 已保存到本地」后自动还原
  *   ④ http 远程图片（CORS 允许）→ 下载 .png，字节一致
@@ -114,6 +115,11 @@ function buildFixture(remoteUrl) {
 
   const b = await chromium.launch({ channel: 'chrome' });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, acceptDownloads: true });
+  /* 屏蔽 Web Share：模拟不支持文件分享的浏览器/桌面 → 走 <a download> 回退 */
+  await ctx.addInitScript(() => {
+    try { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); } catch (e) {}
+    try { Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined }); } catch (e) {}
+  });
   const p = await ctx.newPage();
   const errs = [];
   p.on('pageerror', e => errs.push(e.message));
@@ -148,6 +154,9 @@ function buildFixture(remoteUrl) {
       show: ov.classList.contains('show'),
       exists: !!btn,
       text: btn ? btn.textContent.trim() : '',
+      hasSvg: !!(btn && btn.querySelector('svg.img-zoom-save-ic')),
+      svgInBtn: !!(btn && btn.querySelector('.img-zoom-save-ic') && btn.querySelector('.img-zoom-save-ic').getBoundingClientRect().width >= 12),
+      rawHtml: btn ? btn.innerHTML : '',
       rect: { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height },
       tip: { t: tr.top, b: tr.bottom },
       x: { l: xr.left, r: xr.right, t: xr.top, b: xr.bottom },
@@ -156,7 +165,8 @@ function buildFixture(remoteUrl) {
     };
   });
   console.log('button:', JSON.stringify(btnInfo));
-  check('① 放大层出现「⬇ 保存到本地」按钮', btnInfo.show && btnInfo.exists && /保存到本地/.test(btnInfo.text), btnInfo.text);
+  check('① 放大层出现「保存到本地」按钮，文案无 ⬇ 字符', btnInfo.show && btnInfo.exists && /保存到本地/.test(btnInfo.text) && !/⬇/.test(btnInfo.rawHtml), btnInfo.text);
+  check('① 按钮使用 SVG 正式图标（svg.img-zoom-save-ic，可见宽 ≥12px）', btnInfo.hasSvg && btnInfo.svgInBtn, 'svg=' + btnInfo.hasSvg + ' inBtn=' + btnInfo.svgInBtn);
   check('① 按钮在视口内、尺寸可点（高 ≥ 36px）且居中', btnInfo.rect.l >= 0 && btnInfo.rect.r <= btnInfo.vw && btnInfo.rect.t >= 0 && btnInfo.rect.b <= btnInfo.vh && btnInfo.rect.h >= 36 && Math.abs((btnInfo.rect.l + btnInfo.rect.r) / 2 - btnInfo.vw / 2) <= 2,
     JSON.stringify(btnInfo.rect));
   check('① 不与底部提示文字重叠（按钮在提示上方）', btnInfo.rect.b <= btnInfo.tip.t + 1, `btnBottom=${Math.round(btnInfo.rect.b)} tipTop=${Math.round(btnInfo.tip.t)}`);
@@ -182,7 +192,7 @@ function buildFixture(remoteUrl) {
   check('③ 按钮显示「✓ 已保存到本地」并带 ok 样式', /已保存到本地/.test(state1.text) && /ok/.test(state1.cls), state1.text + ' / ' + state1.cls);
   await sleep(2000);
   const resetText = await p.evaluate(() => document.querySelector('#imgZoom .img-zoom-save').textContent.trim());
-  check('③ 约 1.8s 后按钮文案自动还原', resetText === '⬇ 保存到本地', resetText);
+  check('③ 约 1.8s 后按钮文案自动还原', resetText === '保存到本地', resetText);
 
   /* 远程 http 图片（CORS *）→ 下载 */
   await p.evaluate(() => document.querySelector('#imgZoom .img-zoom-x').click());
@@ -238,7 +248,7 @@ function buildFixture(remoteUrl) {
     cls: document.querySelector('#imgZoom .img-zoom-save').className,
     show: document.getElementById('imgZoom').classList.contains('show'),
   }));
-  check('⑤ 重新打开后按钮恢复默认文案与样式', reopenText.show && reopenText.text === '⬇ 保存到本地' && !/saving|ok|fail/.test(reopenText.cls), JSON.stringify(reopenText));
+  check('⑤ 重新打开后按钮恢复默认文案与样式', reopenText.show && reopenText.text === '保存到本地' && !/saving|ok|fail/.test(reopenText.cls), JSON.stringify(reopenText));
 
   check('⑥ 无 JS 运行时报错', errs.length === 0, errs.slice(0, 3).join(' | '));
 
