@@ -3266,6 +3266,9 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     -webkit-overflow-scrolling: touch !important;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
+  /* [SND-UNIFORM 2026-12-16] 行高锁定：所有行等高，不让某个长标签把这一行单独撑高 */
+    grid-auto-rows: 38px !important;
+    align-content: start !important;
 }
 #sidebar .sound-grid::-webkit-scrollbar { width: 4px; }
 #sidebar .sound-grid::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 2px; }
@@ -3275,9 +3278,11 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     justify-content: center !important;
     text-align: center !important;
     width: 100% !important;
-    min-height: 36px !important;
-    height: auto !important;
-    padding: 4px 4px !important;
+    /* [SND-UNIFORM 2026-12-16] 固定 38px：所有背景音按钮同宽同高，不再随文字/字体缩放变高 */
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    padding: 0 6px !important;
     font-size: 10px !important;
     border-radius: 4px !important;
     border: 1px solid #334155 !important;
@@ -3285,9 +3290,12 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     color: #e2e8f0 !important;
     box-sizing: border-box !important;
     cursor: pointer !important;
-    word-break: break-word !important;
-    white-space: normal !important;
-    line-height: 1.2 !important;
+    word-break: keep-all !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    line-height: 1 !important;
+    flex-wrap: nowrap !important;
     grid-column: auto !important;
     grid-row: auto !important;
 }
@@ -3297,10 +3305,20 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     color: #93c5fd !important;
 }
 #sidebar .sound-grid #sidebarStopAll {
-    grid-column: span 2 !important;
-    min-height: 36px !important;
-    height: 36px !important;
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    padding: 0 6px !important;
     font-size: 10px !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
     border: 1px solid #ef4444 !important;
     color: #ef4444 !important;
     background: #0f172a !important;
@@ -3308,6 +3326,40 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     position: sticky !important;
     bottom: 0 !important;
     z-index: 2 !important;
+}
+/* [SND-UNIFORM 2026-12-16] 自定义背景音也排成同样的两列等宽等高网格（原来宽度 auto、32px 高，与上面不齐） */
+#sidebar #customSoundList {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    grid-auto-rows: 38px !important;
+    gap: 4px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    max-height: 122px !important;
+    overflow-y: auto !important;
+    align-content: start !important;
+}
+#sidebar #customSoundList > span {
+    grid-column: 1 / -1 !important;
+}
+#sidebar #customSoundList .custom-sound-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    padding: 0 6px !important;
+    font-size: 10px !important;
+    line-height: 1 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    flex-wrap: nowrap !important;
+    box-sizing: border-box !important;
+    border-radius: 4px !important;
+    gap: 0 !important;
 }
 #sidebar .sidebar-timer-grid {
     display: grid !important;
@@ -24722,7 +24774,8 @@ function renderCustomSoundList() {
   list.innerHTML = customSounds.map(function(sound) {
     var isPlaying = isCustomSoundPlaying && currentCustomSoundId === sound.id;
     var dur = sound.duration ? Math.floor(sound.duration/60)+':'+String(sound.duration%60).padStart(2,'0') : '';
-    return '<button class="custom-sound-btn" data-id="' + sound.id + '" style="padding:3px 8px;border:1px solid ' + (isPlaying ? '#60a5fa' : '#334155') + ';border-radius:4px;background:' + (isPlaying ? '#1e3a5f' : '#0f172a') + ';color:' + (isPlaying ? '#60a5fa' : '#94a3b8') + ';cursor:pointer;font-size:10px;transition:0.15s;display:flex;align-items:center;gap:4px;min-height:32px;" onclick="toggleCustomSound(\'' + sound.id + '\')">' + (isPlaying ? '⏹' : '▶️') + ' ' + sound.name + (dur ? ' <span style="font-size:8px;color:#475569;">'+dur+'</span>' : '') + '</button>';
+    // [SND-UNIFORM 2026-12-16] 自定义音效键与网格背景音同一套白底配色/尺寸（尺寸由 CSS 锁定 38px + 两列等宽）
+    return '<button class="custom-sound-btn' + (isPlaying ? ' snd-on' : '') + '" data-id="' + sound.id + '" style="border:1px solid ' + (isPlaying ? '#60a5fa' : '#dbe3ee') + ';border-radius:4px;background:' + (isPlaying ? '#eff6ff' : '#ffffff') + ';color:' + (isPlaying ? '#1d4ed8' : '#334155') + ';cursor:pointer;font-size:10px;transition:0.15s;display:flex;align-items:center;justify-content:center;gap:4px;min-height:38px;" onclick="toggleCustomSound(\'' + sound.id + '\')">' + (isPlaying ? '⏹' : '▶️') + ' ' + sound.name + (dur ? ' <span style="font-size:8px;color:#64748b;">'+dur+'</span>' : '') + '</button>';
   }).join('');
 }
 
@@ -25045,6 +25098,8 @@ function forceFixSidebar() {
     if (card.classList && card.classList.contains('pomodoro-controls')) return;
     if (card.id === 'pomodoroCard') return;
     if (card.id === 'sidebarReviewCard') return;
+    // [SND-UNIFORM 2026-12-16] 自定义音效列表不是卡片，要走下面的两列网格（否则 inline display:block 会盖掉等宽）
+    if (card.id === 'customSoundList') return;
     // 复盘统计卡内部：4 格一行靠 flex 布局，不能被当成"卡片"强写 display:block
     if (card.classList && (card.classList.contains('sidebar-review-rows') || card.classList.contains('sidebar-review-row'))) return;
     card.style.cssText = card.style.cssText + ';' + [
@@ -25064,8 +25119,26 @@ function forceFixSidebar() {
     ].join(';') + ';';
   });
 
-  var grids = sidebar.querySelectorAll('[style*="grid-template-columns"], .sound-grid, .sidebar-timer-grid');
+  var grids = sidebar.querySelectorAll('[style*="grid-template-columns"], .sound-grid, .sidebar-timer-grid, #customSoundList');
   grids.forEach(function(grid) {
+    if (grid.id === 'customSoundList') {
+      grid.style.cssText = grid.style.cssText + ';' + [
+        'display: grid !important',
+        'grid-template-columns: 1fr 1fr !important',
+        'grid-auto-rows: 38px !important',
+        'gap: 4px !important',
+        'width: 100% !important',
+        'box-sizing: border-box !important',
+        'padding: 0 !important',
+        'margin-top: 4px !important',
+        'max-height: 122px !important',
+        'overflow-y: auto !important',
+        'align-content: start !important',
+        'border: none !important',
+        'background: transparent !important'
+      ].join(';') + ';';
+      return;
+    }
     if (grid.classList && grid.classList.contains('sound-grid')) {
       grid.style.cssText = grid.style.cssText + ';' + [
         'display: grid !important',
@@ -25138,7 +25211,7 @@ function forceFixSidebar() {
     }
   });
 
-  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd])');
+  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd]):not(#sidebarStopAll):not(.custom-sound-btn)');
   allButtons.forEach(function(btn) {
     btn.style.cssText = btn.style.cssText + ';' + [
       'min-height: 32px !important',
