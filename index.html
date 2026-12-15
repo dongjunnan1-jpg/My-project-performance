@@ -2370,10 +2370,18 @@ body.skin-dark .review-scope .rs-clear:hover { background: rgba(96,165,250,0.20)
 /* ====== 通用故障检测中心 ====== */
 #scrollDiagPanel { position:fixed; right:10px; bottom:80px; width:min(460px, calc(100vw - 20px)); max-height:min(600px, 70vh); overflow:auto; background:#0b1020; color:#cbd5e1; font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; padding:10px 12px; z-index:100001; border:1px solid #2563eb; box-sizing:border-box; display:none !important; box-shadow:0 8px 28px rgba(0,0,0,.3); }
 #scrollDiagPanel.show { display:block !important; }
-#scrollDiagPanel header { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; color:#fff; }
+#scrollDiagPanel header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px 8px; margin-bottom:6px; color:#fff; }
+#scrollDiagPanel header > strong { flex:0 0 auto; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; }
 #scrollDiagPanel button { background:transparent; color:#cbd5e1; border:1px solid #475569; border-radius:4px; padding:2px 7px; cursor:pointer; }
 #scrollDiagPanel .scroll-diag-close { color:#f87171; border-color:#94a3b8; margin-left:4px; }
-#scrollDiagPanel .diag-actions { display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end; }
+#scrollDiagPanel .diag-actions { display:flex; gap:4px; flex-wrap:wrap; flex:1 1 100%; justify-content:flex-start; }
+#scrollDiagPanel .diag-actions button { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; font-size:11px; line-height:1; padding:5px 7px; }
+#scrollDiagPanel .diag-actions .diag-btn { border-color:#8b5cf6; color:#ddd6fe; }
+#scrollDiagPanel #scrollDiagStats { font-size:10.5px; color:#94a3b8; margin:0 0 6px; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#scrollDiagPanel .diag-health { display:flex; align-items:center; gap:6px; padding:5px 8px; margin:0 0 6px; border-radius:6px; font-size:11px; font-weight:600; line-height:1.4; }
+#scrollDiagPanel .diag-health.ok { background:rgba(34,197,94,.12); color:#86efac; border:1px solid rgba(34,197,94,.35); }
+#scrollDiagPanel .diag-health.bad { background:rgba(239,68,68,.12); color:#fca5a5; border:1px solid rgba(239,68,68,.35); }
+#scrollDiagReport { display:none; margin:0 0 8px; padding:8px; background:#0f172a; border:1px solid #334155; border-radius:6px; color:#cbd5e1; white-space:pre-wrap; overflow-wrap:anywhere; font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; max-height:180px; overflow:auto; }
 #scrollDiagFilters { display:flex; gap:4px; overflow-x:auto; overscroll-behavior-x:contain; -webkit-overflow-scrolling:touch; padding-bottom:8px; }
 #scrollDiagFilters button { flex:0 0 auto; color:#94a3b8; border-color:#334155; }
 #scrollDiagFilters button.active { color:#fff; border-color:#60a5fa; background:#1e3a8a; }
@@ -14036,13 +14044,29 @@ function diagText(value){
   try{return JSON.stringify(value,function(key,val){ return typeof val==='bigint'?String(val)+'n':val; });}
   catch(e){return String(value);}
 }
-function diagLevel(type, isError, level){ return level==='error'||isError||type==='error'||type==='network'||type==='dom'?'fatal':(level==='warning'||type==='unhandled'||type==='scroll'||type==='jump'||type==='performance'||type==='memory'?'warning':'info'); }
+// [DIAG-NOISE 2026-12-16] 级别只由调用方明确声明（level/isError）决定；旧版按类型一刀切
+// 把 performance/memory/scroll/network/dom 全硬升成 warning/fatal，导致渲染耗时>100ms、
+// 内存>70%、图片未加载完等正常现象也点亮红色故障角标 → 天天误报。
+function diagLevel(type, isError, level){
+  if(level==='fatal'||level==='error') return 'fatal';
+  if(level==='warning') return 'warning';
+  if(level==='info') return 'info';
+  if(isError) return 'fatal';
+  if(type==='error'||type==='unhandled') return 'fatal';
+  return 'info';
+}
+// [DIAG-NOISE 2026-12-16] 本机代理端口 HEAD 探测的失败属预期（应用自己的探测），不是故障
+var _DIAG_PROBE_URL_RE=/^https?:\/\/(127\.0\.0\.1|localhost):(1080|1081|1082|7890|7891|8080|3128)(\/|$)/i;
+function isDiagProbeUrl(url){ return _DIAG_PROBE_URL_RE.test(String(url||'')); }
 function addLog(type, message, detail, isError, level){
   const normalized=scrollDiagTypes[type]?type:'info';
-  const entry={id:Date.now()+Math.random(),time:new Date().toISOString(),type:normalized,message:diagText(message),detail:diagText(detail||message),level:diagLevel(normalized,isError,level)};
+  const msgText=diagText(message);
+  // [DIAG-NOISE 2026-12-16] 同一类型同一文案 5 秒内重复上报只留一条，避免刷屏把角标数字堆大
+  const now=Date.now();
+  if(scrollDiagState.logs.some(function(e){ return e.type===normalized && e.message===msgText && (now-(e.ts||0))<5000; })) return;
+  const entry={id:now+Math.random(),ts:now,time:new Date().toISOString(),type:normalized,message:msgText,detail:diagText(detail||message),level:diagLevel(normalized,isError,level)};
   scrollDiagState.logs.unshift(entry);
   if(scrollDiagState.logs.length>200) scrollDiagState.logs.length=200;
-  if(entry.level==='fatal'||entry.level==='warning') scrollDiagState.hasError=true;
   renderLog();
 }
 function scrollDiagWrite(type, message, isError){ addLog(type==='jump'?'scroll':type,message,'',isError||type==='jump'); }
@@ -14073,11 +14097,18 @@ function diagPanelVisible(){
   return !!(panel && panel.classList.contains('show'));
 }
 // 侧边栏上「面板关着也能看见」的两个信号，必须每次都刷
+function diagIssueCount(){
+  return scrollDiagState.logs.filter(function(entry){return entry.level==='fatal'||entry.level==='warning';}).length;
+}
+// [DIAG-NOISE 2026-12-16] hasError 每次由当前日志实时计算（不再粘住）：清空日志后角标即消失；
+// 无故障时隐藏红色角标（不再挂一个红色的「0」），只有真故障才显示数量+红点。
 function renderDiagBadge(){
+  var n=diagIssueCount();
+  scrollDiagState.hasError=n>0;
   var count=document.getElementById('scrollDiagCount');
-  if(count) count.textContent=scrollDiagState.logs.filter(function(entry){return entry.level==='fatal'||entry.level==='warning';}).length;
+  if(count){ count.textContent=String(n); count.style.display=n>0?'inline-flex':'none'; }
   var button=document.getElementById('scrollDiagBtn');
-  if(button) button.classList.toggle('has-error',scrollDiagState.hasError);
+  if(button) button.classList.toggle('has-error',n>0);
 }
 function renderLog(force){
   renderDiagBadge();
@@ -14096,7 +14127,13 @@ function renderLog(force){
   if(stats){
     const memory=diagnosticStats.memory;
     const memoryText=memory&&memory.jsHeapSizeLimit ? (memory.usedJSHeapSize/1048576).toFixed(1)+' / '+(memory.jsHeapSizeLimit/1048576).toFixed(1)+' MB' : '不可用';
-    stats.textContent='破损图片 '+diagnosticStats.brokenImages+' · 最近渲染 '+diagnosticStats.lastRenderMs.toFixed(1)+'ms · 内存 '+memoryText+' · 滚动偏差 '+diagnosticStats.scrollDeviationCount+' 次';
+    stats.textContent='破图 '+diagnosticStats.brokenImages+' · 渲染 '+diagnosticStats.lastRenderMs.toFixed(1)+'ms · 内存 '+memoryText+' · 滚动偏差 '+diagnosticStats.scrollDeviationCount+' 次';
+  }
+  const health=document.getElementById('scrollDiagHealth');
+  if(health){
+    const n=diagIssueCount();
+    health.textContent=n>0?('发现 '+n+' 个故障（点击条目看详情，清空可重置）'):'运行正常 · 未发现故障';
+    health.className='diag-health'+(n>0?' bad':' ok');
   }
 }
 function setDiagFilter(type){ scrollDiagState.filter=type||'all'; renderLog(true); }
@@ -14115,12 +14152,17 @@ function snapScrollPosition(label){
 function scanRenderedImages(){
   const images=content ? content.querySelectorAll('img') : [];
   let broken=0;
+  if(!diagnosticStats.brokenLogged) diagnosticStats.brokenLogged={};
   images.forEach(function(img,index){
     if(img.complete && img.naturalWidth===0){
       broken++;
-      addLog('image','图片加载失败 #'+(index+1),{src:img.currentSrc||img.src,complete:img.complete,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight},true,'error');
-    } else if(img.naturalHeight===0){
-      addLog('image','图片尺寸异常 #'+(index+1),{src:img.currentSrc||img.src,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight},false,'warning');
+      const src=img.currentSrc||img.src||'';
+      // [DIAG-NOISE 2026-12-16] 同一条破图每次渲染都记一遍会刷屏 → 同一 src 只记一次；
+      // 未加载完/懒加载/隐藏（naturalHeight===0 但 complete=false）是正常态，不再报 warning。
+      if(!diagnosticStats.brokenLogged[src]){
+        diagnosticStats.brokenLogged[src]=1;
+        addLog('image','图片加载失败 #'+(index+1),{src:src,complete:img.complete,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight},true,'error');
+      }
     }
   });
   diagnosticStats.brokenImages=broken;
@@ -14181,8 +14223,9 @@ function checkDiagnosticMemory(){
   const memory=performance.memory;
   diagnosticStats.memory={usedJSHeapSize:memory.usedJSHeapSize,totalJSHeapSize:memory.totalJSHeapSize,jsHeapSizeLimit:memory.jsHeapSizeLimit};
   const usedMB=memory.usedJSHeapSize/1048576, limitMB=memory.jsHeapSizeLimit/1048576, percent=memory.usedJSHeapSize/memory.jsHeapSizeLimit*100;
-  if(memory.jsHeapSizeLimit>0 && memory.usedJSHeapSize>memory.jsHeapSizeLimit*0.7){
-    addLog('memory','JS 堆内存使用率较高', '已用 '+usedMB.toFixed(1)+' MB / 限制 '+limitMB.toFixed(1)+' MB ('+percent.toFixed(1)+'%)',false,'warning');
+  // [DIAG-NOISE 2026-12-16] 只有逼近上限（≥90%）才警告；70% 左右是正常波动
+  if(memory.jsHeapSizeLimit>0 && memory.usedJSHeapSize>memory.jsHeapSizeLimit*0.9){
+    addLog('memory','JS 堆内存使用率很高', '已用 '+usedMB.toFixed(1)+' MB / 限制 '+limitMB.toFixed(1)+' MB ('+percent.toFixed(1)+'%)',false,'warning');
   }
 }
 function recordFilterChange(field,value){
@@ -14206,8 +14249,11 @@ function exportFullDiagnostic(){
 function finishRenderDiagnostics(total,start,visibleCount){
   diagnosticStats.lastRenderMs=performance.now()-start;
   diagnosticStats.renderCount++;
-  if(diagnosticStats.lastRenderMs>100){
-    addLog('performance','渲染耗时 '+diagnosticStats.lastRenderMs.toFixed(1)+'ms',{totalQuestions:total,currentPage:currentPage,currentPageQuestions:visibleCount},false,'warning');
+  // [DIAG-NOISE 2026-12-16] 渲染耗时只作记录（info，不置红）；仅极慢（>1200ms）才作为警告
+  if(diagnosticStats.lastRenderMs>1200){
+    addLog('performance','渲染耗时过长 '+diagnosticStats.lastRenderMs.toFixed(1)+'ms',{totalQuestions:total,currentPage:currentPage,currentPageQuestions:visibleCount},false,'warning');
+  } else if(diagnosticStats.lastRenderMs>150){
+    addLog('performance','渲染耗时 '+diagnosticStats.lastRenderMs.toFixed(1)+'ms',{totalQuestions:total,currentPage:currentPage,currentPageQuestions:visibleCount},false,'info');
   }
   if(diagnosticStats.renderCount%10===0 && Math.random()<0.1) checkDiagnosticMemory();
   renderLog();
@@ -14225,6 +14271,8 @@ function setupFaultCapture(){
     const originalFetch=window.fetch;
     window.fetch=function(){
       const started=Date.now(), request=arguments[0], url=typeof request==='string'?request:(request&&request.url)||'';
+      // [DIAG-NOISE 2026-12-16] 本机代理端口探测失败是预期结果，不是应用故障 → 不进故障日志
+      if(isDiagProbeUrl(url)) return originalFetch.apply(this,arguments);
       return originalFetch.apply(this,arguments).then(function(response){
         if(!response.ok) addLog('network',response.status+' '+response.statusText+' '+url,'请求耗时 '+(Date.now()-started)+'ms',true);
         return response;
@@ -14237,6 +14285,7 @@ function setupFaultCapture(){
     OriginalXHR.prototype.open=function(method,url){ this.__diagRequest={method:method,url:String(url)}; return open.apply(this,arguments); };
     OriginalXHR.prototype.send=function(){
       const xhr=this, started=Date.now();
+      if(xhr.__diagRequest && isDiagProbeUrl(xhr.__diagRequest.url)) return send.apply(this,arguments);
       function report(message,detail){ addLog('network',message,detail,true); }
       xhr.addEventListener('load',function(){ if(xhr.status>=400) report(xhr.status+' '+xhr.statusText+' '+(xhr.__diagRequest||{}).url,'请求耗时 '+(Date.now()-started)+'ms'); });
       xhr.addEventListener('error',function(){ report('XHR失败 '+(xhr.__diagRequest||{}).url,'网络错误'); });
@@ -14256,7 +14305,7 @@ function toggleScrollDiagnostics(){
   if(!panel) return;
   const willShow=!panel.classList.contains('show');
   panel.classList.toggle('show',willShow);
-  if(willShow&&!scrollDiagState.logs.length) addLog('info','✅ 故障检测中心已启动','监听运行时、Promise、Console、网络、DOM和答题滚动');
+  if(willShow&&!scrollDiagState.logs.length) addLog('info','故障检测中心已启动','监听运行时、Promise、Console、网络、DOM 和答题滚动');
   renderLog(true);   // 面板刚显示：强制整块重建，保证打开瞬间内容就是最新的
 }
 function closeScrollDiagnostics(){
@@ -14488,7 +14537,7 @@ window.fullDiagnosticScan = function() {
         var mem = performance.memory;
         var usagePercent = (mem.usedJSHeapSize / mem.jsHeapSizeLimit * 100).toFixed(1);
         details.memory = usagePercent + '%';
-        if (parseFloat(usagePercent) > 70) {
+        if (parseFloat(usagePercent) > 90) {
             issues.push({ level: 'warning', type: '内存', message: '内存使用率 ' + usagePercent + '%，接近上限', fix: '切换到其他分区或刷新页面释放内存' });
         }
     }
@@ -14510,31 +14559,9 @@ window.fullDiagnosticScan = function() {
         issues.push({ level: 'warning', type: '性能', message: '全部来源下拉框有 ' + sourceOptionsCount + ' 个选项，可能导致卡顿', fix: '已启用分页功能，每页显示50个' });
     }
 
-    // ----- 1.12 检查代理配置 -----
-    try {
-        if (typeof checkProxyPort === 'function') {
-            var proxyDetected = checkProxyPort();
-            if (proxyDetected && proxyDetected.then) {
-                proxyDetected.then(function(port) {
-                    if (port) {
-                        issues.push({
-                            level: 'error',
-                            type: '网络',
-                            message: '检测到本地代理服务 (127.0.0.1:' + port + ')',
-                            fix: '关闭代理软件，或在代码中使用 axios + proxy:false 绕过'
-                        });
-                    }
-                }).catch(function() {});
-            } else if (proxyDetected) {
-                issues.push({
-                    level: 'error',
-                    type: '网络',
-                    message: '检测到本地代理服务 (127.0.0.1:' + proxyDetected + ')',
-                    fix: '关闭代理软件，或在代码中使用 axios + proxy:false 绕过'
-                });
-            }
-        }
-    } catch (e) {}
+    // [DIAG-NOISE 2026-12-16] 已移除 1.12「自动探测本机代理端口」：本应用是本地/静态页，
+    // 本机跑没跑代理软件与它无关；旧版这里每次启动静默 fetch 5 个本机端口，失败被 fetch 包装器
+    // 记成 5 条 fatal「FETCH失败」，故障角标一打开就是红的。代理检测保留为面板里的手动按钮。
 
     // ----- 1.13 检查自定义音效 -----
     try {
@@ -14716,52 +14743,36 @@ window.autoFixIssues = function(report) {
 };
 
 // ============================================================
-// 4. 在故障面板中添加"一键诊断"按钮
+// 4. 一键诊断（[DIAG-NOISE 2026-12-16] 按钮改由面板 HTML 直接渲染并直接调用本函数。
+//    旧版用 setInterval 轮询 header 再 append 按钮，但脚本执行时 #scrollDiagPanel 还没解析到，
+//    getElementById 得到 null 直接 return，按钮从未出现过 →「一键诊断」一直不可用）
 // ============================================================
-(function addDiagnosticButton() {
-    var panel = document.getElementById('scrollDiagPanel');
-    if (!panel) return;
-    
-    // 等待面板渲染完成
-    var checkInterval = setInterval(function() {
-        var header = panel.querySelector('header');
-        if (!header) return;
-        
-        // 避免重复添加
-        if (header.querySelector('.diag-btn')) return;
-        
-        var diagBtn = document.createElement('button');
-        diagBtn.type = 'button';
-        diagBtn.className = 'diag-btn';
-        diagBtn.textContent = '🩺 一键诊断';
-        diagBtn.style.cssText = 'background:#7c3aed;color:#fff;border:0;border-radius:4px;padding:4px 10px;cursor:pointer;font-size:12px;margin-left:4px;';
-        diagBtn.onclick = function() {
-            var report = window.fullDiagnosticScan();
-            var msg = report.getFixSummary();
-            console.log(msg);
-            alert(msg);
-            
-            if (report.summary.fatal > 0 || report.summary.error > 0) {
-                var autoFix = confirm('检测到 ' + (report.summary.fatal + report.summary.error) + ' 个严重问题，是否尝试自动修复？');
-                if (autoFix) {
-                    window.autoFixIssues(report);
-                }
-            }
-        };
-        header.appendChild(diagBtn);
-        clearInterval(checkInterval);
-    }, 500);
-})();
-
-// ============================================================
-// 5. 首次自动扫描（静默）
-// ============================================================
-setTimeout(function() {
-    var report = window.fullDiagnosticScan();
-    if (report.summary.fatal > 0 || report.summary.error > 0) {
-        console.log('⚠️ 自动扫描发现 ' + (report.summary.fatal + report.summary.error) + ' 个严重问题，点击故障检测面板的"🩺 一键诊断"查看详情');
+function formatDiagReportText(rep){
+    var L=[];
+    L.push('诊断时间: '+rep.timestamp);
+    L.push('分区: '+rep.activeZone+' · 总题数: '+rep.totalQuestions+' · 总文件: '+rep.totalFiles);
+    L.push('致命 '+rep.summary.fatal+' / 错误 '+rep.summary.error+' / 警告 '+rep.summary.warning+' / 提示 '+rep.summary.info);
+    if(!rep.issues.length){ L.push('未发现任何问题，系统运行正常。'); }
+    else{
+      rep.issues.forEach(function(it,i){ L.push((i+1)+'. ['+it.type+'] '+it.message); if(it.fix) L.push('   建议: '+it.fix); });
     }
-}, 3000);
+    return L.join('\n');
+}
+window.runOneKeyDiagnosis=function(){
+    var report=window.fullDiagnosticScan();
+    var box=document.getElementById('scrollDiagReport');
+    if(box){ box.style.display='block'; box.textContent=formatDiagReportText(report); }
+    // 只有严重问题（fatal/error）才写入故障日志点亮角标；提示/警告只在报告框里展示，不制造红色误报
+    report.issues.forEach(function(it){
+      if(it.level==='fatal'||it.level==='error') addLog('error','自检: '+it.message,'建议: '+(it.fix||''),true);
+    });
+    var severe=report.summary.fatal+report.summary.error;
+    if(severe>0){
+      var autoFix=confirm('检测到 '+severe+' 个严重问题，是否尝试自动修复？');
+      if(autoFix) window.autoFixIssues(report);
+    }
+    return report;
+};
 
 function hasEssayFilter(){
   if(activeZone!=='sl' && activeZone!=='zy') return false;
@@ -21403,7 +21414,7 @@ async function detectProxy() {
   if (proxyFound) {
     html += '📊 检测结论: 🔴 发现代理服务 (127.0.0.1:' + proxyFound + ')\n';
     html += '💡 建议: 关闭代理软件，或使用 axios + proxy:false 绕过\n';
-    addLog('network', '检测到代理服务 127.0.0.1:' + proxyFound, '代理检测报告', true, 'error');
+    addLog('network', '检测到本机代理服务 127.0.0.1:' + proxyFound, '代理探测结果（仅记录，不算故障）', false, 'info');
   } else {
     const hasDirectFail = results.some(function(r) { return r.test === '直连 api.deepseek.com' && r.status.includes('失败'); });
     if (hasDirectFail) {
@@ -24224,7 +24235,20 @@ if (window.renderQuestions) window.renderQuestions();
   <div style="margin-top:6px;padding:6px 10px;background:#f1f5f9;border-radius:6px;text-align:center;font-size:10px;color:#64748b;">点击主题切换 · 再次点击关闭</div>
 </div>
 <div id="scrollDiagPanel">
-  <header><strong>🔍 故障检测中心</strong><div class="diag-actions"><button type="button" onclick="diagnoseImagesInDiag()">🔧 图片诊断</button><button type="button" onclick="detectProxy()">🌐 检测代理</button><button type="button" onclick="exportFullDiagnostic()">📊 完整诊断</button><button type="button" onclick="exportFaultReport()">📥 导出</button><button type="button" onclick="copyFaultReport()">📋 复制</button><button type="button" onclick="clearScrollDiagnostics()">🗑️ 清空</button><button type="button" class="scroll-diag-close" onclick="closeScrollDiagnostics()">✕</button></div></header>
+  <header>
+    <strong>🔍 故障检测中心</strong>
+    <div class="diag-actions">
+      <button type="button" class="diag-btn" onclick="runOneKeyDiagnosis()"><svg class="ui-ico ui-ico-gap" data-ico="stethoscope" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3v6a4 4 0 0 0 8 0V3"/><path d="M5 3h2M11 3h2"/><path d="M9 13v3a5 5 0 0 0 10 0v-2"/><circle cx="19" cy="12" r="2"/></svg>一键诊断</button>
+      <button type="button" onclick="diagnoseImagesInDiag()">🔧 图片诊断</button>
+      <button type="button" onclick="detectProxy()">🌐 检测代理</button>
+      <button type="button" onclick="exportFullDiagnostic()">📊 完整诊断</button>
+      <button type="button" onclick="exportFaultReport()">📥 导出</button>
+      <button type="button" onclick="copyFaultReport()">📋 复制</button>
+      <button type="button" onclick="clearScrollDiagnostics()">🗑️ 清空</button>
+      <button type="button" class="scroll-diag-close" onclick="closeScrollDiagnostics()">✕</button>
+    </div>
+  </header>
+  <div id="scrollDiagHealth" class="diag-health ok">运行正常 · 未发现故障</div>
   <nav id="scrollDiagFilters" aria-label="故障类型过滤">
     <button type="button" data-filter="all" class="active" onclick="setDiagFilter('all')">🔎 全部</button>
     <button type="button" data-filter="error" onclick="setDiagFilter('error')">❌ 运行时</button>
@@ -24247,6 +24271,7 @@ if (window.renderQuestions) window.renderQuestions();
     </div>
     <pre id="scrollDiagImageOut" style="white-space:pre-wrap;margin:0;color:#4ade80;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;"></pre>
   </div>
+  <pre id="scrollDiagReport"></pre>
   <pre id="scrollDiagLog"></pre>
 </div>
 
@@ -24414,7 +24439,7 @@ if (window.renderQuestions) window.renderQuestions();
         <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">🛠️ 调试工具</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px;">
-        <button id="scrollDiagBtn" type="button" onclick="toggleScrollDiagnostics()" title="故障检测中心" style="display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:11px;cursor:pointer;text-align:left;position:relative;">🔍 故障检测 <span id="scrollDiagCount" style="display:inline-flex;min-width:16px;height:16px;align-items:center;justify-content:center;padding:0 4px;border-radius:10px;background:#b91c1c;color:#fff;font-size:10px;font-weight:700;line-height:1;">0</span></button>
+        <button id="scrollDiagBtn" type="button" onclick="toggleScrollDiagnostics()" title="故障检测中心" style="display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:11px;cursor:pointer;text-align:left;position:relative;">🔍 故障检测 <span id="scrollDiagCount" style="display:none;min-width:16px;height:16px;align-items:center;justify-content:center;padding:0 4px;border-radius:10px;background:#b91c1c;color:#fff;font-size:10px;font-weight:700;line-height:1;">0</span></button>
       </div>
     </div>
   </div>
