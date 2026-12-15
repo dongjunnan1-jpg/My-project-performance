@@ -3374,6 +3374,85 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     text-align: center !important;
     padding: 4px 0 !important;
 }
+/* [TIMER-COMPACT 2026-12-16] 计时统计紧凑布局：标题与 RESET 同一行；三项一行、时间永不换行、收紧高度 */
+#sidebar #sidebarTimerCard {
+    padding: 8px 10px 9px !important;
+    margin: 0 0 10px 0 !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    margin: 0 0 4px 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    min-height: 0 !important;
+    height: auto !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-head .module-title {
+    margin: 0 !important;
+    padding: 0 !important;
+    white-space: nowrap !important;
+    flex: 0 1 auto !important;
+    min-width: 0 !important;
+}
+#sidebar #sidebarTimerCard #sidebarResetTimer {
+    width: auto !important;
+    min-width: 0 !important;
+    height: 20px !important;
+    min-height: 20px !important;
+    max-height: 20px !important;
+    margin: 0 !important;
+    padding: 0 8px !important;
+    font-size: 9px !important;
+    line-height: 1 !important;
+    letter-spacing: 0.3px !important;
+    flex: 0 0 auto !important;
+    background: #ffffff !important;
+    color: #64748b !important;
+    border: 1px solid #dbe3ee !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr) minmax(0, 1.2fr) !important;
+    gap: 4px !important;
+    align-items: start !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-grid > div {
+    padding: 0 !important;
+    margin: 0 !important;
+    min-width: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-label {
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+    color: #94a3b8 !important;
+    white-space: nowrap !important;
+}
+#sidebar #sidebarTimerCard .sidebar-timer-val {
+    margin: 1px 0 0 0 !important;
+    padding: 0 !important;
+    font-size: 12.5px !important;
+    line-height: 1.25 !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    font-variant-numeric: tabular-nums !important;
+    letter-spacing: -0.2px !important;
+}
 #sidebar button {
     min-height: 32px !important;
     font-size: 11px !important;
@@ -23922,14 +24001,16 @@ if (window.renderQuestions) window.renderQuestions();
     <button id="sidebarClose" style="font-size:20px;cursor:pointer;padding:4px 8px;color:#f1f5f9;">✕</button>
   </div>
   <div style="flex:1;overflow-y:auto;padding:12px 16px;">
-    <div style="margin-bottom:14px;padding:10px 12px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">⏱️ 计时统计</div>
-      <div class="sidebar-timer-grid" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;">
-        <div style="text-align:center;"><div style="font-size:10px;color:#94a3b8;">已答</div><div id="sidebarAnswered" style="font-size:16px;font-weight:bold;color:#60a5fa;">0</div></div>
-        <div style="text-align:center;"><div style="font-size:10px;color:#94a3b8;">总用时</div><div id="sidebarTotalTime" style="font-size:16px;font-weight:bold;color:#f59e0b;">0秒</div></div>
-        <div style="text-align:center;"><div style="font-size:10px;color:#94a3b8;">平均</div><div id="sidebarAvgTime" style="font-size:16px;font-weight:bold;color:#a78bfa;">0秒</div></div>
+    <div id="sidebarTimerCard" style="margin-bottom:14px;padding:10px 12px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
+      <div class="sidebar-timer-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin:0;">⏱️ 计时统计</div>
+        <button id="sidebarResetTimer" type="button">RESET</button>
       </div>
-      <button id="sidebarResetTimer" type="button">RESET</button>
+      <div class="sidebar-timer-grid" style="display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.2fr) minmax(0,1.2fr);gap:4px;">
+        <div style="text-align:center;min-width:0;"><div class="sidebar-timer-label" style="font-size:10px;color:#94a3b8;">已答</div><div id="sidebarAnswered" class="sidebar-timer-val" style="font-size:16px;font-weight:bold;color:#60a5fa;">0</div></div>
+        <div style="text-align:center;min-width:0;"><div class="sidebar-timer-label" style="font-size:10px;color:#94a3b8;">总用时</div><div id="sidebarTotalTime" class="sidebar-timer-val" style="font-size:16px;font-weight:bold;color:#f59e0b;">0秒</div></div>
+        <div style="text-align:center;min-width:0;"><div class="sidebar-timer-label" style="font-size:10px;color:#94a3b8;">平均</div><div id="sidebarAvgTime" class="sidebar-timer-val" style="font-size:16px;font-weight:bold;color:#a78bfa;">0秒</div></div>
+      </div>
     </div>
 
     <div id="sidebarReviewCard" class="sidebar-review-card" style="display:none;">
@@ -25097,6 +25178,8 @@ function forceFixSidebar() {
   cards.forEach(function(card) {
     if (card.classList && card.classList.contains('pomodoro-controls')) return;
     if (card.id === 'pomodoroCard') return;
+    // [TIMER-COMPACT 2026-12-16] 计时统计卡及其内部三格不是通用卡片，不能套 12px/14px 内边距与边框（会把每格撑成大块）
+    if (card.id === 'sidebarTimerCard' || (card.closest && card.closest('#sidebarTimerCard'))) return;
     if (card.id === 'sidebarReviewCard') return;
     // [SND-UNIFORM 2026-12-16] 自定义音效列表不是卡片，要走下面的两列网格（否则 inline display:block 会盖掉等宽）
     if (card.id === 'customSoundList') return;
@@ -25158,12 +25241,15 @@ function forceFixSidebar() {
     if (grid.classList && grid.classList.contains('sidebar-timer-grid')) {
       grid.style.cssText = grid.style.cssText + ';' + [
         'display: grid !important',
-        'grid-template-columns: 1fr 1fr 1fr !important',
+        'grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr) minmax(0, 1.2fr) !important',
         'gap: 4px !important',
+        'align-items: start !important',
         'width: 100% !important',
         'box-sizing: border-box !important',
         'padding: 0 !important',
-        'margin-top: 2px !important'
+        'margin: 0 !important',
+        'border: none !important',
+        'background: transparent !important'
       ].join(';') + ';';
       return;
     }
@@ -25211,7 +25297,7 @@ function forceFixSidebar() {
     }
   });
 
-  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd]):not(#sidebarStopAll):not(.custom-sound-btn)');
+  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd]):not(#sidebarStopAll):not(.custom-sound-btn):not(#sidebarResetTimer)');
   allButtons.forEach(function(btn) {
     btn.style.cssText = btn.style.cssText + ';' + [
       'min-height: 32px !important',
