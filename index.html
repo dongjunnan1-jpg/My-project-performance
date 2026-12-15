@@ -1962,7 +1962,13 @@ body.skin-dark .q-options .option img[flag="tex"] {
 #imgZoom { position: fixed; inset: 0; z-index: 100020; background: rgba(15,23,42,.94); display: none; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px; box-sizing: border-box; }
 #imgZoom.show { display: flex; }
 #imgZoom img { display: block; margin: auto; flex: 0 0 auto; max-width: none !important; width: auto; height: auto; background: #fff; }
-#imgZoom .img-zoom-tip { position: fixed; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); text-align: center; color: #e2e8f0; font-size: 13px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+#imgZoom .img-zoom-tip { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); text-align: center; color: #e2e8f0; font-size: 12px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+/* [UI 2026-12-16] 放大查看时增加「保存到本地」按钮：底部居中胶囊，避开顶部安全区/关闭按钮，拇指可直接点 */
+#imgZoom .img-zoom-save { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(44px + env(safe-area-inset-bottom)); height: 42px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,.38); background: rgba(255,255,255,.2); color: #fff; font-size: 14px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; z-index: 3; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+#imgZoom .img-zoom-save:active { background: rgba(255,255,255,.34); }
+#imgZoom .img-zoom-save.saving { opacity: .65; }
+#imgZoom .img-zoom-save.ok { background: rgba(34,197,94,.46); border-color: rgba(134,239,172,.75); opacity: 1; }
+#imgZoom .img-zoom-save.fail { background: rgba(239,68,68,.44); border-color: rgba(252,165,165,.75); opacity: 1; }
 /* [UI 2026-11-24] 关闭按钮：原来只有「点空白关闭」，图铺满屏幕时空白只剩 8px 边框，手指很难点准 */
 #imgZoom .img-zoom-x { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 10px; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.18); color: #fff; font-size: 17px; line-height: 36px; text-align: center; z-index: 2; cursor: pointer; }
 #imgZoom .img-zoom-x:active { background: rgba(255,255,255,.32); }
@@ -13248,10 +13254,12 @@ function ensureImgZoom(){
   var ov=document.createElement('div');
   ov.id='imgZoom';
   ov.innerHTML='<button type="button" class="img-zoom-x" aria-label="关闭">✕</button>'
+              +'<button type="button" class="img-zoom-save" aria-label="保存图片到本地">⬇ 保存到本地</button>'
               +'<img alt="图片"><div class="img-zoom-tip">点图片放大 · 点空白关闭</div>';
   ov.addEventListener('click', function(e){
     var t=e.target;
     if(t && t.closest && t.closest('.img-zoom-x')){ closeImgZoom(); return; }
+    if(t && t.closest && t.closest('.img-zoom-save')){ saveImgZoom(); return; }
     if(t && t.tagName==='IMG'){ toggleImgZoomScale(); return; }   /* 点图：适应 ⇄ 原始 */
     closeImgZoom();                                              /* 点空白：关闭 */
   });
@@ -13286,6 +13294,8 @@ function openImgZoom(src){
   var ov=ensureImgZoom();
   var im=ov.querySelector('img');
   _imgZoomZoomed=false;                 /* 每次打开都从「整图可见」开始 */
+  _imgZoomSrc=src;
+  imgZoomResetSaveBtn();
   im.style.width='';
   im.style.height='';
   ov.classList.add('show');
@@ -13308,6 +13318,149 @@ function closeImgZoom(){
   if(!_imgZoomEl || !_imgZoomEl.classList.contains('show')) return;
   _imgZoomEl.classList.remove('show');
   _imgZoomEl.querySelector('img').removeAttribute('src');
+  _imgZoomSrc='';
+  imgZoomResetSaveBtn();
+}
+// ============================================================
+// [FEATURE 2026-12-16] 图片放大层「保存到本地」
+//   需求：部分题带图（推理图、申论/综应思维导图等），放大后要能存到本地。
+//   实现：取当前图字节 → Blob → 临时 <a download> 下载（与项目内其它导出同一套做法）。
+//   ① data:/blob: 直接转/取 Blob；http(s) 先 fetch，CORS 被拦时依次走站内已有两个图片代理；
+//   ② 失败不装死：新窗口打开原图并提示「长按图片保存」（iOS/内置浏览器兜底）。
+//   只搬运当前显示的图，不改动题目数据；下载文件名统一「刷题图片_时间戳.扩展名」。
+// ============================================================
+var _imgZoomSrc='';
+var _imgZoomSaving=false;
+var _imgZoomLabelTimer=0;
+function imgZoomSaveLabel(txt, cls, resetMs){
+  var btn=_imgZoomEl && _imgZoomEl.querySelector('.img-zoom-save');
+  if(!btn) return;
+  clearTimeout(_imgZoomLabelTimer);
+  btn.textContent=txt;
+  btn.classList.remove('saving','ok','fail');
+  if(cls) btn.classList.add(cls);
+  if(resetMs){
+    _imgZoomLabelTimer=setTimeout(function(){
+      if(!_imgZoomEl || !_imgZoomEl.classList.contains('show')) return;
+      _imgZoomSaving=false;
+      btn.textContent='⬇ 保存到本地';
+      btn.classList.remove('saving','ok','fail');
+    }, resetMs);
+  }
+}
+function imgZoomResetSaveBtn(){
+  clearTimeout(_imgZoomLabelTimer);
+  _imgZoomSaving=false;
+  var btn=_imgZoomEl && _imgZoomEl.querySelector('.img-zoom-save');
+  if(btn){ btn.textContent='⬇ 保存到本地'; btn.classList.remove('saving','ok','fail'); }
+}
+function imgZoomExt(mime, src){
+  var m=String(mime||'').toLowerCase();
+  if(m.indexOf('png')>=0) return 'png';
+  if(m.indexOf('gif')>=0) return 'gif';
+  if(m.indexOf('webp')>=0) return 'webp';
+  if(m.indexOf('svg')>=0) return 'svg';
+  if(m.indexOf('bmp')>=0) return 'bmp';
+  if(m.indexOf('jpeg')>=0||m.indexOf('jpg')>=0) return 'jpg';
+  var s=String(src||'').split(/[?#]/)[0].toLowerCase();
+  var mt=s.match(/\.(png|jpe?g|gif|webp|svg|bmp)$/);
+  if(mt) return mt[1]==='jpeg'?'jpg':mt[1];
+  return 'jpg';
+}
+function imgZoomSaveName(ext){
+  var d=new Date(), p=function(n){ return (n<10?'0':'')+n; };
+  return '刷题图片_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())
+    +'_'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'.'+ext;
+}
+function imgZoomDataUrlToBlob(dataUrl){
+  var s=String(dataUrl||''), comma=s.indexOf(',');
+  if(comma<0) return null;
+  var head=s.slice(0,comma), body=s.slice(comma+1);
+  var mime=(head.match(/data:([^;,]+)/)||[])[1]||'image/jpeg';
+  var raw=/;base64/i.test(head) ? atob(body) : decodeURIComponent(body);
+  var arr=new Uint8Array(raw.length);
+  for(var i=0;i<raw.length;i++) arr[i]=raw.charCodeAt(i);
+  return new Blob([arr],{type:mime});
+}
+function imgZoomFetchBlob(src, origSrc){
+  if(!src) return Promise.reject(new Error('no src'));
+  if(src.indexOf('data:')===0){
+    try{ var b=imgZoomDataUrlToBlob(src); if(b) return Promise.resolve(b); }catch(e){}
+    return fetch(src).then(function(r){ if(!r.ok) throw new Error('http '+r.status); return r.blob(); });
+  }
+  /* 候选顺序：当前显示地址 → 原始地址 → 两个 CORS 图片代理（通过则不再继续） */
+  var urls=[];
+  function add(u){
+    if(!u) return;
+    u=String(u);
+    if(u.indexOf('http')!==0 && u.indexOf('blob:')!==0) return;
+    if(urls.indexOf(u)<0) urls.push(u);
+  }
+  add(src);
+  if(origSrc && origSrc!==src) add(origSrc);
+  var bases=[origSrc||src, src];
+  try{
+    for(var j=0;j<bases.length;j++){
+      if(String(bases[j]).indexOf('http')!==0) continue;
+      for(var i=0;i<IMG_PROXIES.length;i++){
+        try{ add(proxyImageUrl(bases[j], i)); }catch(e){}
+      }
+    }
+  }catch(e){}
+  var idx=0;
+  function next(){
+    if(idx>=urls.length) return Promise.reject(new Error('fetch failed'));
+    var u=urls[idx++];
+    return fetch(u,{mode:'cors',credentials:'omit'}).then(function(r){
+      if(!r.ok) throw new Error('http '+r.status);
+      return r.blob();
+    }).then(function(blob){
+      if(!blob || !blob.size) throw new Error('empty');
+      if(blob.type && blob.type.indexOf('text/html')===0) throw new Error('html');
+      return blob;
+    }).catch(next);
+  }
+  return next();
+}
+function saveImgZoom(){
+  if(_imgZoomSaving) return;
+  if(!_imgZoomEl || !_imgZoomEl.classList.contains('show')) return;
+  var src=_imgZoomSrc;
+  if(!src) return;
+  // 找到题目里的原图，拿它未经 format=jpg / 代理改写的原始地址作备选
+  var origSrc='';
+  try{
+    var sis=document.querySelectorAll('.q-content img, .q-solution img, .q-material img, .essay-answer img, .essay-analysis img, .mian-shi-answer img, .q-options .option.disabled img');
+    for(var i=0;i<sis.length;i++){
+      var s=sis[i].currentSrc||sis[i].src||'';
+      if(s===src){ origSrc=sis[i].dataset.origSrc||''; break; }
+    }
+  }catch(e){}
+  _imgZoomSaving=true;
+  imgZoomSaveLabel('保存中…','saving',0);
+  imgZoomFetchBlob(src, origSrc).then(function(blob){
+    var ext=imgZoomExt(blob.type, src);
+    var name=imgZoomSaveName(ext);
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url; a.download=name; a.rel='noopener'; a.style.display='none';
+    document.body.appendChild(a);
+    try{ a.click(); }catch(e){}
+    setTimeout(function(){
+      try{ if(a.parentNode) a.parentNode.removeChild(a); }catch(e){}
+      try{ URL.revokeObjectURL(url); }catch(e){}
+    }, 4000);
+    if(_imgZoomSrc===src) imgZoomSaveLabel('✓ 已保存到本地','ok',1800);
+    return true;
+  }).catch(function(){
+    // 兜底：新窗口打开原图，用户可长按/右键保存
+    var opened=false;
+    try{ opened=!!window.open(src,'_blank'); }catch(e){}
+    if(_imgZoomSrc===src){
+      imgZoomSaveLabel(opened ? '已打开图片，长按保存' : '保存失败，请长按图片保存', 'fail', 2800);
+    }
+    return false;
+  });
 }
 document.addEventListener('click', function(e){
   var t=e.target;
