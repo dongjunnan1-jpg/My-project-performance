@@ -34,7 +34,7 @@ async function runCase(label, w, h) {
     try { localStorage.setItem('qz_timer_data', JSON.stringify({ answered: 2, totalSec: 19 * 60 + 44, startedAt: Date.now(), questionStart: 0 })); } catch (e) {}
   });
   await p.goto(APP, { waitUntil: 'load', timeout: 90000 });
-  await sleep(1700);
+  await sleep(3200);
   await p.evaluate(() => { if (typeof forceFixSidebar === 'function') forceFixSidebar(); openSidebar(); });
   await sleep(600);
 

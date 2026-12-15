@@ -3453,6 +3453,213 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     font-variant-numeric: tabular-nums !important;
     letter-spacing: -0.2px !important;
 }
+/* ====== [SIDEBAR-COMPACT 2026-12-16] 右侧栏整体紧凑统一（沿用计时统计卡风格） ======
+   统一规范：
+   · 每块功能只有一层白底圆角卡片（8px 10px 9px 内边距、10px 间距），内部不再套第二层边框盒；
+   · 卡片头一行：左标题（11px 灰）+ 右侧小操作/状态（如 RESET、就绪、已做 N 题），不再独占一行；
+   · 内容紧凑：工具按钮 36px、番茄钟控件 32px、统计数字 12.5px 粗体 tabular-nums、全部单行 nowrap。 */
+#sidebar > div:nth-child(2) { padding: 10px 12px !important; }
+#sidebar > div:nth-child(2) > div:not(.pomodoro-controls),
+#sidebar > div:nth-child(2) > #pomodoroCard {
+  padding: 8px 10px 9px !important;
+  margin: 0 0 10px 0 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(15,23,42,0.04) !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  display: block !important;
+}
+#sidebar .sb-card-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  margin: 0 0 5px 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+#sidebar .sb-card-head .module-title,
+#sidebar .sb-card-head .pomodoro-title,
+#sidebar .sb-card-head .sidebar-review-title {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  color: #64748b !important;
+  letter-spacing: 0.3px !important;
+  white-space: nowrap !important;
+  min-width: 0 !important;
+  flex: 0 1 auto !important;
+}
+#sidebar .sb-card .module-title {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+}
+/* 复盘统计：一行四格，标题不再单独套盒 */
+#sidebar #sidebarReviewCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar #sidebarReviewCard .sidebar-review-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 0 !important;
+  text-align: left !important;
+  margin: 0 0 5px 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+  color: #64748b !important;
+  letter-spacing: 0.3px !important;
+}
+#sidebar #sidebarReviewCard .sidebar-review-rows { gap: 4px !important; align-items: start !important; }
+#sidebar #sidebarReviewCard .sidebar-review-row { padding: 0 !important; gap: 1px !important; }
+#sidebar #sidebarReviewCard .sidebar-review-label {
+  font-size: 10px !important; line-height: 1.2 !important; color: #64748b !important;
+  display: flex !important; align-items: center; justify-content: center; gap: 2px;
+}
+#sidebar #sidebarReviewCard .sidebar-review-label .rv-ico { margin-right: 0 !important; }
+#sidebar #sidebarReviewCard .sidebar-review-value {
+  font-size: 12.5px !important; line-height: 1.25 !important; font-weight: 700 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+/* 做题统计：标题与「全部分区 · 已做 N 题」同一行，行距收紧 */
+#sidebar #sidebarDoneCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar #sidebarDoneTotal {
+  margin: 0 !important; padding: 0 !important; border: none !important; background: transparent !important;
+  font-size: 10px !important; line-height: 1.2 !important; color: #94a3b8 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+  text-align: right !important; min-width: 0 !important; flex: 0 1 auto !important;
+  font-variant-numeric: tabular-nums !important;
+}
+#sidebar #sidebarDoneRows { gap: 5px !important; max-height: 200px !important; }
+#sidebar .sd-row { grid-template-columns: 58px minmax(0,1fr) 46px 42px !important; gap: 5px !important; }
+#sidebar .sd-empty { padding: 6px 0 !important; }
+/* 番茄钟：标题与状态同一行，时间/进度条/三控件紧凑 */
+#sidebar #pomodoroCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar #pomodoroCard .pomodoro-title { margin: 0 !important; padding: 0 !important; border: none !important; background: transparent !important; }
+#sidebar #pomodoroStatus {
+  margin: 0 !important; padding: 0 !important; border: none !important; background: transparent !important;
+  font-size: 10px !important; line-height: 1.2 !important; color: #94a3b8 !important;
+  white-space: nowrap !important; flex: 0 0 auto !important; text-align: right !important;
+}
+#sidebar #pomodoroTime { font-size: 21px !important; line-height: 1.2 !important; font-weight: 600 !important; }
+#sidebar .pomodoro-progress { margin: 5px 0 7px !important; }
+#sidebar #pomodoroCard .pomodoro-controls { gap: 4px !important; }
+#sidebar #pomodoroCard .pomodoro-controls > button,
+#sidebar #pomodoroCard .pomodoro-controls > select {
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  font-size: 11px !important;
+  padding: 0 4px !important;
+  border-radius: 6px !important;
+}
+/* 专项训练 / 智能组卷：两列等宽按钮 36px，列距行距 4px */
+#sidebar .sidebar-tool-grid,
+#sidebar #sidebarTrainCard > div:not(.sb-card-head),
+#sidebar .exam-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 4px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+#sidebar .sidebar-tool-btn {
+  min-height: 36px !important;
+  height: 36px !important;
+  max-height: 36px !important;
+  padding: 0 4px !important;
+  font-size: 11px !important;
+  line-height: 1.1 !important;
+  border-radius: 6px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+/* 背景音：标题 + 副标题同一行；滑块行与状态行是纯文本行，不再套卡片 */
+#sidebar #sidebarSoundCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar .sb-sub {
+  font-weight: 400 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+  margin-left: 2px !important;
+}
+#sidebar .sb-volume-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin: 6px 0 0 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  min-height: 0 !important;
+}
+#sidebar #sidebarVolumeLabel { min-width: 28px !important; text-align: right !important; font-variant-numeric: tabular-nums !important; }
+#sidebar #sidebarStatus {
+  margin: 3px 0 0 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  font-size: 10px !important;
+  line-height: 1.3 !important;
+  color: #94a3b8 !important;
+}
+/* 自定义背景音：上传按钮压扁一行高，垃圾桶 28px 小按钮 */
+#sidebar #sidebarCustomCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar label[for="customSoundInput"] {
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  border-radius: 6px !important;
+}
+#sidebar #clearCustomSoundsBtn {
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  width: auto !important;
+  min-width: 32px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  border-radius: 6px !important;
+}
+#sidebar #customSoundList { margin-top: 4px !important; }
+/* 调试工具：卡片内仅一个 32px 按钮 */
+#sidebar #sidebarDebugCard { padding: 8px 10px 9px !important; margin: 0 0 10px 0 !important; }
+#sidebar #scrollDiagBtn {
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  border-radius: 6px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
 #sidebar button {
     min-height: 32px !important;
     font-size: 11px !important;
@@ -15995,6 +16202,7 @@ function resetProgress(){
     Object.values(db[activeZone]).forEach(f=>{ f.answered={}; saveQuestionStates(activeZone, f.id, {}); });
     markAnswerStateChanged();   /* [FIX 2026-11-08] 清空进度也算答题状态变化，否则计数缓存会返回旧数字 */
     timerData={answered:0,totalSec:0,startedAt:0,questionStart:0};
+    if (typeof timerResetActivity === 'function') timerResetActivity();
     saveTimerData();
     if (typeof updateSidebarTimer === 'function') updateSidebarTimer();
     renderAll();
@@ -20218,20 +20426,85 @@ function fontZoom(delta){
 // 计时统计（已答/总用时/平均用时，存 localStorage qz_timer_data）
 // ============================================================
 const TIMER_KEY='qz_timer_data';
+// [TIMER-ACTIVE 2026-12-16] 活跃计时（方案 A，用户确认）：
+//   旧算法只按「两次答题间隔」累加，锁屏/切后台/看别处/发呆的时间全算进去（<1h 全额计、>1h 归零）。
+//   新算法：1 秒心跳，仅当「页面在前台可见 + 当前有题卡在视口内 + 未开侧栏/工具全屏/浮层
+//   + 最近 TIMER_IDLE_MS 内有操作」才累加 1 秒；单题最多计 TIMER_QUESTION_CAP_SEC 秒（防挂机）。
+//   切题/离开题目/空闲超时/锁屏自动暂停，触碰或滚动后恢复；旧 totalSec 保留继续累加。
+window.TIMER_IDLE_MS = 60000;          // 60 秒无任何操作自动暂停
+window.TIMER_QUESTION_CAP_SEC = 300;   // 单题最多计 5 分钟
 let timerData={answered:0, totalSec:0, startedAt:0, questionStart:0};
-function loadTimerData(){ try{const r=localStorage.getItem(TIMER_KEY); if(r) timerData=JSON.parse(r);}catch(e){} if(!timerData||typeof timerData!=='object') timerData={answered:0,totalSec:0,startedAt:0,questionStart:0}; }
+let _timerLastInteract = Date.now();
+var _timerActiveKey = null;
+var _timerActiveQSec = 0;
+var _timerTickBound = false;
+function loadTimerData(){
+  try{const r=localStorage.getItem(TIMER_KEY); if(r) timerData=JSON.parse(r);}catch(e){}
+  if(!timerData||typeof timerData!=='object') timerData={answered:0,totalSec:0,startedAt:0,questionStart:0};
+  timerData.answered = Math.max(0, Number(timerData.answered) || 0);
+  timerData.totalSec = Math.max(0, Math.floor(Number(timerData.totalSec) || 0));
+  timerData.questionStart = 0;   // 旧版间隔计时起点已废弃，清零避免误导
+}
 function saveTimerData(){ try{localStorage.setItem(TIMER_KEY, JSON.stringify(timerData));}catch(e){} }
 function fmtTime(sec){ sec=Math.max(0,Math.floor(sec)); if(sec<60) return sec+'秒'; const m=Math.floor(sec/60), s=sec%60; return m+'分'+(s>0?s+'秒':''); }
+function timerMarkInteract(){ _timerLastInteract = Date.now(); }
+function timerResetActivity(){ _timerActiveKey = null; _timerActiveQSec = 0; _timerLastInteract = Date.now(); }
+function timerOverlayOpen(){
+  try{
+    if (typeof isSidebarOpen !== 'undefined' && isSidebarOpen) return true;
+    var tf = document.getElementById('toolFullscreen');
+    if (tf && tf.style.display === 'block') return true;
+    if (document.querySelector('#confirmOverlay.show, #skinPanel.show, #imgZoom.show, .chat-history-panel.show')) return true;
+  }catch(e){}
+  return false;
+}
+function timerCurrentQuestionKey(){
+  var host = document.getElementById('content') || document.body;
+  var qs = host.querySelectorAll('.question');
+  var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  if (!vh || !qs.length) return null;
+  var best = null, bestVis = 0;
+  for (var i = 0; i < qs.length; i++) {
+    var el = qs[i];
+    if (el.offsetParent === null) continue;   // display:none / 折叠隐藏
+    var r = el.getBoundingClientRect();
+    if (!r || r.width <= 0 || r.height <= 0) continue;
+    var vis = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+    if (vis <= 40) continue;                  // 只露一条边不算在看题
+    if (vis > bestVis) { bestVis = vis; best = el; }
+  }
+  if (!best) return null;
+  if (best.id) return best.id;
+  var idx = Array.prototype.indexOf.call(qs, best);
+  return 'qidx-' + idx;
+}
+function timerIsActive(){
+  if (document.visibilityState && document.visibilityState !== 'visible') return false;
+  if (timerOverlayOpen()) return false;
+  var idleMs = Number(window.TIMER_IDLE_MS) > 0 ? Number(window.TIMER_IDLE_MS) : 60000;
+  if (Date.now() - _timerLastInteract > idleMs) return false;
+  return true;
+}
+function timerTick(){
+  if (!timerIsActive()) { _timerActiveKey = null; _timerActiveQSec = 0; return; }
+  var key = timerCurrentQuestionKey();
+  if (!key) { _timerActiveKey = null; _timerActiveQSec = 0; return; }
+  if (key !== _timerActiveKey) { _timerActiveKey = key; _timerActiveQSec = 0; }
+  var cap = Number(window.TIMER_QUESTION_CAP_SEC) > 0 ? Number(window.TIMER_QUESTION_CAP_SEC) : 300;
+  if (_timerActiveQSec >= cap) return;        // 本题已达上限，等切到下一题重新计
+  _timerActiveQSec++;
+  timerData.totalSec = (Math.floor(Number(timerData.totalSec) || 0)) + 1;
+  if (!timerData.startedAt) timerData.startedAt = Date.now();
+  saveTimerData();
+  if (typeof updateSidebarTimer === 'function') updateSidebarTimer();
+}
 function recordAnswerTiming(){
   const now=Date.now();
-  if(!timerData.startedAt) timerData.startedAt=now;        // 第一次答题启动总计时
-  if(timerData.questionStart){                              // 累加本题用时
-    var deltaSec = Math.max(0, Math.round((now - timerData.questionStart) / 1000));
-    if(deltaSec > 3600) deltaSec = 0;                       // 超过1小时视为异常间隔（时钟跳变/重置残留），不计入
-    timerData.totalSec += deltaSec;
-  }
-  timerData.questionStart=now;                              // 下一题起点
-  timerData.answered++;
+  if(!timerData.startedAt) timerData.startedAt=now;
+  // [TIMER-ACTIVE 2026-12-16] 总用时改由活跃心跳逐秒累计，答题不再补记「距上次答题的间隔」
+  timerData.questionStart = 0;
+  timerData.answered = (Math.max(0, Number(timerData.answered) || 0)) + 1;
+  _timerLastInteract = now;                  // 答题本身算一次有效操作
   saveTimerData();
   if (typeof updateSidebarTimer === 'function') updateSidebarTimer();
 }
@@ -24013,7 +24286,7 @@ if (window.renderQuestions) window.renderQuestions();
       </div>
     </div>
 
-    <div id="sidebarReviewCard" class="sidebar-review-card" style="display:none;">
+    <div id="sidebarReviewCard" class="sidebar-review-card sb-card" style="display:none;">
       <div class="sidebar-review-title"><svg class="rv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>复盘统计</div>
       <div class="sidebar-review-rows">
         <div class="sidebar-review-row"><span class="sidebar-review-label"><svg class="rv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>复盘池</span><span class="sidebar-review-value sr-due" id="sidebarReviewDue">0</span></div>
@@ -24023,14 +24296,19 @@ if (window.renderQuestions) window.renderQuestions();
       </div>
     </div>
 
-    <div id="sidebarDoneCard">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">📊 做题统计</div>
-      <div id="sidebarDoneTotal">—</div>
+    <div id="sidebarDoneCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">📊 做题统计</div>
+        <div id="sidebarDoneTotal">—</div>
+      </div>
       <div id="sidebarDoneRows"><div class="sd-empty">…</div></div>
     </div>
 
-    <div id="pomodoroCard">
-      <div class="pomodoro-title module-title">🍅 番茄钟</div>
+    <div id="pomodoroCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="pomodoro-title module-title">🍅 番茄钟</div>
+        <div id="pomodoroStatus">⏳ 就绪</div>
+      </div>
       <div id="pomodoroTime">25:00</div>
       <div class="pomodoro-progress"><div id="pomodoroProgressFill"></div></div>
       <div class="pomodoro-controls">
@@ -24048,12 +24326,13 @@ if (window.renderQuestions) window.renderQuestions();
           <option value="120">120分钟</option>
         </select>
       </div>
-      <div id="pomodoroStatus">⏳ 就绪</div>
     </div>
 
-    <div style="margin-bottom:14px;padding:10px 12px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">🧰 专项训练</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+    <div id="sidebarTrainCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">🧰 专项训练</div>
+      </div>
+      <div class="sidebar-tool-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
         <button class="sidebar-tool-btn" data-tool="bhf" onclick="openToolFullscreen('bhf')">🧮 百化分</button>
         <button class="sidebar-tool-btn" data-tool="calc" onclick="openToolFullscreen('calc')">⚡ 速算</button>
         <button class="sidebar-tool-btn" data-tool="formula" onclick="openToolFullscreen('formula')">📐 公式选择</button>
@@ -24065,18 +24344,22 @@ if (window.renderQuestions) window.renderQuestions();
       </div>
     </div>
 
-    <div style="margin-bottom:14px;padding:10px 12px;background:rgba(255,255,255,0.05);border-radius:8px;border:1px solid rgba(255,255,255,0.06);">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">📝 智能组卷</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+    <div id="sidebarExamCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">📝 智能组卷</div>
+      </div>
+      <div class="exam-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
         <button class="sidebar-tool-btn" data-tool="exam-gk" onclick="openToolFullscreen('exam-gk')">🏛️ 国考行政</button>
         <button class="sidebar-tool-btn" data-tool="exam-sy" onclick="openToolFullscreen('exam-sy')">🏢 事业单位A类</button>
         <button class="sidebar-tool-btn" data-tool="exam-lk" onclick="openToolFullscreen('exam-lk')" style="grid-column:span 2;">📋 辽宁省考联考</button>
       </div>
     </div>
 
-    <div style="margin-bottom:10px;">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🎧 专注背景音 <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#64748b;">· 29 种 · 可上下滑动</span></div>
-            <div class="sound-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+    <div id="sidebarSoundCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">🎧 专注背景音 <span class="sb-sub">· 29 种 · 可上下滑动</span></div>
+      </div>
+      <div class="sound-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
         <button data-snd="rain" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌧️ 雨声</button>
         <button data-snd="forest" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🌲 森林</button>
         <button data-snd="campfire" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🔥 篝火</button>
@@ -24108,7 +24391,7 @@ if (window.renderQuestions) window.renderQuestions();
         <button data-snd="binaural-gamma" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;">🎧 Gamma</button>
         <button id="sidebarStopAll" style="padding:4px 6px;border:1px solid #334155;border-radius:4px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:10px;transition:0.15s;grid-column:span 2;">⏹ 停止播放</button>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
+      <div class="sb-volume-row" style="display:flex;align-items:center;gap:6px;margin-top:4px;">
         <span style="font-size:10px;color:#64748b;">🔊</span>
         <input type="range" id="sidebarVolume" min="0" max="100" value="60" style="flex:1;accent-color:#60a5fa;height:3px;" oninput="setSoundVolume(this.value)">
         <span id="sidebarVolumeLabel" style="font-size:10px;color:#64748b;min-width:28px;">60%</span>
@@ -24116,18 +24399,22 @@ if (window.renderQuestions) window.renderQuestions();
       <div id="sidebarStatus" style="font-size:10px;color:#64748b;margin-top:2px;">⚪ 就绪</div>
     </div>
 
-    <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
-      <div class="module-title" style="font-size:10px;color:#64748b;margin-bottom:4px;">📁 自定义背景音</div>
-      <label for="customSoundInput" style="display:flex;padding:8px 12px;border:1px solid #8b5cf6;border-radius:4px;background:#0f172a;color:#a78bfa;cursor:pointer;font-size:10px;text-align:center;min-height:36px;align-items:center;justify-content:center;">📤 上传音频</label>
+    <div id="sidebarCustomCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">📁 自定义背景音</div>
+      </div>
+      <label for="customSoundInput" style="display:flex;padding:0 12px;border:1px solid #8b5cf6;border-radius:6px;background:#0f172a;color:#a78bfa;cursor:pointer;font-size:10px;text-align:center;min-height:32px;align-items:center;justify-content:center;">📤 上传音频</label>
       <input type="file" id="customSoundInput" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm" style="display:none;" onchange="uploadCustomSound(this)">
-      <div style="margin-top:6px;"><button id="clearCustomSoundsBtn" style="padding:4px 8px;border:1px solid #ef4444;border-radius:4px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;min-height:36px;">🗑️</button></div>
+      <div style="margin-top:6px;"><button id="clearCustomSoundsBtn" style="padding:0 8px;border:1px solid #ef4444;border-radius:6px;background:#0f172a;color:#ef4444;cursor:pointer;font-size:10px;transition:0.15s;min-height:28px;">🗑️</button></div>
       <div id="customSoundList" style="margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;max-height:80px;overflow-y:auto;"></div>
     </div>
 
-    <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.06);">
-      <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">🛠️ 调试工具</div>
+    <div id="sidebarDebugCard" class="sb-card">
+      <div class="sb-card-head">
+        <div class="module-title" style="font-size:11px;color:#94a3b8;font-weight:600;letter-spacing:0.5px;margin:0;">🛠️ 调试工具</div>
+      </div>
       <div style="display:flex;flex-direction:column;gap:4px;">
-        <button id="scrollDiagBtn" type="button" onclick="toggleScrollDiagnostics()" title="故障检测中心" style="display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:6px 10px;background:#0f172a;border:1px solid #334155;border-radius:4px;color:#e2e8f0;font-size:11px;cursor:pointer;text-align:left;position:relative;">🔍 故障检测 <span id="scrollDiagCount" style="display:inline-flex;min-width:16px;height:16px;align-items:center;justify-content:center;padding:0 4px;border-radius:10px;background:#b91c1c;color:#fff;font-size:10px;font-weight:700;line-height:1;">0</span></button>
+        <button id="scrollDiagBtn" type="button" onclick="toggleScrollDiagnostics()" title="故障检测中心" style="display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:#e2e8f0;font-size:11px;cursor:pointer;text-align:left;position:relative;">🔍 故障检测 <span id="scrollDiagCount" style="display:inline-flex;min-width:16px;height:16px;align-items:center;justify-content:center;padding:0 4px;border-radius:10px;background:#b91c1c;color:#fff;font-size:10px;font-weight:700;line-height:1;">0</span></button>
       </div>
     </div>
   </div>
@@ -25152,7 +25439,7 @@ function forceFixSidebar() {
       'flex: 1 1 100% !important',
       'overflow-y: auto !important',
       'overflow-x: hidden !important',
-      'padding: 12px 16px !important',
+      'padding: 10px 12px !important',
       'min-height: 0 !important',
       'height: auto !important',
       'max-height: none !important',
@@ -25166,14 +25453,17 @@ function forceFixSidebar() {
       'background: transparent !important'
     ].join(';') + ';';
   }
-  var cards = Array.prototype.slice.call(sidebar.querySelectorAll('div')).filter(function(div) {
-    if (!div || !div.children || div.children.length === 0) return false;
-    if (div === header) return false;
-    if (div === headerContent) return false;
-    var text = (div.textContent || '').trim();
-    if (!text) return false;
-    return div !== contentArea && div.closest('#sidebar') === sidebar && !div.closest('button') && !div.closest('input') && !div.closest('select');
-  });
+  // [SIDEBAR-COMPACT 2026-12-16] 只把内容区的「一级功能块」当卡片，内部标题行/网格/状态行一律不再套卡片盒
+  //   （旧逻辑对 #sidebar 内所有带文字的 div 都写 inline 卡片样式，导致每个标题、每行状态都变成第二层边框盒、侧栏被撑长近一倍）
+  var cards = [];
+  if (contentArea) {
+    cards = Array.prototype.slice.call(contentArea.children).filter(function(div) {
+      if (!div || div.tagName !== 'DIV' || !div.children || div.children.length === 0) return false;
+      var text = (div.textContent || '').trim();
+      if (!text) return false;
+      return !div.closest('button') && !div.closest('input') && !div.closest('select');
+    });
+  }
 
   cards.forEach(function(card) {
     if (card.classList && card.classList.contains('pomodoro-controls')) return;
@@ -25186,11 +25476,12 @@ function forceFixSidebar() {
     // 复盘统计卡内部：4 格一行靠 flex 布局，不能被当成"卡片"强写 display:block
     if (card.classList && (card.classList.contains('sidebar-review-rows') || card.classList.contains('sidebar-review-row'))) return;
     card.style.cssText = card.style.cssText + ';' + [
-      'padding: 12px 14px !important',
+      'padding: 8px 10px 9px !important',
       'margin: 0 0 10px 0 !important',
       'border-radius: 8px !important',
       'background: #ffffff !important',
       'border: 1px solid #e2e8f0 !important',
+      'box-shadow: 0 1px 2px rgba(15,23,42,0.04) !important',
       'box-sizing: border-box !important',
       'width: 100% !important',
       'display: block !important',
@@ -25258,11 +25549,13 @@ function forceFixSidebar() {
       grid.style.cssText = grid.style.cssText + ';' + [
         'display: grid !important',
         'grid-template-columns: 1fr 1fr !important',
-        'gap: 6px !important',
+        'gap: 4px !important',
         'width: 100% !important',
         'box-sizing: border-box !important',
         'padding: 0 !important',
-        'margin-top: 4px !important'
+        'margin: 0 !important',
+        'border: none !important',
+        'background: transparent !important'
       ].join(';') + ';';
       btns.forEach(function(btn, index) {
         btn.style.cssText = btn.style.cssText + ';' + [
@@ -25271,9 +25564,10 @@ function forceFixSidebar() {
           'justify-content: center !important',
           'text-align: center !important',
           'width: 100% !important',
-          'min-height: 44px !important',
-          'height: 44px !important',
-          'padding: 6px 4px !important',
+          'min-height: 36px !important',
+          'height: 36px !important',
+          'max-height: 36px !important',
+          'padding: 0 4px !important',
           'font-size: 11px !important',
           'border-radius: 6px !important',
           'border: 1px solid #dbe3ee !important',
@@ -25281,9 +25575,11 @@ function forceFixSidebar() {
           'color: #1f2937 !important',
           'box-sizing: border-box !important',
           'cursor: pointer !important',
-          'word-break: break-word !important',
-          'white-space: normal !important',
-          'line-height: 1.2 !important'
+          'word-break: keep-all !important',
+          'white-space: nowrap !important',
+          'overflow: hidden !important',
+          'text-overflow: ellipsis !important',
+          'line-height: 1.1 !important'
         ].join(';') + ';';
         // [UI 2026-12-01] 彩色入口按钮：白底上用淡色底 + 深色字
         var tint = { chengyu: ['#f5f3ff', '#6d28d9', '#c4b5fd'], news: ['#f0f9ff', '#0369a1', '#7dd3fc'], material: ['#fffbeb', '#b45309', '#fcd34d'] }[btn.dataset.tool];
@@ -25297,7 +25593,7 @@ function forceFixSidebar() {
     }
   });
 
-  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd]):not(#sidebarStopAll):not(.custom-sound-btn):not(#sidebarResetTimer)');
+  var allButtons = sidebar.querySelectorAll('button:not(.sidebar-tool-btn):not([data-snd]):not(#sidebarStopAll):not(.custom-sound-btn):not(#sidebarResetTimer):not(#clearCustomSoundsBtn)');
   allButtons.forEach(function(btn) {
     btn.style.cssText = btn.style.cssText + ';' + [
       'min-height: 32px !important',
@@ -25395,8 +25691,8 @@ document.querySelectorAll('#sidebar button[data-snd]').forEach(function(btn) {
 document.getElementById('sidebarStopAll').onclick = stopAllSounds;
 
 function updateSidebarTimer() {
-  var timerData = { answered: 0, totalSec: 0 };
-  try { var raw = localStorage.getItem('qz_timer_data'); if (raw) timerData = JSON.parse(raw); } catch(e) {}
+  // [TIMER-ACTIVE 2026-12-16] 直接读内存 timerData（每秒心跳会 saveTimerData 同步），避免重复读盘
+  var td = (typeof timerData === 'object' && timerData) ? timerData : { answered: 0, totalSec: 0 };
   function fmt(sec) {
     sec = Math.max(0, Math.floor(sec));
     if (sec < 60) return sec + '秒';
@@ -25406,13 +25702,29 @@ function updateSidebarTimer() {
   var answeredEl = document.getElementById('sidebarAnswered');
   var totalEl = document.getElementById('sidebarTotalTime');
   var avgEl = document.getElementById('sidebarAvgTime');
-  if (answeredEl) answeredEl.textContent = timerData.answered || 0;
-  if (totalEl) totalEl.textContent = fmt(timerData.totalSec || 0);
-  var avg = timerData.answered ? Math.round((timerData.totalSec || 0) / timerData.answered) : 0;
+  if (answeredEl) answeredEl.textContent = td.answered || 0;
+  if (totalEl) totalEl.textContent = fmt(td.totalSec || 0);
+  var avg = td.answered ? Math.round((td.totalSec || 0) / td.answered) : 0;
   if (avgEl) avgEl.textContent = fmt(avg);
 }
 updateSidebarTimer();
 setInterval(updateSidebarTimer, 5000);
+
+// [TIMER-ACTIVE 2026-12-16] 启动 1 秒活跃心跳 + 用户操作监听（点击/触摸/按键/滚轮/输入/滚动）
+(function startTimerActiveHeartbeat(){
+  if (_timerTickBound) return;
+  _timerTickBound = true;
+  _timerLastInteract = Date.now();
+  setInterval(timerTick, 1000);
+  ['pointerdown','touchstart','mousedown','keydown','wheel','input'].forEach(function(ev){
+    window.addEventListener(ev, timerMarkInteract, { capture: true, passive: true });
+  });
+  window.addEventListener('scroll', timerMarkInteract, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState !== 'visible') saveTimerData();
+  });
+  window.addEventListener('pagehide', saveTimerData);
+})();
 
 var mianShiRecordings = new Map();
 function formatRecordingTime(ms){ var total=Math.floor(Math.max(0,ms)/1000); return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0'); }
@@ -25525,6 +25837,7 @@ document.getElementById('sidebarResetTimer').onclick = function() {
       questionStart: 0,
       pos: (timerData && timerData.pos) || null
     };
+    if (typeof timerResetActivity === 'function') timerResetActivity();
     saveTimerData();
     if (typeof updateSidebarTimer === 'function') updateSidebarTimer();
   });
