@@ -4649,6 +4649,38 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
   .fb-dock-row { display: none !important; }
 }
 
+
+/* ===== [GOAL5 2026-12-15] 轻量每日目标 + 超常完成鼓励 ===== */
+#progressPanel .pp-card:first-child.daily-boosted {
+  height: auto !important;
+  min-height: 80px !important;
+  padding-top: 10px !important;
+  padding-bottom: 12px !important;
+  row-gap: 4px !important;
+}
+#progressPanel #dailyStatus.daily-boost {
+  flex: 1 0 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  display: block !important;
+  margin: 4px 0 0 !important;
+  padding: 6px 10px !important;
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+  font-weight: 700 !important;
+  color: #fde68a !important;
+  background: rgba(250, 204, 21, 0.14) !important;
+  border: 1px solid rgba(253, 230, 138, 0.45) !important;
+  border-radius: 10px !important;
+  white-space: normal !important;
+  text-align: center !important;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.35) !important;
+}
+body.skin-dark #progressPanel #dailyStatus.daily-boost {
+  color: #facc15 !important;
+  background: rgba(250, 204, 21, 0.10) !important;
+  border-color: rgba(250, 204, 21, 0.40) !important;
+}
 </style>
 </head>
 <body class="pc-mode">
@@ -4710,8 +4742,8 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
         <div class="header-pp" id="progressPanel">
             <div class="pp-card">
                 <span class="pp-label">📅 今日刷题</span>
-                <span class="pp-value" id="dailyCount">0</span> / <span id="dailyGoal" style="color:#fff;opacity:.85;">240</span>
-                <input type="number" class="pp-goal-input" id="dailyGoalInput" min="1" max="9999" value="240" onchange="setDailyGoal(this.value)" title="设置每日目标题数">
+                <span class="pp-value" id="dailyCount">0</span> / <span id="dailyGoal" style="color:#fff;opacity:.85;">5</span>
+                <input type="number" class="pp-goal-input" id="dailyGoalInput" min="1" max="9999" value="5" onchange="setDailyGoal(this.value)" title="设置每日目标题数">
                 <span id="dailyStatus"></span>
             </div>
             <div class="pp-card">
@@ -5935,7 +5967,7 @@ window.addEventListener('resize', function(){ updateAutoSolutionBtnState(); });
 // 错题集 / 收藏 / 每日任务 / 考试日期（均持久化到 IndexedDB）
 let wrongSet = { gk:{}, mk:{}, sy:{}, gj:{}, sl:{}, zy:{}, ms:{} };
 let favorites = { gk:{}, mk:{}, sy:{}, gj:{}, sl:{}, zy:{}, ms:{} };
-let daily = { date:'', count:0, goal:240 };
+let daily = { date:'', count:0, goal:5, _g5:1 };
 let examDate = '';
 
 // ============================================================
@@ -8108,10 +8140,19 @@ window.updateWrongCount = function() {
 };
 // —— 每日刷题任务 ——
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-async function loadDaily(){ const r=await idbGet('daily'); if(r) daily=r; if(!daily||typeof daily!=='object') daily={date:'',count:0,goal:240}; if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; saveDaily(); } if(!daily.goal||daily.goal<1) daily.goal=240; if(!daily._g240 && daily.goal===50){ daily.goal=240; daily._g240=1; saveDaily(); } }
+var DAILY_BASELINE = 5; // [GOAL5 2026-12-15] 原计划基准（轻量目标默认 5 题）；倍数一律按它算
+async function loadDaily(){
+  const r=await idbGet('daily'); if(r) daily=r;
+  if(!daily||typeof daily!=='object') daily={date:'',count:0,goal:DAILY_BASELINE,_g5:1};
+  if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; saveDaily(); }
+  if(!daily.goal||daily.goal<1) daily.goal=DAILY_BASELINE;
+  // 旧版默认目标迁移：50 → 240 → 现在的轻量 5（仅一次；之后用户手动设置的值不再覆盖）
+  if(!daily._g240 && daily.goal===50){ daily.goal=240; daily._g240=1; saveDaily(); }
+  if(!daily._g5){ if(daily.goal===240) daily.goal=DAILY_BASELINE; daily._g5=1; saveDaily(); }
+}
 function saveDaily(){ return idbSet('daily', daily); }
 function incDaily(){ if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; } daily.count++; saveDaily(); renderProgressPanel(); }
-function setDailyGoal(v){ v=parseInt(v); if(isNaN(v)||v<1) v=240; if(v>9999) v=9999; daily.goal=v; saveDaily(); renderProgressPanel(); }
+function setDailyGoal(v){ v=parseInt(v); if(isNaN(v)||v<1) v=DAILY_BASELINE; if(v>9999) v=9999; daily.goal=v; daily._g5=1; saveDaily(); renderProgressPanel(); }
 // —— 考试倒计时 ——
 async function loadExam(){ examDate=(await idbGet('exam'))||''; }
 function saveExam(){ return idbSet('exam', examDate); }
@@ -8149,6 +8190,35 @@ async function migrateFromLocalStorage(){
   }catch(e){ console.log('[迁移] 失败（非致命）:', e && e.message); }
 }
 
+// [GOAL5 2026-12-15] 每日目标倍数与鼓励语
+// completed / baseline（baseline 固定为原计划 5 题）；保留 1 位小数，整数不带 .0
+function dailyMultiplier(completed){
+  const c=Math.max(0, Number(completed)||0);
+  return c / DAILY_BASELINE;
+}
+function formatDailyMultiplier(m){
+  const r=Math.round(m*10)/10;
+  return Math.abs(r-Math.round(r))<1e-9 ? String(Math.round(r)) : r.toFixed(1);
+}
+function dailyBoostMessage(completed){
+  const c=Math.max(0, Number(completed)||0);
+  const m=dailyMultiplier(c);
+  const z=formatDailyMultiplier(m);
+  if(m===1){
+    return '🎉 今日目标已达成！你已完成原计划的 1 倍，迈出超棒的一步！';
+  }
+  if(m===2){
+    return '🔥 太厉害了！你今日已完成 '+c+' 题，是原计划（'+DAILY_BASELINE+'题）的 2 倍，超常发挥！';
+  }
+  if(m>2){
+    return '🚀 超常完成！今日已完成 '+c+' 题，是原计划的 '+z+' 倍！状态爆棚，继续保持！';
+  }
+  if(m>1){
+    return '🚀 超常完成！今日已完成 '+c+' 题，是原计划的 '+z+' 倍！状态爆棚，继续保持！';
+  }
+  // 用户把目标设得比原计划 5 题还小（如 3 题）时，达标但不夸大倍数
+  return '🎉 今日目标已达成！迈出超棒的一步，继续保持！';
+}
 function daysUntilExam(){ if(!examDate) return null; const t=new Date(examDate+'T00:00:00'); if(isNaN(t.getTime())) return null; const now=new Date(); now.setHours(0,0,0,0); return Math.round((t.getTime()-now.getTime())/86400000); }
 // —— 渲染进度面板（每日 + 倒计时 + 错题数） ——
 function renderProgressPanel(){
@@ -8156,7 +8226,22 @@ function renderProgressPanel(){
   const dg=document.getElementById('dailyGoal'); if(dg) dg.textContent=daily.goal;
   const dgi=document.getElementById('dailyGoalInput'); if(dgi && String(dgi.value)!==String(daily.goal)) dgi.value=daily.goal;
   const ds=document.getElementById('dailyStatus');
-  if(ds){ if(daily.goal>0 && daily.count>=daily.goal){ ds.innerHTML=' ✅ 目标完成'; ds.style.color='#10b981'; ds.style.fontWeight='bold'; } else { ds.innerHTML=' 还差 '+(daily.goal-daily.count)+' 题'; ds.style.color='var(--secondary)'; ds.style.fontWeight='normal'; } }
+  const dailyCard=document.querySelector('#progressPanel .pp-card:first-child');
+  if(ds){
+    const completed=Number(daily.count)||0, goal=Number(daily.goal)||DAILY_BASELINE;
+    if(goal>0 && completed>=goal){
+      // [GOAL5 2026-12-15] 达标后：用鼓励语 + 完成倍数替换「还差 X 题」
+      ds.textContent=dailyBoostMessage(completed);
+      ds.style.color=''; ds.style.fontWeight='';
+      ds.classList.add('daily-boost');
+      if(dailyCard) dailyCard.classList.add('daily-boosted');
+    } else {
+      ds.textContent=' 还差 '+Math.max(0, goal-completed)+' 题';
+      ds.style.color='var(--secondary)'; ds.style.fontWeight='normal';
+      ds.classList.remove('daily-boost');
+      if(dailyCard) dailyCard.classList.remove('daily-boosted');
+    }
+  }
   const ec=document.getElementById('examCountdown');
   const edi=document.getElementById('examDateInput'); if(edi && examDate && edi.value!==examDate) edi.value=examDate;
   if(ec){ if(!examDate){ ec.textContent='未设置'; } else { const d=daysUntilExam(); if(d===null){ ec.textContent='日期无效'; } else if(d>0){ ec.textContent='距考试 '+d+' 天'; } else if(d===0){ ec.textContent='🎯 今天考试！'; } else { ec.textContent='已过 '+(-d)+' 天'; } } }
