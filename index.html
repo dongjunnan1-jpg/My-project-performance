@@ -3822,6 +3822,10 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
 /* ===== 滚动穿透修复（2026-09-22）：面板打开时锁背景 + 防滚动链 ===== */
 #toolFullscreen { overscroll-behavior: contain; }
 body.tool-fs-open { overflow: hidden !important; position: fixed !important; top: 0; left: 0; right: 0; width: auto !important; }
+/* [SIDEBAR-SCROLLLOCK 2026-12-16] 侧栏打开时锁住背景题目页（top 由 JS 写成 -scrollY 以保持视觉位置不跳） */
+body.sidebar-open { overflow: hidden !important; position: fixed !important; left: 0; right: 0; width: auto !important; }
+#sidebar, #sidebar > div { overscroll-behavior: contain; }
+#sidebar #customSoundList { overscroll-behavior: contain !important; }
 #newsHistory { max-height: 60vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 
 /* ===== 手机端（<=768px）新闻面板优化：只影响手机，电脑端不动 ===== */
@@ -22513,7 +22517,7 @@ async function openChatHistory() {
   setupBackToTop();                    // 返回顶部按钮
   setupStudyPositionTracking();       // 滚动时保存做题位置
 loadTimerData();                     // 计时统计
-loadAIConfig();                      // AI 配置
+if (typeof updateSidebarTimer === 'function') updateSidebarTimer();   // [TIMER-ACTIVE 2026-12-16] 异步初始化读完历史数据后立刻刷新侧栏，避免前 5 秒显示 0
 
 // 加载题目心得，并把尚未进入对话记录的旧心得一次性同步过去
 try{ await loadNotesAsync(); }catch(e){ console.warn('加载申论笔记失败:', e); }
@@ -25281,11 +25285,34 @@ function restoreSoundState() {
 }
 
 var isSidebarOpen = false;
+/* [SIDEBAR-SCROLLLOCK 2026-12-16] 侧栏打开期间锁住背景页面滚动：
+   1) body 加 .sidebar-open（position:fixed + overflow:hidden）+ inline top=-scrollY，视觉不跳；
+   2) 关闭时移除并精确恢复原 scrollY。
+   若 body 已被全屏工具用 tool-fs-open 锁住则不重复接管，避免互相解锁。 */
+var _sidebarLockedY = null;
+function lockPageForSidebar(){
+  if (_sidebarLockedY !== null) return;
+  if (document.body.classList.contains('tool-fs-open')) return;
+  var y = Number(window.scrollY) || Number(document.documentElement.scrollTop) || 0;
+  _sidebarLockedY = y;
+  document.body.style.top = (-y) + 'px';
+  document.body.classList.add('sidebar-open');
+}
+function unlockPageForSidebar(){
+  if (_sidebarLockedY === null) return;
+  var y = _sidebarLockedY;
+  _sidebarLockedY = null;
+  document.body.classList.remove('sidebar-open');
+  document.body.style.top = '';
+  try{ window.scrollTo({top:y, left:0, behavior:'instant'}); }catch(e){ window.scrollTo(0, y); }
+  setTimeout(function(){ try{ window.scrollTo({top:y, left:0, behavior:'instant'}); }catch(e){ window.scrollTo(0, y); } }, 0);
+}
 function openSidebar(){
   isSidebarOpen = true;
   var sidebar = document.getElementById('sidebar');
   var toggleBtn = document.getElementById('sidebarToggle');
   if (!sidebar) return;
+  lockPageForSidebar();
   if (window.innerWidth <= 768) {
     sidebar.style.setProperty('width', '85vw', 'important');
     sidebar.style.setProperty('max-width', '360px', 'important');
@@ -25328,6 +25355,7 @@ function openSidebar(){
 }
 function closeSidebar(){
   isSidebarOpen = false;
+  unlockPageForSidebar();
   var sidebar = document.getElementById('sidebar');
   if (sidebar) {
     sidebar.style.setProperty('width', '0', 'important');
@@ -25338,6 +25366,49 @@ function closeSidebar(){
   var toggleBtn = document.getElementById('sidebarToggle');
   if (toggleBtn) toggleBtn.classList.remove('hidden');
 }
+
+/* [SIDEBAR-SCROLLLOCK 2026-12-16] 侧栏内的 touchmove / wheel 边缘拦截：
+   侧栏内容滑到顶/底或手指落在不可滚动区域时，阻止事件继续冒泡去滚后面的题目页。
+   overscroll-behavior:contain 在旧版 iOS Safari 不可靠，这里做 JS 兜底（与 body 锁互为双保险）。 */
+(function installSidebarScrollGuard(){
+  var sidebar = document.getElementById('sidebar');
+  if (!sidebar || sidebar.__scrollGuardBound) return;
+  sidebar.__scrollGuardBound = true;
+  function findScrollable(target){
+    var el = target;
+    while (el && el.nodeType === 1 && el !== sidebar) {
+      var cs = getComputedStyle(el);
+      var oy = cs.overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && el.scrollHeight > el.clientHeight + 1) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  function canScroll(el, dy){
+    if (!el) return false;
+    if (dy > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 1; // 手势向下滚（看更下面内容）
+    if (dy < 0) return el.scrollTop > 1;                                    // 手势向上滚（回顶部）
+    return false;
+  }
+  var lastTouchY = 0;
+  sidebar.addEventListener('touchstart', function(e){
+    if (e.touches && e.touches.length) lastTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  sidebar.addEventListener('touchmove', function(e){
+    if (!isSidebarOpen || !e.touches || !e.touches.length) return;
+    var y = e.touches[0].clientY;
+    var dy = lastTouchY - y;
+    lastTouchY = y;
+    if (!dy) return;
+    var sc = findScrollable(e.target);
+    if (!canScroll(sc, dy) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  sidebar.addEventListener('wheel', function(e){
+    if (!isSidebarOpen || !e.deltaY) return;
+    var sc = findScrollable(e.target);
+    if (!canScroll(sc, e.deltaY) && e.cancelable) e.preventDefault();
+  }, { passive: false });
+})();
 
 function forceFixSidebar() {
   var isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.innerWidth < 768;
