@@ -9,7 +9,7 @@
  * 断言：
  *   ① 侧栏背景音按钮恰为这 29 种，旧代码模拟音（机械时钟/棕色噪音/血流/颂钵/lofi/钢琴/竹林/鸟鸣/风铃/深夜/森林早晨）全部移除；
  *   ② 29 个 ./sounds/* 文件都存在、体积合理、格式正确（MP3 或无损 WAV）；
- *   ③ 点「雨声」→ 真的在播 <audio>：src 指向 sounds/rain.mp3、loop=true、currentTime 在走、状态 ▶️ 雨声、按钮高亮；
+ *   ③ 点「雨声」→ 真的在播 <audio>：src 指向 sounds/rain.mp3、loop=true、currentTime 在走、状态「雨声」（▶ 已换 SVG）、按钮高亮；
  *   ④ 音量滑杆实时改 audio.volume 并持久化（qz_sound_state.volume）；
  *   ⑤ 再点同一按钮 = 停止；点别的 = 切换（同一时刻只有一个音频在播）；
  *   ⑥ 29 种逐一点一遍都能出声（currentTime > 0）；
@@ -118,7 +118,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
   }));
   check('③ 点击后真的用 <audio> 播放 sounds/rain.mp3', st1.isAudioEl && st1.srcTail === 'sounds/rain.mp3' && st1.paused === false && st1.loop === true, JSON.stringify(st1));
   check('③ 播放进度在走（currentTime > 0.3s）', st1.ct > 0.3, st1.ct.toFixed(2));
-  check('③ 状态栏显示 ▶️ 雨声、按钮高亮且只有一个高亮', st1.status === '▶️ 雨声' && st1.onCount === 1 && st1.rainOn, st1.status + ' / ' + st1.onCount);
+  check('③ 状态栏显示「雨声」（图标为 SVG）、按钮高亮且只有一个高亮', st1.status === '雨声' && st1.onCount === 1 && st1.rainOn, st1.status + ' / ' + st1.onCount);
   check('③ 内部状态 isSoundPlaying/currentSoundType 正确', st1.playing === true && st1.type === 'rain', st1.type);
   check('③ 默认音量 = 0.6', Math.abs(st1.vol - 0.6) < 0.02, st1.vol.toFixed(2));
 
@@ -158,7 +158,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     on: Array.from(document.querySelectorAll('#sidebar button.snd-on')).map(b => b.dataset.snd),
   }));
   check('⑤ 切换电台：切到海浪，只有 1 个音频在播', st3.type === 'waves' && st3.srcTail === 'waves.mp3' && st3.ct > 0.2 && st3.live === 1, JSON.stringify(st3));
-  check('⑤ 切换后状态栏与高亮跟着换', st3.status === '▶️ 海浪' && st3.on.length === 1 && st3.on[0] === 'waves', st3.status + ' / ' + st3.on.join(','));
+  check('⑤ 切换后状态栏与高亮跟着换', st3.status === '海浪' && st3.on.length === 1 && st3.on[0] === 'waves', st3.status + ' / ' + st3.on.join(','));
 
   // ⑥ 8 种逐一点一遍都能出声（含已测的 rain/campfire/waves，仍全量跑一遍）
   const playResults = {};
@@ -175,7 +175,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     }));
     playResults[key] = r;
   }
-  const allOk = EXPECT.every(([k, n]) => playResults[k].type === k && playResults[k].file === FILE_OF(k) && playResults[k].ct > 0.2 && playResults[k].paused === false && playResults[k].status === '▶️ ' + n && playResults[k].live === 1);
+  const allOk = EXPECT.every(([k, n]) => playResults[k].type === k && playResults[k].file === FILE_OF(k) && playResults[k].ct > 0.2 && playResults[k].paused === false && playResults[k].status === n && playResults[k].live === 1);
   check('⑥ ' + EXPECT.length + ' 种环境音逐一点击都能出声且只有一个在播', allOk, JSON.stringify(Object.fromEntries(EXPECT.map(([k]) => [k, playResults[k].ct + 's/' + playResults[k].file]))));
 
   // ⑦ 停止播放按钮
@@ -212,7 +212,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     hasAudio: !!soundAudio, status: (document.getElementById('sidebarStatus') || {}).textContent || '',
     time: document.getElementById('pomodoroTime').textContent,
   }));
-  check('⑨ 启动番茄钟会停掉环境音并显示计时', pomo.type === 'pomodoro' && pomo.playing === true && !pomo.hasAudio && pomo.status === '🍅 番茄钟' && /^\d\d:\d\d$/.test(pomo.time), JSON.stringify(pomo));
+  check('⑨ 启动番茄钟会停掉环境音并显示计时', pomo.type === 'pomodoro' && pomo.playing === true && !pomo.hasAudio && pomo.status === '番茄钟' && /^\d\d:\d\d$/.test(pomo.time), JSON.stringify(pomo));
   await p.evaluate(() => stopAllSounds());
   await sleep(300);
   const pomo2 = await p.evaluate(() => ({

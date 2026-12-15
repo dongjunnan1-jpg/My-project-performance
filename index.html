@@ -1246,7 +1246,7 @@ body.ms-zone.pc-mode .filter-bar .sf-multi { display: none !important; }
 .qf-panel .qf-opt.selected { background: var(--light, #eef4fc); color: var(--deep); font-weight: 700; }
 .qf-panel .qf-opt::before { content: ''; display: inline-block; width: 16px; flex: 0 0 16px;
   text-align: center; font-weight: 700; color: var(--main, #5b9bd5); }
-.qf-panel .qf-opt.selected::before { content: '✓'; }
+.qf-panel .qf-opt.selected::before { content: ''; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center/14px 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center/14px 14px no-repeat; }
 .qf-panel .qf-cnt { margin-left: auto; font-size: 11.5px; font-weight: 400;
   color: var(--text-muted, #5a6b80); white-space: nowrap; }
 /* [FEATURE 2026-12-03] 状态下拉「只显示未做」行内的「默认」勾选框（不占独立一行） */
@@ -1402,7 +1402,7 @@ body.skin-dark .qf-panel .qf-shead input { background: #141b28;
   font-weight: 700; color: var(--main, #5b9bd5); flex: 0 0 16px;
 }
 .sf-opt.selected { background: var(--light, #eef4fc); color: var(--deep, #3a7ab0); font-weight: 700; }
-.sf-opt.selected::before { content: '✓'; }
+.sf-opt.selected::before { content: ''; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center/14px 14px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6L9 17l-5-5'/%3E%3C/svg%3E") center/14px 14px no-repeat; }
 /* 深色主题适配 */
 /* [FIX 20261001b] 暗夜下取消 .sf-multi-btn 的单独覆写：.filter-bar 内其它控件（select / input#sourceFilter / 清除筛选按钮）均为「白底 + --deep 文字 + 1px #ccc 边框」，单独覆写深底浅字会让「默认顺序」成为栏内唯一的深色控件，颜色明显不一致。 */
 body.skin-dark .sf-multi-panel { background: var(--surface, #1c2333); border-color: var(--border, #52627a); }
@@ -1967,6 +1967,9 @@ body.skin-dark .q-options .option img[flag="tex"] {
 #imgZoom .img-zoom-save { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(44px + env(safe-area-inset-bottom)); height: 42px; padding: 0 20px 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.38); background: rgba(255,255,255,.2); color: #fff; font-size: 14px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; z-index: 3; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 /* [UI 2026-12-16] 图标换成正式线性 SVG（下箭头入托盘），不再用 ⬇ 字符 */
 #imgZoom .img-zoom-save-ic { display: block; width: 18px; height: 18px; flex: 0 0 auto; }
+/* [UI 2026-12-16] 全局线性 SVG 图标（替换界面 emoji 图标）：尺寸跟随字号，颜色跟随文字 */
+.ui-ico { display: inline-block; width: 1.06em; height: 1.06em; flex: 0 0 auto; vertical-align: -.16em; overflow: visible; pointer-events: none; }
+.ui-ico-gap { margin-right: .3em; }
 #imgZoom .img-zoom-save:active { background: rgba(255,255,255,.34); }
 #imgZoom .img-zoom-save.saving { opacity: .65; }
 #imgZoom .img-zoom-save.ok { background: rgba(34,197,94,.46); border-color: rgba(134,239,172,.75); opacity: 1; }
@@ -17108,12 +17111,16 @@ html.pdf-measuring .eq-grid > tbody > tr > td.eq-right{padding-left:4mm !importa
   .eq-grid > tbody > tr > td.eq-left{padding-right:0;border-right:0;padding-bottom:2mm;border-bottom:1px dashed #cbd5e1;}
   .eq-grid > tbody > tr > td.eq-right{padding-left:0;padding-top:2mm;}
 }
+/* [UI 2026-12-16] PDF 里的图标也统一为线性 SVG（替代 emoji 标题图标） */
+.ui-ico{display:inline-block;width:1.06em;height:1.06em;vertical-align:-.16em;overflow:visible;}
 `;
 // 排版页里的自动打印：等图片真的解码完再唤起打印面板（题干/解析常带图，抢跑会打出缺图的 PDF）。
 // 图片最多等 2.5s；整体再兜一个 4s 的保险，避免任何情况下卡住不弹。
 const PDF_PRINT_JS = `
 (function(){
 var fired=false;
+/* 均衡搬移时重写标题要保留 SVG 图标（与正文里的 💡 解析 图标一致） */
+var PDF_ICO_BULB='<svg class="ui-ico ui-ico-gap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M8.5 15.5a6 6 0 1 1 7 0c-.8.7-1.5 1.5-1.5 2.5h-4c0-1-.7-1.8-1.5-2.5z"/></svg>';
 /* [PDF 2026-12-15b] 申论/综应两栏均衡：左栏材料已排完、右栏长解析还很长时，左下方会空一大片。
    在打印前按 A4 版心（725.7px）隐藏实测每题左右内容高度：
    ① 右栏偏高 >36px：从小到大把「解析」末尾段落移到 .eq-grid 下方通栏的 .eq-sol-tail
@@ -17145,7 +17152,7 @@ function balanceEssayColumns(){
       if(sol && body && body.children.length){
         tail=document.createElement('section');
         tail.className='eq-sol eq-sol-tail';
-        th=document.createElement('div'); th.className='eq-h'; th.textContent='💡 解析（续）';
+        th=document.createElement('div'); th.className='eq-h'; th.innerHTML=PDF_ICO_BULB+'解析（续）';
         var tb=document.createElement('div'); tb.className='eq-sol-body';
         tail.appendChild(th); tail.appendChild(tb);
         while(body.children.length){
@@ -17155,7 +17162,7 @@ function balanceEssayColumns(){
         }
         if(!body.children.length){
           sol.parentNode.removeChild(sol);
-          th.textContent='💡 解析';
+          th.innerHTML=PDF_ICO_BULB+'解析';
         }
         if(moved) grid.parentNode.insertBefore(tail, grid.nextSibling);
         else tail=null;
@@ -17310,7 +17317,7 @@ function buildPdfDoc(zone, items, isReview, opt){
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">'
     + '<title>'+escapeHtml(title)+' · '+items.length+' 题</title><style>'+PDF_CSS+'</style></head><body>'
-    + tip + head + body + foot
+    + (typeof uiIcoApplyToHtmlStr === 'function' ? uiIcoApplyToHtmlStr(tip + head + body + foot) : (tip + head + body + foot))
     + '<script>'+PDF_PRINT_JS+'<'+'/script></body></html>';
 }
 // [PDF 2026-12-15] 复用同一个排版页窗口：第一次点开、之后每次点都写进同一个窗口。
@@ -32248,5 +32255,373 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
   sync();
 })();
 </script>
+<script>
+/* ============================================================================
+   [UI 2026-12-16] 全局图标统一为线性 SVG（替换界面里的 emoji 图标）
+   背景：用户要求「很多图标都不是 SVG，帮我都弄成 SVG」。
+   做法：
+   1) 「界面文字里的图标 emoji」在 DOM 渲染/更新时自动替换成 <svg class="ui-ico">；
+      - 只替换 UI 区域，题干/材料/选项/答案/解析/AI 输出/笔记/文章正文等内容区不动
+        （见 uiIcoBlocked 的排除列表），避免把题目/资料里的 emoji 当图标改掉；
+      - 清单元件拆掉 emoji（原生 option 不能放 SVG）；placeholder 里 emoji 也去掉；
+      - MutationObserver 监听后续动态渲染，JS 里 textContent = '📖 显示解析'
+        这类更新也会自动重新变成 SVG 图标；
+      - 图标与后面文字之间用 .ui-ico-gap 留白（flex 容器里空白会被吞，统一用 margin）。
+   2) 新增/后续代码可直接用 uiIcoHtml('name') 生成图标（PDF 字符串同样可用）。
+   3) 图标为 24×24、stroke=currentColor 的统一线性风格（1.8px 圆头），跟现有控件栏 SVG 一致。
+   ============================================================================ */
+var _UI_ICONS = {
+  'check': '<path d="M20 6L9 17l-5-5"/>',
+  'check-circle': '<circle cx="12" cy="12" r="9"/><path d="M8.3 12.2l2.5 2.5 4.9-5.4"/>',
+  'check-square': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.2 12.2l2.5 2.5 5.1-5.4"/>',
+  'x': '<path d="M18 6L6 18M6 6l12 12"/>',
+  'x-circle': '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  'alert-triangle': '<path d="M10.3 3.9L2.4 17.2a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4.2"/><circle cx="12" cy="17.2" r=".9" fill="currentColor" stroke="none"/>',
+  'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".9" fill="currentColor" stroke="none"/>',
+  'edit-square': '<path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/><path d="M18.4 3.6a1.8 1.8 0 0 1 2.6 2.6L12 15.2l-3.4.8.8-3.4z"/>',
+  'pencil': '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/>',
+  'clipboard': '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M8.5 12h7M8.5 16h5"/>',
+  'file-text': '<path d="M6.5 3.5h7l4 4V20a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 20V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15.5h7M8.5 19h4"/>',
+  'files': '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  'book-open': '<path d="M2.5 5.5c2.8-1 6-1 9.5.8 3.5-1.8 6.7-1.8 9.5-.8v13c-2.8-1-6-1-9.5.8-3.5-1.8-6.7-1.8-9.5-.8z"/><path d="M12 6.3v13"/>',
+  'book': '<path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 19a2.5 2.5 0 0 1 2.5-2.5H19"/>',
+  'library': '<path d="M4.5 4.5h3v15h-3zM9.5 4.5h3v15h-3z"/><path d="M15.6 5.1l2.9-.7 2.9 13.6-3 .7z"/>',
+  'scroll': '<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 0 2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M8 8.5h7M8 12.5h7M8 16.5h5"/>',
+  'newspaper': '<path d="M4 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a2 2 0 0 0 2 2H5.5A1.5 1.5 0 0 1 4 19z"/><path d="M18.5 9H21v9.5a2 2 0 0 1-2 2"/><path d="M7 9h8M7 12.5h8M7 16h5"/>',
+  'volume': '<path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  'headphones': '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.2" height="6" rx="2"/><rect x="16.8" y="14" width="4.2" height="6" rx="2"/>',
+  'mic': '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21M8.5 21h7"/>',
+  'music': '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  'bell': '<path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  'printer': '<path d="M7 8V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v4"/><rect x="4" y="8" width="16" height="8.5" rx="2"/><path d="M7 14h10v6H7z"/><circle cx="17" cy="11.5" r=".7" fill="currentColor" stroke="none"/>',
+  'tv': '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M8 2.5l4 3.5 4-3.5"/>',
+  'robot': '<rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 7V4"/><circle cx="12" cy="3.2" r="1"/><circle cx="9" cy="12.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="12.5" r="1" fill="currentColor" stroke="none"/><path d="M9 16h6"/><path d="M2.5 12v3M21.5 12v3"/>',
+  'trash': '<path d="M4 7h16"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/><path d="M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7"/><path d="M10 11v6M14 11v6"/>',
+  'bulb': '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M8.5 15.5a6 6 0 1 1 7 0c-.8.7-1.5 1.5-1.5 2.5h-4c0-1-.7-1.8-1.5-2.5z"/>',
+  'refresh': '<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 4v4.5H16"/>',
+  'repeat': '<path d="M17 2.5l3.5 3.5L17 9.5"/><path d="M3.5 11V9a3 3 0 0 1 3-3h14"/><path d="M7 21.5L3.5 18 7 14.5"/><path d="M20.5 13v2a3 3 0 0 1-3 3h-14"/>',
+  'shuffle': '<path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/>',
+  'message-circle': '<path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.9-5.2A8.5 8.5 0 1 1 21 11.5z"/>',
+  'hourglass': '<path d="M6 3h12M6 21h12"/><path d="M7 3c0 5 10 5 10 9s-10 4-10 9"/><path d="M17 3c0 5-10 5-10 9s10 4 10 9"/>',
+  'bar-chart': '<path d="M3.5 20.5h17"/><path d="M7 20.5V11M12 20.5V4.5M17 20.5v-6.5"/>',
+  'trending-up': '<path d="M3.5 17l6-6 4 4 7-7"/><path d="M15.5 8h5v5"/>',
+  'trending-down': '<path d="M3.5 7.5l6 6 4-4 7 7"/><path d="M20.5 11.5v5h-5"/>',
+  'folder': '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  'folder-open': '<path d="M3 8V6.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V10"/><path d="M3.2 10h18.4l-2 8.7a2 2 0 0 1-2 1.5H5.1a2 2 0 0 1-2-1.5z"/>',
+  'folders': '<path d="M3 8V6.5a2 2 0 0 1 2-2h3.5l1.8 2H17a2 2 0 0 1 2 2V9"/><path d="M3.5 9.5h17.8l-1.8 8.2a2 2 0 0 1-2 1.5H5.2a2 2 0 0 1-2-1.5z"/><path d="M7.5 13h9M8.5 16.5h7"/>',
+  'play': '<path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.2-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor" stroke="none"/>',
+  'pause': '<rect x="6.5" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.9" y="5" width="3.6" height="14" rx="1" fill="currentColor" stroke="none"/>',
+  'stop': '<rect x="6" y="6" width="12" height="12" rx="1.8" fill="currentColor" stroke="none"/>',
+  'skip-forward': '<path d="M5 5l10 7-10 7z" fill="currentColor" stroke="none"/><path d="M18.5 5v14"/>',
+  'star': '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z"/>',
+  'star-fill': '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" fill="currentColor"/>',
+  'search': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>',
+  'settings': '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  'save': '<path d="M5 3.5h11l3.5 3.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M7.5 3.5V9h8V3.5"/><path d="M7.5 20.5v-6h9v6"/>',
+  'inbox': '<path d="M4 13l2.2-7.5A2 2 0 0 1 8.1 4h7.8a2 2 0 0 1 1.9 1.5L20 13"/><path d="M4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5h-4.5a3.5 3.5 0 0 1-7 0z"/>',
+  'upload': '<path d="M12 15V4"/><path d="M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/>',
+  'brain': '<path d="M9.5 4a3 3 0 0 0-3 3 3 3 0 0 0-1.5 5.5A3 3 0 0 0 7 18a3 3 0 0 0 5 .5V5.5A2 2 0 0 0 9.5 4z"/><path d="M14.5 4a3 3 0 0 1 3 3 3 3 0 0 1 1.5 5.5A3 3 0 0 1 17 18a3 3 0 0 1-5 .5V5.5A2 2 0 0 1 14.5 4z"/><path d="M9 9.5c1 0 1.6.6 1.8 1.5M15 9.5c-1 0-1.6.6-1.8 1.5M8.5 14.5c1 0 1.8-.5 2.2-1.4M15.5 14.5c-1 0-1.8-.5-2.2-1.4"/>',
+  'dot-red': '<circle cx="12" cy="12" r="5.5" fill="#ef4444" stroke="none"/>',
+  'dot-orange': '<circle cx="12" cy="12" r="5.5" fill="#f59e0b" stroke="none"/>',
+  'dot-yellow': '<circle cx="12" cy="12" r="5.5" fill="#eab308" stroke="none"/>',
+  'dot-blue': '<circle cx="12" cy="12" r="5.5" fill="#3b82f6" stroke="none"/>',
+  'dot-green': '<circle cx="12" cy="12" r="5.5" fill="#22c55e" stroke="none"/>',
+  'dot-empty': '<circle cx="12" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  'arrow-down': '<path d="M12 4v15"/><path d="M6.5 13.5L12 19l5.5-5.5"/>',
+  'arrow-up': '<path d="M12 20V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/>',
+  'chevron-down': '<path d="M6 9l6 6 6-6"/>',
+  'chevron-up': '<path d="M6 15l6-6 6 6"/>',
+  'chevron-left': '<path d="M15 6l-6 6 6 6"/>',
+  'landmark': '<path d="M3 9.5L12 4l9 5.5"/><path d="M5 10v7M9.7 10v7M14.3 10v7M19 10v7"/><path d="M3 20.5h18M3.5 17h17"/>',
+  'target': '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>',
+  'link': '<path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/>',
+  'party': '<path d="M4 20l4.5-12 7.5 7.5z"/><path d="M14 4c.6 1.2.8 2.4.5 3.5M17.5 2.5c1.3.8 2 2 2.2 3.3M20 8.5c-.8.8-1.8 1.2-3 1.3"/><circle cx="15" cy="10" r=".6" fill="currentColor" stroke="none"/><circle cx="18.5" cy="6.5" r=".6" fill="currentColor" stroke="none"/>',
+  'pin': '<path d="M9 3.5h6l-1 5 3 3v1.5H7V11.5l3-3z"/><path d="M12 13v7.5"/>',
+  'globe': '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+  'timer': '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.8 1.8"/><path d="M9 2.5h6"/>',
+  'calendar': '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  'building': '<rect x="5" y="3.5" width="9.5" height="17" rx="1.5"/><path d="M14.5 9H19a1.5 1.5 0 0 1 1.5 1.5v10H14.5"/><path d="M8 7.5h1M11.5 7.5h.5M8 11h1M11.5 11h.5M8 14.5h1M11.5 14.5h.5M10 20.5v-3h2v3"/>',
+  'flame': '<path d="M12 21.5c3.6 0 6.3-2.5 6.3-5.8 0-2.3-1.2-4.4-2.8-6-.4 1.1-1.1 1.9-2.1 2.5.2-2.5-1-5-3.4-6.7-.2 2.5-1.5 4.5-2.9 6.3-1.1 1.4-1.7 2.7-1.7 4.1 0 3.2 2.9 5.6 6.6 5.6z"/>',
+  'eye': '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  'menu': '<path d="M4 6.5h16M4 12h16M4 17.5h16"/>',
+  'trophy': '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 5.5H4.5v1.8A3 3 0 0 0 7.5 10M16 5.5h3.5v1.8A3 3 0 0 1 16.5 10"/><path d="M12 13v4M8 20.5h8M9.5 17h5v3.5h-5z"/>',
+  'rocket': '<path d="M12 3c3 1 5.5 4 6.5 7.5-1.3.9-2.7 1.5-4.2 1.9L12 14.3l-2.3-1.9c-1.5-.4-2.9-1-4.2-1.9C6.5 7 9 4 12 3z"/><circle cx="12" cy="9.5" r="1.6"/><path d="M7.5 14.5c-1.2 1-2 2.5-2 4.5 2 0 3.5-.8 4.5-2M16.5 14.5c1.2 1 2 2.5 2 4.5-2 0-3.5-.8-4.5-2"/>',
+  'image': '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M4 17l4.5-4.2 3.2 3 2.5-2.3L20 18"/>',
+  'ruler': '<path d="M3 20L20 3v17z"/><path d="M8.5 20v-3M12 20v-5M15.5 20v-3"/><path d="M12 8h5"/>',
+  'cards': '<rect x="7.5" y="3.5" width="12" height="16" rx="2"/><path d="M5 7v12.5a1.5 1.5 0 0 0 1.5 1.5H16"/><path d="M13.5 8l2 2.3-2 2.2-2-2.2z" fill="currentColor" stroke="none"/>',
+  'plus': '<path d="M12 5v14M5 12h14"/>',
+  'minus': '<path d="M5 12h14"/>',
+  'circle-dot': '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/>',
+  'mountain': '<path d="M2.5 20L9 8.5l4 6.5 2.5-4L21 20z"/><path d="M9 8.5l2 3.5"/>',
+  'mouse-pointer': '<path d="M5 3l14 7-6 2-2.5 6z"/>',
+  'pointer': '<path d="M9.5 11V5a1.5 1.5 0 0 1 3 0v5.5"/><path d="M12.5 10V9a1.5 1.5 0 0 1 3 0v2M15.5 11V10a1.5 1.5 0 0 1 3 0v3.5c0 3.5-2.2 6.5-6 6.5-2.5 0-4-1-5.5-3L4 13.6a1.5 1.5 0 0 1 2.4-1.8L9.5 14"/>',
+  'sliders': '<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h7M15 18h5"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="13" cy="18" r="2"/>',
+  'wrench': '<path d="M14.5 6.5a4 4 0 0 0-5.2 4.6L3.5 17a2.1 2.1 0 0 0 3 3l5.9-5.8a4 4 0 0 0 4.6-5.2l-2.5 2.5-2.3-.4-.4-2.3z"/>',
+  'stethoscope': '<path d="M5 3v6a4 4 0 0 0 8 0V3"/><path d="M5 3h2M11 3h2"/><path d="M9 13v3a5 5 0 0 0 10 0v-2"/><circle cx="19" cy="12" r="2"/>',
+  'smartphone': '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
+  'laptop': '<rect x="4.5" y="5" width="15" height="10.5" rx="1.6"/><path d="M2.5 19h19"/>',
+  'palette': '<path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-.9 2-1.8 0-1.2-1-1.8-1-2.9 0-.9.8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-7.7-9-7.7z"/><circle cx="7.8" cy="11.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.8" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="8.5" r="1.1" fill="currentColor" stroke="none"/>',
+  'tomato': '<circle cx="12" cy="14" r="7"/><path d="M12 7c-1.5-2-3.5-2-4.5-1M12 7c1.5-2 3.5-2 4.5-1M12 7V4.5M9.5 7l1.2 1.8M14.5 7l-1.2 1.8"/>',
+  'calculator': '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8.5 11h.5M12 11h.5M15.5 11h.5M8.5 14.5h.5M12 14.5h.5M15.5 14.5h.5M8.5 18h.5M12 18h.5M15.5 18h.5"/>',
+  'zap': '<path d="M13 2.5L4.5 13.5H11l-1 8 8.5-11.5H12z"/>',
+  'user': '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  'languages': '<path d="M4 5h9M8.5 3v2c0 4-2 7-5 8.5"/><path d="M6 10c1.5 2.5 3.5 4.5 6 5.5"/><path d="M13 20l4-10 4 10M14.5 16.5h5"/>',
+  'smile': '<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.5 2.4 2.2 4 2.2s3-.7 4-2.2"/><circle cx="9" cy="9.5" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="9.5" r="1" fill="currentColor" stroke="none"/>',
+  'mail': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5L12 13l8.5-6.5"/>',
+  'square': '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  'toolbox': '<rect x="3.5" y="8" width="17" height="11" rx="2"/><path d="M9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8"/><path d="M3.5 13h17"/><path d="M10 13v2h4v-2"/>',
+  'paperclip': '<path d="M20 11.5l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>',
+  'package': '<path d="M12 3l8.5 4.5v9L12 21l-8.5-4.5v-9z"/><path d="M3.5 7.5L12 12l8.5-4.5M12 12v9"/>',
+  'hash': '<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
+  'help-circle': '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.7 2.7 0 1 1 4.2 2.3c-.9.6-1.6 1.1-1.6 2.2"/><circle cx="12" cy="17" r=".8" fill="currentColor" stroke="none"/>',
+  'contact': '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h5"/>',
+  'tag': '<path d="M20.5 13.3l-7.2 7.2a1.6 1.6 0 0 1-2.3 0L3.5 13V3.5H13l7.5 7.5a1.6 1.6 0 0 1 0 2.3z"/><circle cx="8" cy="8" r="1.3"/>',
+  'cloud-rain': '<path d="M6.5 17.5h11a4 4 0 0 0 .6-7.9A6 6 0 0 0 6.2 8a4.8 4.8 0 0 0 .3 9.5z"/><path d="M8.5 20l-.8 2M12.5 20l-.8 2M16.5 20l-.8 2"/>',
+  'cloud-drizzle': '<path d="M6.5 15.5h11a4 4 0 0 0 .6-7.9A6 6 0 0 0 6.2 6a4.8 4.8 0 0 0 .3 9.5z"/><path d="M9 18.5l-.5 1.5M13 18.5l-.5 1.5M17 18.5l-.5 1.5"/>',
+  'wind': '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7a2.5 2.5 0 1 1-2.5 2.5"/>',
+  'umbrella': '<path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6.5a2 2 0 0 0 4 0"/>',
+  'tent': '<path d="M12 4L2.5 20h19z"/><path d="M12 10l-4 10M12 10l4 10"/>',
+  'leaf': '<path d="M20 4C12 4 5 8 5 15c0 2 1 4 1 4s2 1 4 1c7 0 10-7 10-16z"/><path d="M4 21c3-6 7-9 12-11"/>',
+  'droplets': '<path d="M12 3.5s5 5.6 5 9.2a5 5 0 0 1-10 0c0-3.6 5-9.2 5-9.2z"/><path d="M6 16.5s2 2.2 2 3.6a2 2 0 0 1-4 0c0-1.4 2-3.6 2-3.6zM18 16.5s2 2.2 2 3.6a2 2 0 0 1-4 0c0-1.4 2-3.6 2-3.6z"/>',
+  'droplet': '<path d="M12 3.5s5.5 6 5.5 10a5.5 5.5 0 0 1-11 0c0-4 5.5-10 5.5-10z"/>',
+  'train': '<rect x="5" y="3.5" width="14" height="15" rx="3"/><path d="M5 11h14"/><circle cx="9" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1" fill="currentColor" stroke="none"/><path d="M8.5 18.5L7 21.5M15.5 18.5l1.5 3M8 7h8"/>',
+  'plane': '<path d="M21.5 3L2.5 10.5l6.5 2.5L11.5 20z"/><path d="M9 13l12.5-10"/>',
+  'boat': '<path d="M3 16l2-4h14l2 4a4 3 0 0 1-4 2H7a4 3 0 0 1-4-2z"/><path d="M12 12V5l6 4.5z"/>',
+  'car': '<path d="M4 16.5V12l2-4.5h12l2 4.5v4.5"/><path d="M3 16.5h18v2H3zM6.5 18.5v1.5M17.5 18.5v1.5"/><path d="M6.5 12h11"/>',
+  'tree': '<path d="M12 3l4.5 6h-2.4l3.4 4.8h-3l3.5 5H6l3.5-5h-3L9.9 9H7.5z"/><path d="M12 18.8V21.5"/>',
+  'waves': '<path d="M2.5 9c2 0 2-1.5 4-1.5S8.5 9 10.5 9s2-1.5 4-1.5S16.5 9 18.5 9s2-1.5 3-1.5M2.5 14c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5M2.5 19c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5"/>',
+  'coffee': '<path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M16 9h1.5a3 3 0 0 1 0 6H16"/><path d="M7 2.5c0 1.5 1 1.5 1 3M11 2.5c0 1.5 1 1.5 1 3"/>',
+  'keyboard': '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 9.5h.5M9.5 9.5h.5M13 9.5h.5M16.5 9.5h.5M6 13h.5M9.5 13h.5M13 13h.5M16.5 13h.5M7 16h10"/>',
+  'circle': '<circle cx="12" cy="12" r="8"/>'
+};
+/* emoji → 图标名（未列出的 emoji 视为内容，保持原样：如舒尔特表的花色/动物等） */
+var _UI_EMOJI = {
+  '✅':'check-circle','☑':'check-square','✔':'check','✓':'check',
+  '❌':'x-circle','✖':'x','✗':'x','✕':'x',
+  '⚠':'alert-triangle','ℹ':'info',
+  '📋':'clipboard','📝':'edit-square','✏':'edit-square','✎':'edit-square',
+  '📖':'book-open','📚':'library','📘':'book','📕':'book','📔':'book',
+  '📑':'files','📄':'file-text','📜':'scroll','📰':'newspaper',
+  '🔊':'volume','🎧':'headphones','🎙':'mic','🎤':'mic','🎵':'music','🔔':'bell',
+  '🖨':'printer','📺':'tv','🤖':'robot','🗑':'trash','💡':'bulb',
+  '🔄':'refresh','🔁':'repeat','🔀':'shuffle','💬':'message-circle',
+  '🖊':'edit-square','✍':'edit-square','⏳':'hourglass',
+  '📊':'bar-chart','📈':'trending-up','📉':'trending-down',
+  '📂':'folder-open','📁':'folder','🗂':'folders',
+  '▶':'play','⏸':'pause','⏹':'stop','⏭':'skip-forward',
+  '⭐':'star-fill','★':'star-fill','☆':'star',
+  '🔍':'search','🔎':'search','⚙':'settings','💾':'save','📥':'inbox','📤':'upload','🧠':'brain',
+  '🔴':'dot-red','🟠':'dot-orange','🟡':'dot-yellow','🔵':'dot-blue','🟢':'dot-green','⚪':'dot-empty',
+  '⬇':'arrow-down','⬆':'arrow-up',
+  '🏛':'landmark','🎯':'target','▾':'chevron-down','▴':'chevron-up','◀':'chevron-left',
+  '🔗':'link','🎉':'party','📌':'pin','🌐':'globe','⏱':'timer','📅':'calendar','🏢':'building',
+  '🔥':'flame','👁':'eye','☰':'menu','🏆':'trophy','🚀':'rocket','🖼':'image',
+  '📐':'ruler','🃏':'cards','➕':'plus','➖':'minus','🕳':'circle-dot','⛏':'mountain',
+  '🖱':'mouse-pointer','👆':'pointer','🎛':'sliders','🔧':'wrench','🛠':'wrench','🩺':'stethoscope',
+  '📱':'smartphone','💻':'laptop','🎨':'palette','🍅':'tomato','🧮':'calculator','⚡':'zap',
+  '🧑':'user','🇬🇧':'languages','😊':'smile',
+  '📭':'mail','☐':'square','🧰':'toolbox','📎':'paperclip','📦':'package','🔢':'hash',
+  '❓':'help-circle','📇':'contact','🏷':'tag','✉':'mail',
+  '🌧':'cloud-rain','🌦':'cloud-drizzle','🌬':'wind','☔':'umbrella','☂':'umbrella',
+  '⛺':'tent','🍃':'leaf','🏞':'mountain','💦':'droplets','💧':'droplet',
+  '🏯':'landmark','🚆':'train','🚃':'train','✈':'plane','🛶':'boat','🚗':'car',
+  '🌲':'tree','🌊':'waves','☕':'coffee','⌨':'keyboard'
+};
+var _UI_EMOJI_ARIA = {
+  menu:'菜单', x:'关闭', settings:'设置', search:'搜索', star:'收藏', 'star-fill':'已收藏',
+  volume:'朗读', play:'播放', pause:'暂停', stop:'停止', trash:'删除', save:'保存',
+  'chevron-down':'展开', 'chevron-up':'收起', 'chevron-left':'返回'
+};
+var _UI_EMOJI_KEYS = Object.keys(_UI_EMOJI).sort(function(a,b){ return b.length - a.length; });
+function _uiIcoEscRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+var _UI_EMOJI_RE = new RegExp(_UI_EMOJI_KEYS.map(function(k){ return _uiIcoEscRe(k) + '\\uFE0F?'; }).join('|'), 'g');
+var _UI_EMOJI_RE_ONE = new RegExp(_UI_EMOJI_RE.source);
+function uiIcoHtml(name, extraCls){
+  var inner = _UI_ICONS[name] || _UI_ICONS.circle;
+  return '<svg class="ui-ico' + (extraCls ? ' ' + extraCls : '') + '" data-ico="' + name + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + inner + '</svg>';
+}
+var _UI_IcoBlockedSel = [
+  '.q-content', '.q-material', '.q-options',
+  '.q-note-list', '.q-note-item', '.q-chat-msg',
+  '.essay-answer > div', '.essay-analysis > div', '.mian-shi-answer > div',
+  '.essay-note', '.essay-passage', '.essay-split-materials',
+  '#enArticleOriginal', '#enGrammarContent', '.en-parsed-body', '#enWordDetail', '.en-word-ai',
+  '.tool-output', '.tool-ai-output', '.news-reader-text', '.news-ai-result',
+  '.cy-detail-content', '.cy-content-body',
+  'svg', '.ui-ico', 'script', 'style', 'noscript', 'textarea', 'input', 'select', 'option',
+  'code', 'pre', '[contenteditable="true"]', '[data-no-ico]', '.no-ico'
+].join(',');
+function uiIcoBlocked(parent){
+  if(!parent || parent.nodeType!==1) return true;
+  if(parent.closest('.q-solution')){
+    /* 解析块：只允许标题 <strong>（直接子元素、首个元素）里的 emoji 图标化，正文不动 */
+    var st = parent.closest('strong');
+    if(st && st.parentElement && st.parentElement.classList.contains('q-solution') && st.parentElement.firstElementChild === st && !st.closest('.q-ai-result, .q-chat-box')) return false;
+    return true;
+  }
+  if(parent.closest('.q-ai-result')){
+    /* AI 简化解析：只标题 <strong> 图标化，模型输出内容不动（里面 ✅❌ 是解析内容） */
+    var ast = parent.closest('strong');
+    if(ast && ast.parentElement && ast.parentElement.classList.contains('q-ai-result') && ast.parentElement.firstElementChild === ast) return false;
+    return true;
+  }
+  if(parent.closest('.diag-message, .diag-detail')) return true;
+  if(parent.closest('.diag-entry')) return false;   /* 日志条目里的级别点/类别小图标照常转 SVG */
+  if(parent.closest(_UI_IcoBlockedSel)) return true;
+  return false;
+}
+function uiIcoApplyToHtmlStr(html){
+  if(!html) return html;
+  _UI_EMOJI_RE.lastIndex = 0;
+  return String(html).replace(_UI_EMOJI_RE, function(m){
+    var base = m.replace(/\uFE0F/g, '');
+    var name = _UI_EMOJI[base];
+    if(!name) return m;
+    return uiIcoHtml(name, 'ui-ico-gap');
+  });
+}
+function uiIcoSvgEl(name, cls){
+  var tmp = document.createElement('span');
+  tmp.innerHTML = uiIcoHtml(name, cls);
+  return tmp.firstElementChild;
+}
+function uiIcoReplaceTextNode(node){
+  if(!node || node.nodeType!==3) return;
+  var raw = node.nodeValue;
+  if(!raw || !_UI_EMOJI_RE_ONE.test(raw)) return;
+  var parent = node.parentElement;
+  if(!parent || uiIcoBlocked(parent)) return;
+  if(parent.tagName === 'OPTION' || parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE' || parent.tagName === 'TEXTAREA'){
+    return;
+  }
+  _UI_EMOJI_RE.lastIndex = 0;
+  var m, last = 0, frag = null, changed = false;
+  while((m = _UI_EMOJI_RE.exec(raw))){
+    var base = m[0].replace(/\uFE0F/g, '');
+    var name = _UI_EMOJI[base];
+    if(!name) continue;
+    if(!frag) frag = document.createDocumentFragment();
+    if(m.index > last) frag.appendChild(document.createTextNode(raw.slice(last, m.index)));
+    var end = m.index + m[0].length;
+    var gap = false;
+    if(raw.charAt(end) === ' '){ end++; gap = true; }
+    frag.appendChild(uiIcoSvgEl(name, gap ? 'ui-ico-gap' : ''));
+    last = end;
+    changed = true;
+  }
+  if(!changed) return;
+  if(last < raw.length) frag.appendChild(document.createTextNode(raw.slice(last)));
+  var par = node.parentElement;
+  node.parentNode.replaceChild(frag, node);
+  /* 纯图标按钮补无障碍名称（原 emoji 已 aria-hidden，读屏会读不到） */
+  if(par && (par.tagName === 'BUTTON' || par.tagName === 'A') && !par.getAttribute('aria-label') && !par.getAttribute('title')){
+    var rest = (par.textContent || '').replace(/\s+/g, '');
+    if(rest === ''){
+      var firstSvg = par.querySelector('svg.ui-ico');
+      var firstIcon = firstSvg ? firstSvg.getAttribute('data-ico') : '';
+      if(_UI_EMOJI_ARIA[firstIcon]) par.setAttribute('aria-label', _UI_EMOJI_ARIA[firstIcon]);
+    }
+  }
+}
+function uiIcoIconize(root){
+  if(!root) return;
+  if(root.nodeType === 3){ uiIcoReplaceTextNode(root); return; }
+  if(root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+  var start = root.nodeType === 1 ? root : document.body;
+  if(!start) return;
+  if(start.nodeType === 1 && start.closest && start.closest('svg, .ui-ico, script, style, noscript, textarea')) return;
+  /* 下拉选项 / placeholder：原生控件放不了 SVG，去掉 emoji 字符即可 */
+  if(start.nodeType === 1){
+    if(start.tagName === 'OPTION') uiIcoCleanOption(start);
+    if(start.tagName === 'INPUT' || start.tagName === 'TEXTAREA') uiIcoCleanPlaceholder(start);
+    if(start.querySelectorAll){
+      var opts = start.querySelectorAll('option');
+      for(var oi = 0; oi < opts.length; oi++) uiIcoCleanOption(opts[oi]);
+      var ins = start.querySelectorAll('input[placeholder], textarea[placeholder]');
+      for(var ii = 0; ii < ins.length; ii++) uiIcoCleanPlaceholder(ins[ii]);
+    }
+  }
+  var walker = document.createTreeWalker(start, NodeFilter.SHOW_TEXT, {
+    acceptNode: function(n){
+      var p = n.parentElement;
+      if(!p) return NodeFilter.FILTER_REJECT;
+      var tag = p.tagName;
+      if(tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'OPTION' || tag === 'INPUT') return NodeFilter.FILTER_REJECT;
+      if(!n.nodeValue) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  }, false);
+  var list = [], n;
+  while((n = walker.nextNode())) list.push(n);
+  for(var i = 0; i < list.length; i++){
+    if(list[i].parentNode) uiIcoReplaceTextNode(list[i]);
+  }
+}
+function uiIcoCleanOption(opt){
+  if(!opt || opt.nodeType !== 1) return;
+  var raw = opt.textContent || '';
+  _UI_EMOJI_RE.lastIndex = 0;
+  if(!_UI_EMOJI_RE_ONE.test(raw)) return;
+  var clean = raw.replace(_UI_EMOJI_RE, '').replace(/^\s+/, '');
+  if(clean !== raw) opt.textContent = clean;
+}
+function uiIcoCleanPlaceholder(el){
+  if(!el || el.nodeType !== 1) return;
+  var ph = el.getAttribute && el.getAttribute('placeholder');
+  if(!ph) return;
+  if(!_UI_EMOJI_RE_ONE.test(ph)) return;
+  el.setAttribute('placeholder', ph.replace(_UI_EMOJI_RE, '').replace(/^\s+/, ''));
+}
+/* 启动：先处理已有 DOM，再监听后续动态渲染（题目列表/侧栏/面板/弹窗等） */
+(function uiIcoBoot(){
+  if(typeof document === 'undefined' || !document.body) return;
+  if(window.__uiIcoBooted) return;
+  window.__uiIcoBooted = true;
+  uiIcoIconize(document.body);
+  if(window.MutationObserver){
+    var pending = [];
+    var scheduled = false;
+    function flush(){
+      scheduled = false;
+      var list = pending; pending = [];
+      for(var i = 0; i < list.length; i++){
+        var n = list[i];
+        if(!n) continue;
+        if(n.nodeType === 1){
+          if(n.classList && n.classList.contains('ui-ico')) continue;
+          if(n.closest && n.closest('svg')) continue;
+        }
+        uiIcoIconize(n);
+      }
+    }
+    var obs = new MutationObserver(function(muts){
+      for(var i = 0; i < muts.length; i++){
+        var m = muts[i];
+        if(m.type === 'childList'){
+          for(var j = 0; j < m.addedNodes.length; j++){
+            var n = m.addedNodes[j];
+            if(n.nodeType === 3){
+              if(_UI_EMOJI_RE_ONE.test(n.nodeValue || '')){ pending.push(n); }
+            } else if(n.nodeType === 1){
+              if(n.classList && n.classList.contains('ui-ico')) continue;
+              pending.push(n);
+            }
+          }
+        } else if(m.type === 'characterData'){
+          var p = m.target.parentElement || m.target.parentNode;
+          if(p && p.nodeType === 1) pending.push(m.target);
+        }
+      }
+      if(!scheduled && pending.length){
+        scheduled = true;
+        (window.requestAnimationFrame || window.setTimeout)(flush, 0);
+      }
+    });
+    obs.observe(document.body, { childList:true, subtree:true, characterData:true });
+    window.__uiIcoObs = obs;
+  }
+})();
+</script>
+
 </body>
 </html>

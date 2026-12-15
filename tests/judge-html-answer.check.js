@@ -78,10 +78,11 @@ function unknownJudgeQ() {
     return {
       boxes: boxes.length,
       texts: boxes.map(b => b.innerText.replace(/\s+/g, ' ').trim()),
+      icons: boxes.map(b => !!b.querySelector('.judge-btn[data-v="对"] svg.ui-ico[data-ico="check-circle"]') && !!b.querySelector('.judge-btn[data-v="错"] svg.ui-ico[data-ico="x-circle"]')),
       unknowns: (document.body.innerText.match(/参考答案未知/g) || []).length
     };
   });
-  check('界面：判断题已注入作答按钮', r3.boxes >= 2 && r3.texts.every(t => t.indexOf('✅ 正确') >= 0 && t.indexOf('❌ 错误') >= 0), JSON.stringify(r3));
+  check('界面：判断题已注入作答按钮（文字 正确/错误 + SVG 勾叉图标）', r3.boxes >= 2 && r3.texts.every(t => t.indexOf('正确') >= 0 && t.indexOf('错误') >= 0 && !/[✅❌]/.test(t)) && r3.icons.every(x => x), JSON.stringify(r3));
   check('界面：未作答的可判题不出现「参考答案未知」', r3.unknowns === 0, JSON.stringify(r3));
 
   // 4) 作答判分：应选「错误」，点错按钮要判对

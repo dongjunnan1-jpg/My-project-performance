@@ -130,11 +130,12 @@ function buildFixture() {
     cards: document.querySelectorAll('.etype-card').length,
     leafState: filterState.leafType,
     chip: (document.getElementById('slTypeChip') || { textContent: '' }).textContent,
+    chipSvg: !!document.querySelector('#slTypeChip svg.ui-ico[data-ico="folders"]'),
     leaves: Array.from(document.querySelectorAll('#content .question')).map(q => (q.querySelector('.q-title') || {}).textContent || ''),
   }));
   check('D1 点叶子进入列表视图', d.questions > 0 && d.cards === 0, '题目 ' + d.questions + '，卡片 ' + d.cards);
   check('D2 leafType 已设为所选叶子', d.leafState === (leaf ? leaf.leafName : ''), d.leafState);
-  check('D3 顶部出现大题型筛选标签', d.chip.indexOf('🗂️') >= 0, d.chip.trim());
+  check('D3 顶部出现大题型筛选标签（含 SVG 图标）', d.chip.indexOf('归纳概括') >= 0 && d.chipSvg, d.chip.trim() + ' / svg=' + d.chipSvg);
 
   // —— E 综合练习 ——
   await p.evaluate(() => essaySetView('cards'));
@@ -151,6 +152,7 @@ function buildFixture() {
     type: filterState.essayType,
     view: filterState.essayView,
     chip: (document.getElementById('slTypeChip') || { textContent: '' }).textContent,
+    chipSvg: !!document.querySelector('#slTypeChip svg.ui-ico[data-ico="folders"]'),
   }));
   check('E1 综合练习进入列表视图', eAfter.questions > 0 && eAfter.view === 'list', '题目 ' + eAfter.questions);
   check('E2 essayType 已设为卡片对应大题型', eAfter.type === e.coarse, eAfter.type);

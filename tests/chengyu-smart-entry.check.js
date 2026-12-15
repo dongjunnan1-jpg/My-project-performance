@@ -34,10 +34,10 @@ const DATA = [
   check('分组视图渲染了 2 个分组', boxes === 2, String(boxes));
   const order = await p.evaluate(() => Array.from(document.querySelectorAll('.cy-group-box-title')).map(e => e.textContent.trim().split(' ')[0]));
   check('超高频分组排在最前', order[0] && order[0].indexOf('超高频') === 0, JSON.stringify(order));
-  const smartBtn = await p.evaluate(() => Array.from(document.querySelectorAll('.cy-category-list .btn')).some(b => b.textContent.indexOf('🔥 开始背最高频') === 0));
-  check('分类列表最前面有「🔥 开始背最高频」', smartBtn);
-  const groupStart = await p.evaluate(() => Array.from(document.querySelectorAll('.cy-group-box-title button')).filter(b => b.textContent.indexOf('▶ 开始背') >= 0).length);
-  check('每个分组标题带「▶ 开始背」', groupStart === 2, String(groupStart));
+  const smartBtn = await p.evaluate(() => Array.from(document.querySelectorAll('.cy-category-list .btn')).some(b => b.textContent.trim().indexOf('开始背最高频') === 0 && !!b.querySelector('svg.ui-ico[data-ico="flame"]')));
+  check('分类列表最前面有「开始背最高频」（含 SVG 火焰图标）', smartBtn);
+  const groupStart = await p.evaluate(() => Array.from(document.querySelectorAll('.cy-group-box-title button')).filter(b => b.textContent.trim().indexOf('开始背') >= 0 && !!b.querySelector('svg.ui-ico[data-ico="play"]')).length);
+  check('每个分组标题带「开始背」（含 SVG 播放图标）', groupStart === 2, String(groupStart));
 
   // 点智能入口 → 背诵模式 + 分类=超高频
   await p.evaluate(() => chengyuStartRecite(chengyuGetState().data.filter(x => x.major.indexOf('超高频') >= 0)[0].major));

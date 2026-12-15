@@ -190,6 +190,14 @@ const readModuleBar = p => p.evaluate(() => {
   check('⑥ 复盘里细分题型计数合计 = 复盘池', sumVals(sub1) === pool, sumVals(sub1) + ' vs ' + pool);
 
   // ⑦ 复盘里手动选「只显示未做」：状态被吸收，池不塌
+  // 1024 视口下筛选条可能是折叠 dock，先展开再操作下拉（纯操作步骤，不改断言口径）
+  await p.evaluate(() => {
+    if (document.body.classList.contains('fb-docked') && !document.body.classList.contains('fb-open')) {
+      const t = document.getElementById('fbDockToggle');
+      if (t) t.click();
+    }
+  });
+  await sleep(500);
   await p.selectOption('#statusFilter', 'unanswered');
   await sleep(1300);
   const poolU = await p.evaluate(() => reviewSession.keys.length);

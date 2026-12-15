@@ -103,6 +103,7 @@ const probe = () => {
     speakH: speak ? Math.round(rect(speak).height) : null,
     diffBg: diff ? getComputedStyle(diff).backgroundColor : null,
     cmtText: cmt ? cmt.textContent.trim() : null,
+    cmtSvg: cmt ? !!cmt.querySelector('svg.ui-ico[data-ico="message-circle"]') : false,
     // 统计组是否溢出标题行右边界
     overflow: stats ? (Math.round(rect(stats).right - box.right)) : null
   };
@@ -147,7 +148,7 @@ const sameRow = (a, b, tol = 10) => typeof a === 'number' && typeof b === 'numbe
     check('A2 390px：统计组与「第 N 题」同一行', sameRow(info.titleTextCy, info.statsCy), 'titleCy=' + info.titleTextCy + ' statsCy=' + info.statsCy);
     check('A3 390px：组内「📊 正确率」与「💬 评论数」同一行', sameRow(info.ratioCy, info.cmtCy, 8), 'ratioCy=' + info.ratioCy + ' cmtCy=' + info.cmtCy);
     check('A4 390px：组内难度徽章也在同一行', sameRow(info.ratioCy, info.diffCy, 8), 'diffCy=' + info.diffCy);
-    check('A5 390px：评论徽章文字是 💬4', info.cmtText === '💬4', info.cmtText);
+    check('A5 390px：评论徽章文字是 4（图标为 SVG 气泡）', info.cmtText === '4' && info.cmtSvg, info.cmtText + ' / svg=' + info.cmtSvg);
     check('A6 390px：统计组没有溢出标题行右边界', info.overflow !== null && info.overflow <= 1, 'overflow=' + info.overflow + 'px');
     await page.close();
   }

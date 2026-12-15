@@ -6,9 +6,9 @@
  *   每道题也要有「展开解析 / 关闭解析」，且开合状态不被重渲染打回。
  *
  * 断言：
- *   ① 进入复盘、作答一题后：默认（自动解析=开）解析展开，按钮为「📖 隐藏解析」；
- *   ② 点上方「自动解析」→ 变关：复盘立即重画，解析收起、按钮变「📖 显示解析」；
- *   ③ 点题目上的「📖 显示解析」→ 解析展开，按钮变「隐藏解析」；
+ *   ① 进入复盘、作答一题后：默认（自动解析=开）解析展开，按钮为「隐藏解析」（文字 + SVG 书本图标）；
+ *   ② 点上方「自动解析」→ 变关：复盘立即重画，解析收起、按钮变「显示解析」；
+ *   ③ 点题目上的「显示解析」→ 解析展开，按钮变「隐藏解析」；
  *   ④ 手动展开后重渲染（renderReviewQuestions）→ 仍保持展开（override 不被默认值覆盖）；
  *   ⑤ 再点上方「自动解析」→ 变开：解析回到展开；
  *   ⑥ 按钮文案与 localStorage(qz_auto_solution) 同步；
@@ -67,6 +67,7 @@ const solState = p => p.evaluate(() => {
     hasSol: !!sol,
     shown: !!(sol && sol.classList.contains('show')),
     btnText: btn ? btn.textContent.trim() : null,
+    btnSvg: btn ? !!btn.querySelector('svg.ui-ico[data-ico="book-open"]') : false,
     auto: (typeof autoShowSolution !== 'undefined') ? autoShowSolution : null,
     autoLabel: autoBtn ? (autoBtn.querySelector('.ctl-label') || autoBtn).textContent.trim() : null,
     solOpen: (typeof reviewSession !== 'undefined' && reviewSession) ? JSON.stringify(reviewSession.solOpen || null) : null
@@ -117,7 +118,7 @@ const solState = p => p.evaluate(() => {
   let st = await solState(p);
   console.log('  作答后:', JSON.stringify(st));
   check('① 自动解析默认开、解析默认展开', st && st.auto === true && st.shown === true, JSON.stringify(st));
-  check('① 按钮为「📖 隐藏解析」', st && st.btnText === '📖 隐藏解析', st && st.btnText);
+  check('① 按钮为「隐藏解析」且带 SVG 书本图标', st && st.btnText === '隐藏解析' && st.btnSvg, st && (st.btnText + ' / svg=' + st.btnSvg));
 
   // ② 点上方「自动解析」→ 关
   await p.evaluate(() => document.getElementById('toggleAutoSolutionBtn').click());
@@ -125,7 +126,7 @@ const solState = p => p.evaluate(() => {
   st = await solState(p);
   console.log('  关自动解析后:', JSON.stringify(st));
   check('② 复盘立即重画：解析收起', st && st.auto === false && st.hasSol === true && st.shown === false, JSON.stringify(st));
-  check('② 按钮变「📖 显示解析」', st && st.btnText === '📖 显示解析', st && st.btnText);
+  check('② 按钮变「显示解析」', st && st.btnText === '显示解析' && st.btnSvg, st && (st.btnText + ' / svg=' + st.btnSvg));
   check('② 上方按钮文案同步为「关」', st && /关/.test(String(st.autoLabel)), st && st.autoLabel);
 
   // ③ 手动展开
@@ -135,7 +136,7 @@ const solState = p => p.evaluate(() => {
   });
   await sleep(400);
   st = await solState(p);
-  check('③ 手动展开生效', st && st.shown === true && st.btnText === '📖 隐藏解析', JSON.stringify(st));
+  check('③ 手动展开生效', st && st.shown === true && st.btnText === '隐藏解析', JSON.stringify(st));
   check('③ 手动状态记入 reviewSession.solOpen', st && st.solOpen && st.solOpen !== 'null', st && st.solOpen);
 
   // ④ 重渲染后保持
