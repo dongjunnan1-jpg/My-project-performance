@@ -2627,6 +2627,7 @@ body.skin-dark:not(.essay-zone) .filter-bar select,
 body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar select,
 body.skin-dark.pc-mode:not(.essay-zone) .filter-bar select,
 body.skin-dark:not(.essay-zone) .filter-bar input,
+body.skin-dark:not(.essay-zone) .filter-bar input#sourceFilter,
 body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar input#sourceFilter,
 body.skin-dark.pc-mode:not(.essay-zone) .filter-bar input#sourceFilter,
 body.skin-dark:not(.essay-zone) .filter-bar .sf-multi-btn,
@@ -2684,24 +2685,55 @@ body.skin-dark.mobile-mode:not(.essay-zone) .filter-bar #sourceFilter::placehold
 body.skin-dark.pc-mode:not(.essay-zone) .filter-bar #sourceFilter::placeholder { color:#a8b6c8 !important; }
 
 /* [FIX 2026-12-01] 护眼皮肤：同区控件与卡片同步淡绿，不再白底突兀（同镜像选择器） */
+/* [FIX 2026-12-15] 护眼配色统一（用户截图：「文件」「全部来源」白底，与旁边淡绿按钮两种颜色）：
+   ① #sourceFilter 被九宫格高特异性规则（带 #sourceFilter ID）写死 #fff + 粉棕边 #d8c3c7；
+   ② #fileToggleBtn 完全没被护眼规则覆盖（内联白底 + #ccc 边）；
+   ③ 控制栏 .btn-outline 是绿字 + 粉棕边，且搜索框文字仍是深绿；
+   ④ 未选中的分区标签 .zone-tab 白底；申论/综应筛选栏写死白底（见下方 .essay-top-filter 处）。
+   统一为 淡绿底 #e8f5e9 + 绿边 #a5d6a7 + 深灰字 #2d3748（选中态 / 复盘态渐变保持不动）。 */
 body.skin-eye:not(.essay-zone) .filter-bar select,
 body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar select,
 body.skin-eye.pc-mode:not(.essay-zone) .filter-bar select,
 body.skin-eye:not(.essay-zone) .filter-bar input,
+body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar input,
+body.skin-eye.pc-mode:not(.essay-zone) .filter-bar input,
+body.skin-eye:not(.essay-zone) .filter-bar input#sourceFilter,
+body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar input#sourceFilter,
+body.skin-eye.pc-mode:not(.essay-zone) .filter-bar input#sourceFilter,
 body.skin-eye:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
+body.skin-eye.pc-mode:not(.essay-zone) .filter-bar .sf-multi-btn,
 body.skin-eye:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
+body.skin-eye.mobile-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
+body.skin-eye.pc-mode:not(.essay-zone) .filter-bar button[onclick*="clearFilters"],
 body.skin-eye .upload-zone select,
-body.skin-eye .upload-zone #uploadButton {
+body.skin-eye .upload-zone #uploadButton,
+body.skin-eye #uploadZone #fileToggleBtn {
   background-color: #e8f5e9 !important;
   color: #2d3748 !important;
   border-color: #a5d6a7 !important;
 }
+body.skin-eye:not(.essay-zone) .filter-bar input#sourceFilter::placeholder { color: #4a5d52 !important; opacity: 1 !important; }
+body.skin-eye #uploadZone #fileToggleBtn:hover { border-color: var(--main) !important; }
 body.skin-eye #controls { background: #e8f5e9 !important; }
 body.skin-eye #controls .search-row .search-box {
   background-color: #e8f5e9 !important;
   border-color: #a5d6a7 !important;
+  color: #2d3748 !important;
 }
-body.skin-eye #controls .controls-grid .btn { background: #e8f5e9 !important; }
+body.skin-eye #controls .search-row .search-box::placeholder { color: #4a5d52 !important; }
+body.skin-eye #controls .controls-grid .btn:not(.is-reviewing) {
+  background: #e8f5e9 !important;
+  color: #2d3748 !important;
+  border-color: #a5d6a7 !important;
+}
+body.skin-eye #controls .controls-grid .btn:not(.is-reviewing):hover {
+  background: #dfeee1 !important;
+  color: #2d3748 !important;
+  border-color: var(--main) !important;
+}
+body.skin-eye .zone-tab:not(.active) { background: #e8f5e9 !important; color: #2d3748 !important; }
+body.skin-eye .zone-tab:not(.active) .z-count { color: #4a5d52 !important; opacity: 1 !important; }
 
 /* ====== 护眼皮肤 ====== */
 body.skin-eye { background:#c7edcc !important; color:#2d3748 !important; }
@@ -4242,6 +4274,25 @@ body.pc-mode .essay-top-filter > button[id$="ClearFilter"] {
     font-size: 10px !important;
     padding: 0 !important;
   }
+}
+
+/* [FIX 2026-12-15] 护眼：申论/综应筛选栏与其它分区统一为 淡绿底 + 绿边 + 深灰字。
+   原 4115/4193 等规则把 .essay-top-filter 的 select/button 写死 background-color:#fff !important
+   + border 1px #d8c3c7 + color var(--deep)，且带 id/属性选择器权重；这里加 [id] 属性把权重提到
+   (0,4,2) 以上并放在其后，压过白底规则；选中/激活的渐变与图标 background-image 不动。 */
+body.skin-eye .essay-top-filter > select[id],
+body.skin-eye .essay-top-filter > button[id],
+body.skin-eye.mobile-mode .essay-top-filter > select[id],
+body.skin-eye.mobile-mode .essay-top-filter > button[id],
+body.skin-eye.pc-mode .essay-top-filter > select[id],
+body.skin-eye.pc-mode .essay-top-filter > button[id],
+body.skin-eye .essay-filter-grid select,
+body.skin-eye .essay-filter-grid input,
+body.skin-eye .essay-filter-grid button,
+body.skin-eye .essay-topic-buttons .module-btn:not(.active) {
+  background-color: #e8f5e9 !important;
+  color: #2d3748 !important;
+  border-color: #a5d6a7 !important;
 }
 
 /* ===== 新增：左侧抽屉菜单 ===== */
@@ -16749,9 +16800,41 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 .sol-h{font:700 8.5pt/1.38 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin-bottom:.4mm;break-after:avoid;}
 .sol p{margin:0 0 .6mm;}
 .sol p:last-child{margin-bottom:0;}
+/* [PDF 2026-12-15] 申论 / 综应：与做题界面一致 —— 左侧材料、右侧题干 + 参考答案 + 解析。
+   两栏用 table 布局（table-layout:fixed / 50%）：Chrome 与 Safari 打印分页都能把长材料/长解析
+   自动续到下一页，不像 grid 在跨页时容易整块推走或错位；屏幕窄于 640px 才退回上下堆叠（打印保持两栏）。 */
+.eq{margin:0 0 4mm;padding:0 0 3mm;border-bottom:1px dashed #d1d5db;}
+.eq:last-of-type{border-bottom:0;}
+.eq-head{margin:0 0 1.5mm;break-after:avoid;}
+.eq-head .qn{display:block;}
+.eq-score{font:600 8.5pt/1.4 -apple-system,"PingFang SC",sans-serif;color:#b45309;margin-left:5px;}
+.eq-src{font:600 9pt/1.45 -apple-system,"PingFang SC",sans-serif;color:#111;margin:0 0 .3mm;}
+.eq-ref{font:8pt/1.4 -apple-system,"PingFang SC",sans-serif;color:#6b7280;}
+.eq-grid{width:100%;table-layout:fixed;border-collapse:collapse;margin:0;}
+.eq-grid > tbody > tr > td{vertical-align:top;padding:0;border:0;width:50%;}
+.eq-grid > tbody > tr > td.eq-left{padding-right:4mm;border-right:1px dashed #cbd5e1;}
+.eq-grid > tbody > tr > td.eq-right{padding-left:4mm;}
+.eq-mat{margin:0 0 2.2mm;font-size:8.5pt;line-height:1.48;}
+.eq-mat:last-child{margin-bottom:0;}
+.eq-mat strong{display:block;font:700 8.8pt/1.4 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin:0 0 .5mm;}
+.eq-q{font-size:8.8pt;line-height:1.5;}
+.eq p{margin:0 0 1mm;}
+.eq-ans,.eq-sol{margin-top:2.2mm;padding:1.5mm 2mm;border-left:2pt solid #93c5fd;background:#f8fafc;font-size:8.3pt;line-height:1.48;}
+.eq-sol{border-left-color:#f59e0b;}
+.eq-h{font:700 9pt/1.4 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin-bottom:.8mm;break-after:avoid;}
+.eq img{max-width:100%;height:auto;max-height:60mm;}
+.eq-mat table,.eq-q table,.eq-ans table,.eq-sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
+.eq-mat td,.eq-q td,.eq-ans td,.eq-sol td,.eq-mat th,.eq-q th,.eq-ans th,.eq-sol th{border:1px solid #d1d5db;padding:1px 4px;word-break:break-word;}
 .doc-end{margin:3mm 0 0;text-align:center;font:8pt/1.4 -apple-system,"PingFang SC",sans-serif;color:#9ca3af;}
 @media print{ .tip{display:none;} .doc{padding:0;max-width:none;} }
-@media screen and (max-width:640px){ .doc{padding:5mm 4mm 10mm;} .opts{grid-template-columns:1fr;} }
+@media screen and (max-width:640px){
+  .doc{padding:5mm 4mm 10mm;}
+  .opts{grid-template-columns:1fr;}
+  /* 手机竖屏两栏各 ~170px 读不了材料 ⇒ 与做题界面一致退回「材料在上、题目+答案解析在下」 */
+  .eq-grid,.eq-grid > tbody,.eq-grid > tbody > tr,.eq-grid > tbody > tr > td{display:block;width:100%;}
+  .eq-grid > tbody > tr > td.eq-left{padding-right:0;border-right:0;padding-bottom:2mm;border-bottom:1px dashed #cbd5e1;}
+  .eq-grid > tbody > tr > td.eq-right{padding-left:0;padding-top:2mm;}
+}
 `;
 // 排版页里的自动打印：等图片真的解码完再唤起打印面板（题干/解析常带图，抢跑会打出缺图的 PDF）。
 // 图片最多等 2.5s；整体再兜一个 4s 的保险，避免任何情况下卡住不弹。
@@ -16806,6 +16889,67 @@ function pdfQuestionHtml(item, idx, isReview, opt){
   h+='</article>';
   return h;
 }
+/* [PDF 2026-12-15] 申论 / 综应单题排版：与做题界面（renderShenLunPaper）同款结构 ——
+   左侧材料、右侧题干 + 参考答案（getAnswer→reference）+ 解析（getAnalysis→demonstrate）。
+   旧版 pdfQuestionHtml 只认 item.material / item.solution / 选项答案字母，申论题这三项全空，
+   于是导出只剩一行题干。材料引用（[materialid]…[/materialid]）统一用 replaceMaterialMarkers
+   转成「材料N」，与页面一致；没有材料的题（大作文等）退回单栏满宽。 */
+function pdfEssayQuestionHtml(item, idx, opt, zone){
+  const wantAns=!opt||opt.withAnswer!==false;
+  const wantSol=!opt||opt.withSolution!==false;
+  const materials=(item&&Array.isArray(item._materials))?item._materials:[];
+  let materialIndices=[];
+  try{
+    materialIndices=(zone==='zy')
+      ? getZyQuestionMaterialIndices(item, materials)
+      : getEssayQuestionMaterialIndices(item, materials);
+  }catch(e){ materialIndices=[]; }
+  if(!materialIndices.length) materialIndices=materials.map(function(_,i){ return i; });
+  let left='';
+  const refNames=[];
+  materialIndices.forEach(function(mi){
+    const m=materials[mi];
+    if(!m||!m.content) return;
+    refNames.push('材料'+(mi+1));
+    left+='<section class="eq-mat"><strong>材料'+(mi+1)+'</strong><div>'
+      + pdfSafeHtml(replaceMaterialMarkers(m.content, materials))+'</div></section>';
+  });
+  const no=(item && item._paperQuestionNo!==undefined && item._paperQuestionNo!==null && item._paperQuestionNo!=='')
+    ? item._paperQuestionNo : (idx+1);
+  const score=(item && item.accessories && item.accessories[0] && item.accessories[0].score);
+  const scoreStr=(score===undefined||score===null||score==='')?'':String(score);
+  const paperName=(item && item._paperName) || '';
+  const metaBits=[];
+  if(item && item._paperYear) metaBits.push(item._paperYear);
+  if(item && item._paperTopic) metaBits.push(item._paperTopic);
+  let h='<article class="q eq">';
+  h+='<div class="q-lead eq-head">';
+  h+='<div class="qn">第 '+escapeHtml(String(no))+' 题'
+    + (scoreStr?'<span class="eq-score">'+escapeHtml(scoreStr)+' 分</span>':'')+'</div>';
+  if(paperName) h+='<div class="eq-src">'+escapeHtml(paperName)
+    + (metaBits.length?' <span class="qsrc">'+escapeHtml(metaBits.join(' · '))+'</span>':'')+'</div>';
+  if(refNames.length) h+='<div class="eq-ref">根据'+escapeHtml(refNames.join('、'))+'</div>';
+  h+='</div>';
+  let right='<div class="eq-q">'+pdfSafeHtml(replaceMaterialMarkers((item&&item.content)||'', materials))+'</div>';
+  let answer='', analysis='';
+  try{ answer=getAnswer(item)||''; }catch(e){ answer=''; }
+  try{ analysis=getAnalysis(item)||''; }catch(e){ analysis=''; }
+  if(wantAns && answer) right+='<section class="eq-ans"><div class="eq-h">📖 参考答案</div>'
+    + pdfSafeHtml(replaceMaterialMarkers(answer, materials))+'</section>';
+  if(wantSol && analysis) right+='<section class="eq-sol"><div class="eq-h">💡 解析</div>'
+    + pdfSafeHtml(replaceMaterialMarkers(analysis, materials))+'</section>';
+  if(left){
+    /* 两栏用 table：打印分页时左右栏各自续排，不把整题钉死或裁掉 */
+    h+='<table class="eq-grid"><tbody><tr>'
+      + '<td class="eq-left">'+left+'</td>'
+      + '<td class="eq-right">'+right+'</td>'
+      + '</tr></tbody></table>';
+  }else{
+    h+=right;
+  }
+  h+='</article>';
+  return h;
+}
 function buildPdfDoc(zone, items, isReview, opt){
   const now=new Date();
   const pad=function(n){ return (n<10?'0':'')+n; };
@@ -16817,7 +16961,11 @@ function buildPdfDoc(zone, items, isReview, opt){
   const head='<div class="doc"><div class="head"><h1>'+escapeHtml(title)+'</h1>'
     + '<div class="meta">共 <b>'+items.length+'</b> 题 · '+stamp+'</div>'
     + '<div class="rule"></div></div>';
-  const body=items.map(function(item,i){ return pdfQuestionHtml(item,i,isReview,opt); }).join('');
+  const body=items.map(function(item,i){
+    const iz=(item && item._zone) || zone;
+    if(iz==='sl' || iz==='zy' || (item && item._isEssayQuestion)) return pdfEssayQuestionHtml(item, i, opt, iz);
+    return pdfQuestionHtml(item, i, isReview, opt);
+  }).join('');
   // 页脚不做 position:fixed：Chrome 打印时固定元素跨页重复的位置不稳定（实测会压住正文或跑到页首），
   //   而 @page 的页边距盒（@bottom-center）Chrome / Safari 至今不支持 ⇒ 改在文末放一行结束标识。
   const foot='</div><div class="doc-end">— 共 '+items.length+' 题 —</div>';
