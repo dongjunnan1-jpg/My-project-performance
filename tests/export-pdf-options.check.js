@@ -126,7 +126,7 @@ const docCounts = popup => popup.evaluate(() => ({
       p.waitForEvent('popup', { timeout: 25000 }),
       p.click('#pdfOptGo')
     ]);
-    await popup.waitForLoadState('domcontentloaded');
+    await popup.waitForSelector('.doc', { timeout: 20000 }); // [PDF 2026-12-15] 窗口在点击时先预开、内容异步写入
     await sleep(1100);
     return popup;
   }
