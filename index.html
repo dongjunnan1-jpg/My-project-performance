@@ -16814,6 +16814,7 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 .eq-grid > tbody > tr > td{vertical-align:top;padding:0;border:0;width:50%;}
 .eq-grid > tbody > tr > td.eq-left{padding-right:4mm;border-right:1px dashed #cbd5e1;}
 .eq-grid > tbody > tr > td.eq-right{padding-left:4mm;}
+.eq-left-in,.eq-right-in{min-width:0;}
 .eq-mat{margin:0 0 2.2mm;font-size:8.5pt;line-height:1.48;}
 .eq-mat:last-child{margin-bottom:0;}
 .eq-mat strong{display:block;font:700 8.8pt/1.4 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin:0 0 .5mm;}
@@ -16821,6 +16822,22 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 .eq p{margin:0 0 1mm;}
 .eq-ans,.eq-sol{margin-top:2.2mm;padding:1.5mm 2mm;border-left:2pt solid #93c5fd;background:#f8fafc;font-size:8.3pt;line-height:1.48;}
 .eq-sol{border-left-color:#f59e0b;}
+.eq-sol-body{min-width:0;}
+/* [PDF 2026-12-15b] 左材料比右栏（尤其长解析）先结束会留大片空白：
+   排版页脚本按 A4 版心实测两栏高度，把解析尾部段落移到表格下方通栏续排（.eq-sol-tail），
+   右栏刚好排到与材料同高；解析整段移走时原右栏 .eq-sol 删除，通栏标题仍为「💡 解析」。 */
+.eq-sol-tail{margin-top:2.4mm;break-inside:auto;}
+.eq-sol-tail .eq-sol-body > :last-child{margin-bottom:0;}
+/* 实测时强制按打印版心 192mm（A4 减左右 9mm 页边距 ≈725.7px）排两栏，隐藏且不影响屏幕预览；
+   手机屏幕 ≤640px 本来会堆叠，也靠这组 !important 规则强制回两栏再测量。 */
+html.pdf-measuring body{overflow:visible !important;}
+html.pdf-measuring .doc{position:absolute !important;left:-99999px !important;top:0 !important;width:725.7px !important;max-width:none !important;margin:0 !important;padding:0 !important;visibility:hidden !important;}
+html.pdf-measuring .eq-grid{display:table !important;width:100% !important;table-layout:fixed !important;border-collapse:collapse !important;}
+html.pdf-measuring .eq-grid > tbody{display:table-row-group !important;}
+html.pdf-measuring .eq-grid > tbody > tr{display:table-row !important;}
+html.pdf-measuring .eq-grid > tbody > tr > td{display:table-cell !important;width:50% !important;vertical-align:top !important;padding:0 !important;border:0 !important;}
+html.pdf-measuring .eq-grid > tbody > tr > td.eq-left{padding-right:4mm !important;border-right:1px dashed #cbd5e1 !important;}
+html.pdf-measuring .eq-grid > tbody > tr > td.eq-right{padding-left:4mm !important;}
 .eq-h{font:700 9pt/1.4 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin-bottom:.8mm;break-after:avoid;}
 .eq img{max-width:100%;height:auto;max-height:60mm;}
 .eq-mat table,.eq-q table,.eq-ans table,.eq-sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
@@ -16838,12 +16855,75 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 `;
 // 排版页里的自动打印：等图片真的解码完再唤起打印面板（题干/解析常带图，抢跑会打出缺图的 PDF）。
 // 图片最多等 2.5s；整体再兜一个 4s 的保险，避免任何情况下卡住不弹。
-const PDF_PRINT_JS = "(function(){var fired=false;"
-  + "function go(){if(fired)return;fired=true;setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);}"
-  + "function imgsReady(){var im=document.images||[];for(var i=0;i<im.length;i++){if(!im[i].complete||im[i].naturalWidth===0)return false;}return true;}"
-  + "function waitImgs(){var t0=Date.now();(function tick(){if(imgsReady()||Date.now()-t0>2500)return go();setTimeout(tick,120);})();}"
-  + "if(document.readyState==='complete')waitImgs();else window.addEventListener('load',waitImgs);"
-  + "setTimeout(go,4000);})();";
+const PDF_PRINT_JS = `
+(function(){
+var fired=false;
+/* [PDF 2026-12-15b] 申论/综应两栏均衡：左栏材料已排完、右栏长解析还很长时，左下方会空一大片。
+   在打印前按 A4 版心（725.7px）隐藏实测每题左右内容高度：
+   ① 右栏偏高 >36px：从小到大把「解析」末尾段落移到 .eq-grid 下方通栏的 .eq-sol-tail
+     （标题「💡 解析（续）」），直到右栏不高于左栏；解析全部移走时删掉右栏空 .eq-sol，
+     通栏标题仍为「💡 解析」。
+   ② 解析全部移走（或本来没有解析）后右栏仍比左栏高 >90px（说明是「参考答案」过长）：
+     把整块 .eq-ans 也移到表格下方、解析通栏之前（标题仍为「📖 参考答案」）。
+   段落/整块搬移不截断文字；行测等无 .eq 的文档直接跳过；通栏块在打印分页时可正常续页。 */
+function balanceEssayColumns(){
+  var root=document.documentElement;
+  if(!root || root.classList.contains('pdf-balanced')) return;
+  var eqs=document.querySelectorAll('.eq');
+  if(!eqs.length) return;
+  try{
+    root.classList.add('pdf-measuring');
+    for(var i=0;i<eqs.length;i++){
+      var eq=eqs[i];
+      var grid=eq.querySelector('.eq-grid');
+      if(!grid) continue;
+      var left=grid.querySelector('.eq-left');
+      var right=grid.querySelector('.eq-right');
+      if(!left || !right) continue;
+      var li=left.querySelector('.eq-left-in') || left;
+      var ri=right.querySelector('.eq-right-in') || right;
+      if(ri.getBoundingClientRect().height - li.getBoundingClientRect().height <= 36) continue;
+      var sol=right.querySelector('.eq-sol');
+      var body=sol ? sol.querySelector('.eq-sol-body') : null;
+      var tail=null, th=null, moved=0;
+      if(sol && body && body.children.length){
+        tail=document.createElement('section');
+        tail.className='eq-sol eq-sol-tail';
+        th=document.createElement('div'); th.className='eq-h'; th.textContent='💡 解析（续）';
+        var tb=document.createElement('div'); tb.className='eq-sol-body';
+        tail.appendChild(th); tail.appendChild(tb);
+        while(body.children.length){
+          if(ri.getBoundingClientRect().height <= li.getBoundingClientRect().height + 2) break;
+          tb.insertBefore(body.lastElementChild, tb.firstChild);
+          moved++;
+        }
+        if(!body.children.length){
+          sol.parentNode.removeChild(sol);
+          th.textContent='💡 解析';
+        }
+        if(moved) grid.parentNode.insertBefore(tail, grid.nextSibling);
+        else tail=null;
+      }
+      /* ② 右栏仍明显偏高且右侧已无解析块 ⇒ 参考答案过长，整块移到通栏（解析之前） */
+      if(ri.getBoundingClientRect().height - li.getBoundingClientRect().height > 90 && !right.querySelector('.eq-sol')){
+        var ans=right.querySelector('.eq-ans');
+        if(ans){
+          if(tail) grid.parentNode.insertBefore(ans, tail);
+          else grid.parentNode.insertBefore(ans, grid.nextSibling);
+          moved++;
+        }
+      }
+    }
+  }catch(e){}
+  root.classList.remove('pdf-measuring');
+  root.classList.add('pdf-balanced');
+}
+function go(){if(fired)return;fired=true;try{balanceEssayColumns();}catch(e){}setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);}
+function imgsReady(){var im=document.images||[];for(var i=0;i<im.length;i++){if(!im[i].complete||im[i].naturalWidth===0)return false;}return true;}
+function waitImgs(){var t0=Date.now();(function tick(){if(imgsReady()||Date.now()-t0>2500)return go();setTimeout(tick,120);})();}
+if(document.readyState==='complete')waitImgs();else window.addEventListener('load',waitImgs);
+setTimeout(go,4000);
+})();`;
 
 function pdfSafeHtml(html){
   try{ return fixProtocols(String(html==null?'':html)); }catch(e){ return String(html==null?'':html); }
@@ -16937,12 +17017,13 @@ function pdfEssayQuestionHtml(item, idx, opt, zone){
   if(wantAns && answer) right+='<section class="eq-ans"><div class="eq-h">📖 参考答案</div>'
     + pdfSafeHtml(replaceMaterialMarkers(answer, materials))+'</section>';
   if(wantSol && analysis) right+='<section class="eq-sol"><div class="eq-h">💡 解析</div>'
-    + pdfSafeHtml(replaceMaterialMarkers(analysis, materials))+'</section>';
+    + '<div class="eq-sol-body">'+pdfSafeHtml(replaceMaterialMarkers(analysis, materials))+'</div></section>';
   if(left){
-    /* 两栏用 table：打印分页时左右栏各自续排，不把整题钉死或裁掉 */
+    /* 两栏用 table：打印分页时左右栏各自续排，不把整题钉死或裁掉；
+       .eq-left-in/.eq-right-in 只为排版页脚本实测两栏内容真实高度（td 会被行高拉伸） */
     h+='<table class="eq-grid"><tbody><tr>'
-      + '<td class="eq-left">'+left+'</td>'
-      + '<td class="eq-right">'+right+'</td>'
+      + '<td class="eq-left"><div class="eq-left-in">'+left+'</div></td>'
+      + '<td class="eq-right"><div class="eq-right-in">'+right+'</div></td>'
       + '</tr></tbody></table>';
   }else{
     h+=right;

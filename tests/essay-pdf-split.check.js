@@ -106,7 +106,7 @@ function buildFixture() {
       eqs: eqs.length,
       grids: doc.querySelectorAll('.eq-grid').length,
       ans: doc.querySelectorAll('.eq-ans').length,
-      sol: doc.querySelectorAll('.eq-sol').length,
+      sol: eqs.filter(eq => Array.from(eq.querySelectorAll('.eq-sol')).some(s => (s.querySelector('.eq-sol-body') || s).innerText.trim().length > 0)).length,
       firstMats: first ? first.querySelectorAll('.eq-left .eq-mat').length : -1,
       firstMatLabels: first ? Array.from(first.querySelectorAll('.eq-left .eq-mat strong')).map(e => e.textContent.trim()) : [],
       leftText: fl ? fl.innerText : '',
