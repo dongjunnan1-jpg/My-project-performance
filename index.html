@@ -21076,6 +21076,7 @@ async function requestAI(payload){
 }
 function loadAIConfig(){
   try{ const r=localStorage.getItem(AI_KEY); if(r) aiConfig=JSON.parse(r); }catch(e){}
+  window.__aiConfigLoaded=true;
   if(!aiConfig||typeof aiConfig!=='object') aiConfig={provider:'',apiKey:'',model:'',enableSearch:false};
   if(!aiConfig.providerConfigs||typeof aiConfig.providerConfigs!=='object'||Array.isArray(aiConfig.providerConfigs)) aiConfig.providerConfigs={};
   // ★ 顺序铁律（2026-10-21 修）：先做「顶层 apiKey/model → providerConfigs」迁移，**再**做模型自愈。
@@ -21116,7 +21117,11 @@ function loadAIConfig(){
   try{ localStorage.setItem(AI_KEY, JSON.stringify(aiConfig)); }catch(e){}
   if(p){
     p.value=provider;
-    p.addEventListener('change',handleAIProviderChange);
+    // [AI-CFG 2026-12-16] 防止重复调用时叠加多个 change 监听（否则切一次服务商触发多次保存/覆盖）
+    if(!p.__aiProviderChangeBound){
+      p.addEventListener('change',handleAIProviderChange);
+      p.__aiProviderChangeBound=true;
+    }
   }
   const k=document.getElementById('aiKey'); if(k) k.value=aiConfig.apiKey;
   const m=document.getElementById('aiModel');
@@ -21131,6 +21136,28 @@ function loadAIConfig(){
   if(thinkingToggle) thinkingToggle.checked = !!aiConfig.enableThinking;
 }
 function saveAIConfig(){ try{ localStorage.setItem(AI_KEY, JSON.stringify(aiConfig)); return true; }catch(e){ console.error('[AI] 保存配置失败:', e); return false; } }
+// [AI-CFG 2026-12-16] 写盘前把存档里其它服务商的配置合并回来，绝不因为内存里 aiConfig 没加载全
+// 就把别家密钥冲掉（旧 bug：init 漏调 loadAIConfig → 保存一次只剩当前服务商且密钥为空）。
+function mergePersistedProviderConfigs(){
+  try{
+    var raw=localStorage.getItem(AI_KEY);
+    if(!raw) return;
+    var saved=JSON.parse(raw);
+    if(!saved || typeof saved!=='object') return;
+    var src=saved.providerConfigs;
+    if(src && typeof src==='object' && !Array.isArray(src)){
+      aiConfig.providerConfigs=aiConfig.providerConfigs||{};
+      Object.keys(src).forEach(function(pid){
+        if(!aiConfig.providerConfigs[pid]) aiConfig.providerConfigs[pid]=src[pid];
+      });
+    }
+    // 顶层老格式（没有 providerConfigs 的旧存档）也保留
+    if(saved.provider && saved.apiKey && !(aiConfig.providerConfigs&&aiConfig.providerConfigs[saved.provider])){
+      aiConfig.providerConfigs=aiConfig.providerConfigs||{};
+      aiConfig.providerConfigs[saved.provider]={apiKey:saved.apiKey,model:saved.model||''};
+    }
+  }catch(e){}
+}
 function saveCurrentAIProviderConfig(){
   const provider=aiConfig.provider;
   if(!provider) return;
@@ -21139,6 +21166,7 @@ function saveCurrentAIProviderConfig(){
   if(!keyEl||!modelEl) throw new Error('AI 设置面板元素缺失(aiKey/aiModel)，请刷新页面后重试');
   const key=(keyEl.value||'').trim();
   const model=(modelEl.value||'').trim();
+  mergePersistedProviderConfigs();
   aiConfig.providerConfigs=aiConfig.providerConfigs||{};
   aiConfig.providerConfigs[provider]={apiKey:key,model:model};
   aiConfig.apiKey=key;
@@ -21287,7 +21315,13 @@ function restoreAIHistoryForVisibleQuestions(){
     });
   }
 }
-function toggleAIPanel(){ const p=document.getElementById('aiPanel'); if(p) p.classList.toggle('show'); }
+function toggleAIPanel(){
+  const p=document.getElementById('aiPanel');
+  if(!p) return;
+  // [AI-CFG 2026-12-16] 兜底：面板打开前若配置没加载过，先读存档再显示，避免永远空白要重填
+  if(!window.__aiConfigLoaded && typeof loadAIConfig === 'function') loadAIConfig();
+  p.classList.toggle('show');
+}
 function saveAISettings(){
   try{
     const providerEl=document.getElementById('aiProvider');
@@ -22518,6 +22552,7 @@ async function openChatHistory() {
   setupStudyPositionTracking();       // 滚动时保存做题位置
 loadTimerData();                     // 计时统计
 if (typeof updateSidebarTimer === 'function') updateSidebarTimer();   // [TIMER-ACTIVE 2026-12-16] 异步初始化读完历史数据后立刻刷新侧栏，避免前 5 秒显示 0
+loadAIConfig();                      // AI 配置（2026-12-16 恢复：此前被误删，导致每次打开都要重填密钥、切服务商互相覆盖）
 
 // 加载题目心得，并把尚未进入对话记录的旧心得一次性同步过去
 try{ await loadNotesAsync(); }catch(e){ console.warn('加载申论笔记失败:', e); }
