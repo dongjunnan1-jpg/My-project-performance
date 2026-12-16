@@ -5136,10 +5136,14 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
 }
 
 
-/* ===== [GOAL5 2026-12-15] 轻量每日目标 + 超常完成鼓励 ===== */
+/* ===== [GOAL5 2026-12-15] 轻量每日目标 + 超常完成鼓励 =====
+   [UI 2026-12-17c] 用户反馈：① 外层 pp-card 已经有框，鼓励语不该再套一层框；
+   ② 字体颜色按设计规范（Apple UI：content first / one accent / chrome neutral）改为跟随卡片
+   原生文字色（浅色皮肤白、暗夜 var(--text)），不再硬编码金黄，也不加 text-shadow。
+   因此去掉 background / border / border-radius / padding / text-shadow，只保留「破格整行 + 小一号字号」的层级。 */
 #progressPanel .pp-card:first-child.daily-boosted {
   height: auto !important;
-  min-height: 80px !important;
+  min-height: 0 !important;
   padding-top: 10px !important;
   padding-bottom: 12px !important;
   row-gap: 4px !important;
@@ -5149,23 +5153,18 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
   width: 100% !important;
   box-sizing: border-box !important;
   display: block !important;
-  margin: 4px 0 0 !important;
-  padding: 6px 10px !important;
+  margin: 2px 0 0 !important;
+  padding: 0 !important;
   font-size: 14px !important;
   line-height: 1.55 !important;
-  font-weight: 700 !important;
-  color: #fde68a !important;
-  background: rgba(250, 204, 21, 0.14) !important;
-  border: 1px solid rgba(253, 230, 138, 0.45) !important;
-  border-radius: 10px !important;
+  font-weight: 400 !important;
+  color: inherit !important;
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
   white-space: normal !important;
   text-align: center !important;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.35) !important;
-}
-body.skin-dark #progressPanel #dailyStatus.daily-boost {
-  color: #facc15 !important;
-  background: rgba(250, 204, 21, 0.10) !important;
-  border-color: rgba(250, 204, 21, 0.40) !important;
+  text-shadow: none !important;
 }
 </style>
 </head>
@@ -8776,24 +8775,63 @@ function formatDailyMultiplier(m){
   const r=Math.round(m*10)/10;
   return Math.abs(r-Math.round(r))<1e-9 ? String(Math.round(r)) : r.toFixed(1);
 }
+/* [UI 2026-12-17c] 鼓励语文案库：按达成倍数分 5 档，每档 4–5 句；同一天同一题数稳定选句
+   （日期+档位+题数哈希取模），题数变化或换天才会换一句，避免每次重渲染文案乱跳，
+   又不会天天只有一句。文案规则（Apple UI copywriting）：短句、具体数字、plain words、不带 emoji 图标。 */
+var DAILY_BOOST_TEMPLATES = {
+  exact1: [
+    '今日目标达成：{c} 题完成，节奏刚好。',
+    '正好达标：今天刷完 {c} 题，保持这个节奏。',
+    '目标到手：{c} 题，原计划 1 倍，明天继续。',
+    '今天没落下：{c} 题完成，稳稳达标。',
+    '完成目标：{c} 题，原计划的 1 倍，干得不错。'
+  ],
+  nearly2: [
+    '超出计划：今日 {c} 题，原计划的 {z} 倍。',
+    '比计划多一点：{c} 题完成，原计划的 {z} 倍。',
+    '目标之上：{c} 题，原计划的 {z} 倍，稳中有进。',
+    '小有超额：{c} 题入账，原计划（{b}题）的 {z} 倍。',
+    '超出预期：{c} 题完成，原计划的 {z} 倍。'
+  ],
+  exact2: [
+    '正好翻倍：{c} 题完成，原计划（{b}题）的 2 倍。',
+    '翻倍达成：今日 {c} 题，是原计划的 2 倍。',
+    '加倍完成：{c} 题入账，原计划（{b}题）的 2 倍。',
+    '2 倍原计划：今天 {c} 题，效率在线。',
+    '稳稳翻倍：{c} 题完成，原计划（{b}题）的 2 倍。'
+  ],
+  over2: [
+    '超常完成：今日 {c} 题，原计划的 {z} 倍。',
+    '今天超常发挥：{c} 题入账，是原计划的 {z} 倍。',
+    '超额完成：{c} 题，原计划的 {z} 倍，状态正好。',
+    '手感正热：{c} 题完成，原计划（{b}题）的 {z} 倍。',
+    '远超计划：今天刷了 {c} 题，原计划的 {z} 倍。'
+  ],
+  smallGoal: [
+    '今日目标已达成：{c} 题完成，继续保持。',
+    '达标：今天 {c} 题到手，慢慢积累。',
+    '目标完成：今日 {c} 题，保持节奏。',
+    '小目标达成：{c} 题完成，明天见。'
+  ]
+};
+function _dailyBoostHash(str){
+  let h=2166136261;
+  for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+  return h;
+}
 function dailyBoostMessage(completed){
   const c=Math.max(0, Number(completed)||0);
   const m=dailyMultiplier(c);
   const z=formatDailyMultiplier(m);
-  if(m===1){
-    return '🎉 今日目标已达成！你已完成原计划的 1 倍，迈出超棒的一步！';
-  }
-  if(m===2){
-    return '🔥 太厉害了！你今日已完成 '+c+' 题，是原计划（'+DAILY_BASELINE+'题）的 2 倍，超常发挥！';
-  }
-  if(m>2){
-    return '🚀 超常完成！今日已完成 '+c+' 题，是原计划的 '+z+' 倍！状态爆棚，继续保持！';
-  }
-  if(m>1){
-    return '🚀 超常完成！今日已完成 '+c+' 题，是原计划的 '+z+' 倍！状态爆棚，继续保持！';
-  }
-  // 用户把目标设得比原计划 5 题还小（如 3 题）时，达标但不夸大倍数
-  return '🎉 今日目标已达成！迈出超棒的一步，继续保持！';
+  let tier;
+  if(m===1) tier='exact1';
+  else if(m===2) tier='exact2';
+  else if(m>2) tier='over2';
+  else if(m>1) tier='nearly2';
+  else tier='smallGoal'; // 用户把目标设得比原计划 5 题还小（如 3 题）时，达标但不夸大倍数
+  const list=DAILY_BOOST_TEMPLATES[tier];
+  const pick=list[_dailyBoostHash(todayStr()+'|'+tier+'|'+c) % list.length];
+  return pick.replace(/\{c\}/g, String(c)).replace(/\{z\}/g, z).replace(/\{b\}/g, String(DAILY_BASELINE));
 }
 function daysUntilExam(){ if(!examDate) return null; const t=new Date(examDate+'T00:00:00'); if(isNaN(t.getTime())) return null; const now=new Date(); now.setHours(0,0,0,0); return Math.round((t.getTime()-now.getTime())/86400000); }
 // —— 渲染进度面板（每日 + 倒计时 + 错题数） ——

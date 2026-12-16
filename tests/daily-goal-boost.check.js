@@ -79,13 +79,13 @@ const check = (name, ok, extra) => {
     return { below, a5, a6, a7, a10, a13, a15, a20, g10_5, g10_10, g3_3 };
   });
   check('④ 未达标：依次显示还差 1/4/5 题，无鼓励语', r4.below[0].status === '还差 1 题' && r4.below[1].status === '还差 4 题' && r4.below[2].status === '还差 5 题' && r4.below.every(x => !x.boostCls), JSON.stringify(r4.below.map(x => x.status)));
-  check('④ 完成 5 题：🎉 1 倍达成文案', r4.a5.status === '今日目标已达成！你已完成原计划的 1 倍，迈出超棒的一步！' && r4.a5.boostCls && r4.a5.cardCls, r4.a5.status);
-  check('④ 完成 10 题：🔥 太厉害了，是原计划（5题）的 2 倍', r4.a10.status === '太厉害了！你今日已完成 10 题，是原计划（5题）的 2 倍，超常发挥！', r4.a10.status);
-  check('④ 完成 15 题：🚀 超常完成，3 倍', r4.a15.status === '超常完成！今日已完成 15 题，是原计划的 3 倍！状态爆棚，继续保持！', r4.a15.status);
+  check('④ 完成 5 题：达标 1 倍档文案（含 5 题、1 倍/达成语义）', /5 题/.test(r4.a5.status) && /1 倍|目标达成|达标|完成目标|目标到手/.test(r4.a5.status) && r4.a5.boostCls && r4.a5.cardCls, r4.a5.status);
+  check('④ 完成 10 题：2 倍档文案（含 10 题、2 倍）', /10 题/.test(r4.a10.status) && /2 倍/.test(r4.a10.status), r4.a10.status);
+  check('④ 完成 15 题：超常档文案（含 15 题、3 倍）', /15 题/.test(r4.a15.status) && /3 倍/.test(r4.a15.status), r4.a15.status);
   check('④ 完成 6/7/13/20 题：倍数 1.2 / 1.4 / 2.6 / 4 正确', /1\.2 倍/.test(r4.a6.status) && /1\.4 倍/.test(r4.a7.status) && /2\.6 倍/.test(r4.a13.status) && /的 4 倍/.test(r4.a20.status), [r4.a6.status, r4.a7.status, r4.a13.status, r4.a20.status].join(' || '));
   check('④ 鼓励语是显眼通栏块（占卡片宽度 ≥ 90%）', r4.a10.boostCls && r4.a10.statusDisplay === 'block' && r4.a10.widthFrac >= 90, r4.a10.widthFrac + '%');
-  check('④ 目标调到 10：5 题还没达标（还差 5 题），10 题 2 倍', r4.g10_5.status === '还差 5 题' && !r4.g10_5.boostCls && /原计划（5题）的 2 倍/.test(r4.g10_10.status), r4.g10_5.status + ' / ' + r4.g10_10.status);
-  check('④ 目标调到 3：完成 3 题达标且不显示小于 1 的倍数', /^今日目标已达成/.test(r4.g3_3.status) && !/\d(\.\d)? 倍/.test(r4.g3_3.status), r4.g3_3.status);
+  check('④ 目标调到 10：5 题还没达标（还差 5 题），10 题 2 倍', r4.g10_5.status === '还差 5 题' && !r4.g10_5.boostCls && /10 题/.test(r4.g10_10.status) && /2 倍/.test(r4.g10_10.status), r4.g10_5.status + ' / ' + r4.g10_10.status);
+  check('④ 目标调到 3：完成 3 题达标且不显示小于 1 的倍数', /3 题/.test(r4.g3_3.status) && !/\d(\.\d)? 倍/.test(r4.g3_3.status) && r4.g3_3.boostCls, r4.g3_3.status);
 
   // ⑤ 真实点击 RESET：清零 → 还差 5 题，隐藏鼓励语
   await page.evaluate(() => { setDailyGoal(5); daily.count = 12; renderProgressPanel(); });
@@ -102,13 +102,13 @@ const check = (name, ok, extra) => {
     saved: null,
   }));
   r5.saved = await page.evaluate(async () => (await idbGet('daily')).count);
-  check('⑤ RESET 前为鼓励语', /超常完成/.test(before), before);
+  check('⑤ RESET 前为鼓励语（含 12 题、2.4 倍）', /12 题/.test(before) && /2\.4 倍/.test(before), before);
   check('⑤ RESET 后计数清零、恢复「还差 5 题」并隐藏鼓励语', r5.count === 0 && r5.countText === '0' && r5.status === '还差 5 题' && !r5.boostCls && !/daily-boosted/.test(r5.cardCls) && r5.saved === 0, JSON.stringify(r5));
 
   // ⑥ 实际累加（incDaily）到 5 题也会切换
   await page.evaluate(() => { for (let i = 0; i < 5; i++) incDaily(); });
   const r6 = await page.evaluate(() => ({ count: daily.count, status: document.getElementById('dailyStatus').textContent.trim().replace(/^(?:🎉|🔥|🚀)\s*/, ''), boostCls: document.getElementById('dailyStatus').classList.contains('daily-boost') }));
-  check('⑥ incDaily 累计到 5 题显示达成鼓励', r6.count === 5 && r6.status === '今日目标已达成！你已完成原计划的 1 倍，迈出超棒的一步！' && r6.boostCls, JSON.stringify(r6));
+  check('⑥ incDaily 累计到 5 题显示达成鼓励', r6.count === 5 && /5 题/.test(r6.status) && /1 倍|目标达成|达标|完成目标|目标到手/.test(r6.status) && r6.boostCls, JSON.stringify(r6));
 
   // ⑦ 无 JS 报错
   check('⑦ 全程无 JS 运行时报错', errors.length === 0, errors.slice(0, 3).join(' ;; '));
