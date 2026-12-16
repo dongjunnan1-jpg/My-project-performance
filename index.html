@@ -12,8 +12,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-title" content="turbo-junan">
 <title>turbo-junan</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@callmebill/lxgw-wenkai-web@latest/style.css">
-<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<!-- [PERF-LAZY 2026-12-17] 霞鹜文楷改非阻塞：media=print 低优先级拉取，load 后切回 all；不阻塞首屏，离线/失败时回退 serif -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@callmebill/lxgw-wenkai-web@latest/style.css" media="print" onload="this.media='all'">
+<script>
+/* [PERF-LAZY 2026-12-17] axios 按需加载：启动不再请求 CDN；AI 调用 / 检测代理前调用 ensureAxios()。
+   App WebView 兼容：axios 加载完成后触发 WebViewFix 注册的 __applyAxiosWebViewPatch()（补丁不再假设解析期已有 axios）。 */
+window.__axiosLoadPromise = null;
+window.ensureAxios = function(){
+  if (typeof window.axios === 'function') {
+    if (typeof window.__applyAxiosWebViewPatch === 'function') { try { window.__applyAxiosWebViewPatch(); } catch(e){} }
+    return Promise.resolve(window.axios);
+  }
+  if (window.__axiosLoadPromise) return window.__axiosLoadPromise;
+  window.__axiosLoadPromise = new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js';
+    s.async = true;
+    s.setAttribute('data-lazy-axios', '1');
+    s.onload = function(){
+      if (typeof window.axios !== 'function') {
+        window.__axiosLoadPromise = null;
+        reject(new Error('axios 加载后不可用'));
+        return;
+      }
+      if (typeof window.__applyAxiosWebViewPatch === 'function') { try { window.__applyAxiosWebViewPatch(); } catch(e){} }
+      resolve(window.axios);
+    };
+    s.onerror = function(){
+      window.__axiosLoadPromise = null;
+      try { if (s.parentNode) s.parentNode.removeChild(s); } catch(e){}
+      reject(new Error('axios 加载失败，请检查网络后重试'));
+    };
+    document.head.appendChild(s);
+  });
+  return window.__axiosLoadPromise;
+};
+</script>
 <script>
 /* 主题预初始化：在页面首次绘制前确定最终主题，避免"默认色 → 保存色"闪烁与混合。
    读取 localStorage 中的皮肤 key 与分区 key，写入 CSS 变量；不依赖任何后续脚本。
@@ -278,7 +312,7 @@ window.qzBusyHide = function(zone){
   window.refreshFilterIcons = apply;
 })();
 </script>
-<script src="https://cdn.jsdelivr.net/npm/js-mdict@1.0.6/dist/mdict.min.js"></script>
+<!-- [PERF-LAZY 2026-12-17] 旧 js-mdict@1.0.6 外链脚本版本不存在（CDN 404）且阻塞启动；MDX 解析改为导入 .mdx 时才动态 import mdict-ts@1.0.2（见 ensureMdictLib / enImportVocab） -->
 <style>/* 最终统一 - PC手机完全一致 */
 /* 手机窄屏时保持PC布局，横向滚动 */
 .zone-tabs,
@@ -5686,11 +5720,94 @@ async function enPasteArticle(){ const text=prompt('请粘贴英文文章（点�
 async function enAddArticle(title,content){ const articles=await enGetArticles(); const article={id:'a_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),title:title,content:content,createdAt:Date.now(),parsed:null}; articles.unshift(article); await enSetArticles(articles); await enRenderFileList('reading'); await enParseArticle(article.id); }
 async function enRenderArticleList(){return enRenderFileList('reading');}
 async function enDeleteArticle(id){return enDeleteFile('reading',id);}
-async function enParseArticle(id){ const articles=await enGetArticles(), article=articles.find(function(a){return a.id===id;}), area=document.getElementById('enArticleParseArea'); if(!article||!area)return; if(article.parsed){enRenderParsed(article);return;} if(!aiConfig.apiKey){area.innerHTML='<div style="color:#dc2626;padding:20px;">请先配置 AI API Key</div>';return;} const ep=AI_ENDPOINTS[aiConfig.provider]; if(!ep){area.innerHTML='<div style="color:#dc2626;padding:20px;">未知 AI 服务商</div>';return;} area.innerHTML='<div style="padding:20px;text-align:center;">⏳ AI 正在解析...</div>'; try{const response=await axios({method:'post',url:aiLiveUrl(aiConfig.provider),headers: aiAuthHeaders(),data:{model:aiConfig.model||ep.model,messages:[{role:'system',content:'你是英语语法专家。请将文章按句切分，输出 JSON：{"sentences":[{"text":"原句","svoc":{"s":"","v":"","o":"","c":""},"slash":"意群/划分","tokens":[{"word":"cat","pos":"n.","meaning":"猫","difficulty":"高中"}]}]}。只输出 JSON。'},{role:'user',content:article.content.substring(0,3000)}],temperature:.3,max_tokens:4000},timeout:60000,proxy:false}); const text=response.data.choices[0].message.content,jsonMatch=text.match(/\{[\s\S]*\}/); if(!jsonMatch)throw new Error('AI 未返回有效 JSON'); article.parsed=JSON.parse(jsonMatch[0]); const all=await enGetArticles(),index=all.findIndex(function(a){return a.id===id;}); if(index>=0)all[index]=article; await enSetArticles(all); await enExtractVocabularyFromParsed(article.parsed); enRenderParsed(article); }catch(e){area.innerHTML='<div style="color:#dc2626;padding:20px;">❌ AI 解析失败：'+escapeHtml(e.message)+'</div>';} }
+async function enParseArticle(id){ const articles=await enGetArticles(), article=articles.find(function(a){return a.id===id;}), area=document.getElementById('enArticleParseArea'); if(!article||!area)return; if(article.parsed){enRenderParsed(article);return;} if(!aiConfig.apiKey){area.innerHTML='<div style="color:#dc2626;padding:20px;">请先配置 AI API Key</div>';return;} const ep=AI_ENDPOINTS[aiConfig.provider]; if(!ep){area.innerHTML='<div style="color:#dc2626;padding:20px;">未知 AI 服务商</div>';return;} area.innerHTML='<div style="padding:20px;text-align:center;">⏳ AI 正在解析...</div>'; try{await ensureAxios();const response=await axios({method:'post',url:aiLiveUrl(aiConfig.provider),headers: aiAuthHeaders(),data:{model:aiConfig.model||ep.model,messages:[{role:'system',content:'你是英语语法专家。请将文章按句切分，输出 JSON：{"sentences":[{"text":"原句","svoc":{"s":"","v":"","o":"","c":""},"slash":"意群/划分","tokens":[{"word":"cat","pos":"n.","meaning":"猫","difficulty":"高中"}]}]}。只输出 JSON。'},{role:'user',content:article.content.substring(0,3000)}],temperature:.3,max_tokens:4000},timeout:60000,proxy:false}); const text=response.data.choices[0].message.content,jsonMatch=text.match(/\{[\s\S]*\}/); if(!jsonMatch)throw new Error('AI 未返回有效 JSON'); article.parsed=JSON.parse(jsonMatch[0]); const all=await enGetArticles(),index=all.findIndex(function(a){return a.id===id;}); if(index>=0)all[index]=article; await enSetArticles(all); await enExtractVocabularyFromParsed(article.parsed); enRenderParsed(article); }catch(e){area.innerHTML='<div style="color:#dc2626;padding:20px;">❌ AI 解析失败：'+escapeHtml(e.message)+'</div>';} }
 function enRenderParsed(article){ const area=document.getElementById('enArticleParseArea'); if(!area)return; let html='<div class="en-parsed-title">📖 '+escapeHtml(article.title)+'</div><div class="en-parsed-body">'; (article.parsed.sentences||[]).forEach(function(sent){html+='<div class="en-sentence"><div class="en-sentence-slash">'+escapeHtml(sent.slash||sent.text)+'</div>'; if(sent.svoc)html+='<div class="en-svoc">【主干】主：'+escapeHtml(sent.svoc.s||'')+'　谓：'+escapeHtml(sent.svoc.v||'')+'　宾：'+escapeHtml(sent.svoc.o||'')+'　补：'+escapeHtml(sent.svoc.c||'')+'</div>'; if(sent.tokens&&sent.tokens.length){html+='<div class="en-tokens">'; sent.tokens.forEach(function(t){const cls=t.difficulty==='高中'?'lv-hs':t.difficulty==='四级'?'lv-c4':t.difficulty==='六级'?'lv-c6':'lv-easy'; html+='<span class="en-token '+cls+'" title="'+escapeHtml((t.pos||'')+' '+(t.meaning||''))+'">'+escapeHtml(t.word||'')+(t.meaning&&t.difficulty!=='初中'?'<em class="en-token-meaning">'+escapeHtml(t.meaning)+'</em>':'')+'</span> ';}); html+='</div>';} html+='</div>';}); area.innerHTML=html+'</div>'; }
 async function enExtractVocabularyFromParsed(parsed){ const vocab=await enGetVocabulary(); let changed=false; (parsed.sentences||[]).forEach(function(s){(s.tokens||[]).forEach(function(t){if(t.word&&t.meaning&&t.difficulty!=='初中'){const key=t.word.toLowerCase();if(!vocab[key]){vocab[key]={meaning:t.meaning,pos:t.pos||'',difficulty:t.difficulty||'',mastered:false,wrongCount:0,createdAt:Date.now()};changed=true;}}});}); if(changed)await enSetVocabulary(vocab); }
 
 // ===== 英语模块：智能词库 =====
+/* [MDX-LAZY 2026-12-17] MDX 词典按需解析：启动不再加载 MDict 脚本；
+   导入 .mdx 时才从 CDN 动态 import mdict-ts@1.0.2（浏览器 ESM 版，File/Blob 切片 + FileReader 读取）。
+   注意：+esm 打包后具名导出 Mdict 为 undefined，构造函数在 default 上；下面两种形态都兼容。
+   实测支持 MDX 2.0；1.x 词典该库解析会失败，入口先读头部版本给出明确提示。 */
+var __mdictLibPromise = null;
+function ensureMdictLib(){
+  if (window.__mdictLibCtor) return Promise.resolve(window.__mdictLibCtor);
+  if (__mdictLibPromise) return __mdictLibPromise;
+  __mdictLibPromise = import('https://cdn.jsdelivr.net/npm/mdict-ts@1.0.2/+esm').then(function(mod){
+    var Ctor = null;
+    if (mod) {
+      if (typeof mod.Mdict === 'function') Ctor = mod.Mdict;
+      else if (typeof mod.default === 'function') Ctor = mod.default;
+      else if (mod.default && typeof mod.default.Mdict === 'function') Ctor = mod.default.Mdict;
+    }
+    if (!Ctor) throw new Error('MDX 解析库导出异常');
+    window.__mdictLibCtor = Ctor;
+    return Ctor;
+  }).catch(function(err){
+    __mdictLibPromise = null;
+    throw new Error('MDX 解析库加载失败（需要联网）：' + String(err && err.message || err));
+  });
+  return __mdictLibPromise;
+}
+function readMdxEngineVersion(arrayBuffer){
+  try{
+    var dv = new DataView(arrayBuffer);
+    if (arrayBuffer.byteLength < 8) return '';
+    var len = dv.getUint32(0);
+    if (!len || len > 200000 || len + 4 > arrayBuffer.byteLength) return '';
+    var xml = new TextDecoder('utf-16le').decode(new Uint8Array(arrayBuffer, 4, len));
+    var m = /GeneratedByEngineVersion\s*=\s*"([^"]+)"/.exec(xml);
+    return m ? m[1] : '';
+  }catch(e){ return ''; }
+}
+async function waitMdictReady(dict, timeoutMs){
+  var deadline = Date.now() + (timeoutMs || 15000);
+  while (!(dict.KEY_INDEX && dict.scan && dict.slicedKeyBlock)) {
+    if (Date.now() > deadline) throw new Error('MDX 解析超时：可能是 1.x 旧版词典或文件已损坏');
+    await new Promise(function(r){ setTimeout(r, 30); });
+  }
+  while (Date.now() <= deadline) {
+    try {
+      var firstList = await dict.loadKeys(dict.KEY_INDEX[0]);
+      if (Array.isArray(firstList) && firstList.length) {
+        var blk = dict.RECORD_BLOCK_TABLE.find(firstList[0].offset);
+        if (blk && typeof blk.comp_offset === 'number') return true;
+      }
+    } catch(e) {}
+    await new Promise(function(r){ setTimeout(r, 30); });
+  }
+  throw new Error('MDX 记录索引未就绪：文件可能损坏');
+}
+async function readMdxEntries(arrayBuffer){
+  var MdictCtor = await ensureMdictLib();
+  var blob = new Blob([arrayBuffer]);
+  // mdict-ts 用参数正则取扩展名、用 FileReader 读 slice：包装成「带 .mdx 名称的 Blob」即可
+  var fileLike = {
+    slice: function(start, end){ return blob.slice(start, end); },
+    toString: function(){ return 'import.mdx'; }
+  };
+  var dict = new MdictCtor(fileLike);
+  await waitMdictReady(dict);
+  var entries = [];
+  for (var bi = 0; bi < dict.KEY_INDEX.length; bi++) {
+    var part = await dict.loadKeys(dict.KEY_INDEX[bi]);
+    if (Array.isArray(part)) entries = entries.concat(part);
+  }
+  var accepted = [];
+  for (var i = 0; i < entries.length; i++) {
+    var w = String(entries[i] && entries[i].word || '').trim();
+    if (w && /^[a-zA-Z][a-zA-Z\s'-]*$/.test(w)) accepted.push({ word: w, offset: entries[i].offset });
+  }
+  var results = [], BATCH = 40;
+  for (var p = 0; p < accepted.length; p += BATCH) {
+    var chunk = accepted.slice(p, p + BATCH);
+    var defs = await Promise.all(chunk.map(function(item){
+      return Promise.resolve().then(function(){ return dict.getDefinition(item.offset); }).catch(function(){ return ''; });
+    }));
+    for (var k = 0; k < chunk.length; k++) results.push({ word: chunk[k].word, meaning: String(defs[k] || '').trim() });
+  }
+  return results;
+}
 async function enImportVocab(input){
   const file=input.files[0]; if(!file)return;
   const vocab=await enGetVocabulary(),vocabFiles=await enGetVocabFiles();
@@ -5700,14 +5817,15 @@ async function enImportVocab(input){
   const lower=file.name.toLowerCase();
 
   if(lower.endsWith('.mdx')){
-    // ===== MDX 分支（js-mdict） =====
+    // ===== MDX 分支（[MDX-LAZY 2026-12-17] 按需加载 mdict-ts 浏览器版） =====
     try{
       const buffer=await file.arrayBuffer();
-      const dict=new Mdict(buffer);
-      const entries=dict.toHtmlArray?dict.toHtmlArray():(dict.toArray?dict.toArray():[]);
+      const ver=readMdxEngineVersion(buffer);
+      if(ver && ver.indexOf('1.')===0) throw new Error('暂不支持 1.x 版 MDX（当前解析库仅支持 2.0 版）');
+      const entries=await readMdxEntries(buffer);
       entries.forEach(function(entry){
-        const word=String(entry.key||entry.word||'').trim();
-        const meaning=String(entry.value||entry.definition||'').trim();
+        const word=String(entry.word||'').trim();
+        const meaning=String(entry.meaning||'').trim();
         if(word&&/^[a-zA-Z][a-zA-Z\s'-]*$/.test(word)){
           vocab[word.toLowerCase()]={meaning:meaning.substring(0,500),pos:'',difficulty:'',fileId:fileId,mastered:false,wrongCount:0,createdAt:Date.now()};
           count++;
@@ -5947,6 +6065,7 @@ async function enLoadWordAIDetail(word) {
   const systemPrompt = '你是英语词典助手。请对给定英文单词输出以下内容，用简洁的 HTML 格式：\n\n1. **音标**：英式/美式音标\n2. **词性**：主要词性（n./v./adj./adv. 等）\n3. **中文释义**：按词性分组，列出常见义项\n4. **例句**：2-3 个典型例句，附中文翻译\n5. **词根词缀**：（可选）如有明显的词根词缀，简述\n6. **常用搭配**：3-5 个常见搭配\n\n输出格式为 HTML，只输出内容，不要用 markdown 代码块包裹。';
 
   try {
+    await ensureAxios();
     const response = await axios({
       method: 'post',
       url: aiLiveUrl(aiConfig.provider),
@@ -6004,7 +6123,7 @@ async function enRenderVocabList(keyword){
 }
 async function enChangeVocabPage(page){if(!window.__enDetailView||window.__enDetailView.moduleType!=='vocabulary')return;window.__enDetailView.page=page;await enRenderVocabList((document.getElementById('enVocabSearch')||{}).value||'');}
 async function enVocabSearchChanged(keyword){if(window.__enDetailView&&window.__enDetailView.moduleType==='vocabulary')window.__enDetailView.page=1;await enRenderVocabList(keyword);}
-async function enAggregateGroups(){ const vocab=await enGetVocabulary(),words=Object.keys(vocab);if(words.length<4){alert('词库太少（至少 4 个词）');return;}if(!aiConfig.apiKey){alert('请先配置 AI API Key');return;}const ep=AI_ENDPOINTS[aiConfig.provider],stats=document.getElementById('enVocabStats');if(!ep)return;if(stats)stats.innerHTML='<div style="padding:12px;text-align:center;">🔗 AI 正在聚类...</div>';try{const response=await axios({method:'post',url:aiLiveUrl(aiConfig.provider),headers: aiAuthHeaders(),data:{model:aiConfig.model||ep.model,messages:[{role:'system',content:'请将英文单词按语义聚类，输出 JSON 数组：[ {"name":"情感","emoji":"😊","words":["happy"]} ]，只输出 JSON。'},{role:'user',content:words.slice(0,100).join(', ')}],temperature:.3,max_tokens:2000},timeout:60000,proxy:false});const match=response.data.choices[0].message.content.match(/\[[\s\S]*\]/);if(!match)throw new Error('AI 未返回有效 JSON');const groups=JSON.parse(match[0]).map(function(g,i){return{id:'g_'+Date.now()+'_'+i,name:g.name,emoji:g.emoji||'📁',words:g.words||[]};});groups.forEach(function(g){g.words.forEach(function(w){if(vocab[w.toLowerCase()])vocab[w.toLowerCase()].groupId=g.id;});});await enSetGroups(groups);await enSetVocabulary(vocab);alert('✅ 聚合完成，共 '+groups.length+' 组');await enRenderFileList('vocabulary');}catch(e){alert('AI 聚合失败：'+e.message);await enRenderFileList('vocabulary');} }
+async function enAggregateGroups(){ const vocab=await enGetVocabulary(),words=Object.keys(vocab);if(words.length<4){alert('词库太少（至少 4 个词）');return;}if(!aiConfig.apiKey){alert('请先配置 AI API Key');return;}const ep=AI_ENDPOINTS[aiConfig.provider],stats=document.getElementById('enVocabStats');if(!ep)return;if(stats)stats.innerHTML='<div style="padding:12px;text-align:center;">🔗 AI 正在聚类...</div>';try{await ensureAxios();const response=await axios({method:'post',url:aiLiveUrl(aiConfig.provider),headers: aiAuthHeaders(),data:{model:aiConfig.model||ep.model,messages:[{role:'system',content:'请将英文单词按语义聚类，输出 JSON 数组：[ {"name":"情感","emoji":"😊","words":["happy"]} ]，只输出 JSON。'},{role:'user',content:words.slice(0,100).join(', ')}],temperature:.3,max_tokens:2000},timeout:60000,proxy:false});const match=response.data.choices[0].message.content.match(/\[[\s\S]*\]/);if(!match)throw new Error('AI 未返回有效 JSON');const groups=JSON.parse(match[0]).map(function(g,i){return{id:'g_'+Date.now()+'_'+i,name:g.name,emoji:g.emoji||'📁',words:g.words||[]};});groups.forEach(function(g){g.words.forEach(function(w){if(vocab[w.toLowerCase()])vocab[w.toLowerCase()].groupId=g.id;});});await enSetGroups(groups);await enSetVocabulary(vocab);alert('✅ 聚合完成，共 '+groups.length+' 组');await enRenderFileList('vocabulary');}catch(e){alert('AI 聚合失败：'+e.message);await enRenderFileList('vocabulary');} }
 
 // ===== 英语模块：语法教材 =====
 function enParseChapters(text){const lines=text.split(/\r?\n/),chapters=[];let current=null,buffer=[];function flush(){if(current){current.content=buffer.join('\n').trim();chapters.push(current);}buffer=[];}lines.forEach(function(line){const m=line.match(/^(#{1,3})\s+(.+)$/);if(m){flush();current={id:'c_'+Date.now()+'_'+chapters.length,level:m[1].length,title:m[2].trim(),content:''};}else if(current)buffer.push(line);});flush();if(!chapters.length)chapters.push({id:'c_'+Date.now(),level:1,title:'正文',content:text.trim()});return chapters;}
@@ -20946,6 +21065,7 @@ async function newsFetchHtml(url){
 }
 // AI 请求带自动重试：App WebView 网络不稳时，失败后隔 1 秒重试，最多 3 次
 async function axiosWithRetry(config, retries){
+  await ensureAxios();
   retries = (typeof retries === 'number') ? retries : 3;
   let lastError = null;
   for(let i = 0; i <= retries; i++){
@@ -21350,6 +21470,10 @@ async function detectProxy() {
   const log = document.getElementById('scrollDiagLog');
   if (!log) return;
   log.innerHTML = '<div style="color:#93c5fd;padding:12px;">⏳ 正在检测网络环境...</div>';
+  try { await ensureAxios(); } catch (e) {
+    log.innerHTML = '<div style="color:#f87171;padding:12px;">❌ axios 加载失败：' + String(e && e.message || e) + '</div>';
+    return;
+  }
 
   const results = [];
 
@@ -24074,8 +24198,14 @@ if (window.renderQuestions) window.renderQuestions();
   }
 
   // 2) 为 axios 添加 fetch adapter 兜底
-  if (typeof window !== 'undefined' && window.axios && !window.axios.__webviewFetchAdapterPatched) {
-    if (typeof fetch === 'function') {
+  //   [PERF-LAZY 2026-12-17] axios 改为按需加载：这里不再在解析期假设 window.axios 已存在。
+  //   注册全局补丁函数，由 ensureAxios() 在 axios 加载完成后调用；若此刻 axios 已在，立即补一次。
+  function applyAxiosWebViewPatch() {
+    if (typeof window === 'undefined' || !window.axios || window.axios.__webviewFetchAdapterPatched) return;
+    if (typeof fetch !== 'function') {
+      console.warn('[WebViewFix] 当前环境没有 fetch，跳过 axios 兜底');
+      return;
+    }
       var axiosFetchAdapter = function(config) {
         var method = String((config && config.method) || 'get').toUpperCase();
         var headers = {};
@@ -24134,17 +24264,14 @@ if (window.renderQuestions) window.renderQuestions();
           throw err;
         });
       };
-
-      if (window.axios.defaults) {
-        window.axios.defaults.adapter = axiosFetchAdapter;
-      }
-
-      window.axios.__webviewFetchAdapterPatched = true;
-      console.log('[WebViewFix] axios fetch adapter 已启用兜底方案');
-    } else {
-      console.warn('[WebViewFix] 当前环境没有 fetch，跳过 axios 兜底');
+    if (window.axios.defaults) {
+      window.axios.defaults.adapter = axiosFetchAdapter;
     }
+    window.axios.__webviewFetchAdapterPatched = true;
+    console.log('[WebViewFix] axios fetch adapter 已启用兜底方案');
   }
+  window.__applyAxiosWebViewPatch = applyAxiosWebViewPatch;
+  applyAxiosWebViewPatch();
 
   // 3) 额外兜底：兼容原有 XHR 事件写法
   try {
