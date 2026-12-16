@@ -112,6 +112,7 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
     ct: soundAudio ? soundAudio.currentTime : 0,
     loop: soundAudio ? soundAudio.loop : null,
     vol: soundAudio ? soundAudio.volume : null,
+    dbg: window.__soundDebug(),
     status: (document.getElementById('sidebarStatus') || {}).textContent || '',
     onCount: document.querySelectorAll('#sidebar button[data-snd].snd-on').length,
     rainOn: document.querySelector('#sidebar button[data-snd="rain"]').classList.contains('snd-on'),
@@ -120,17 +121,19 @@ const LEGACY = ['tick', 'brown', 'wave', 'blood', 'bowl', 'lofi', 'piano', 'bamb
   check('③ 播放进度在走（currentTime > 0.3s）', st1.ct > 0.3, st1.ct.toFixed(2));
   check('③ 状态栏显示「雨声」（图标为 SVG）、按钮高亮且只有一个高亮', st1.status === '雨声' && st1.onCount === 1 && st1.rainOn, st1.status + ' / ' + st1.onCount);
   check('③ 内部状态 isSoundPlaying/currentSoundType 正确', st1.playing === true && st1.type === 'rain', st1.type);
-  check('③ 默认音量 = 0.6', Math.abs(st1.vol - 0.6) < 0.02, st1.vol.toFixed(2));
+  check('③ 默认音量 = 0.6（WebAudio masterGain，元素固定满音量）', st1.dbg.webAudio === true && Math.abs(st1.dbg.masterGain - 0.6) < 0.03 && st1.vol === 1, JSON.stringify({ webAudio: st1.dbg.webAudio, master: st1.dbg.masterGain, elVol: st1.vol }));
 
   // ④ 音量滑杆
   await p.evaluate(() => setSoundVolume(30));
   await sleep(200);
   const vol = await p.evaluate(() => ({
-    vol: soundAudio ? +soundAudio.volume.toFixed(2) : null,
+    master: window.__soundDebug().masterGain,
+    elVol: soundAudio ? +soundAudio.volume.toFixed(2) : null,
+    webAudio: window.__soundDebug().webAudio,
     label: document.getElementById('sidebarVolumeLabel').textContent,
     saved: JSON.parse(localStorage.getItem('qz_sound_state') || '{}').volume,
   }));
-  check('④ 音量滑杆实时改 audio.volume（0.30）', vol.vol === 0.3 && vol.label === '30%', JSON.stringify(vol));
+  check('④ 音量滑杆实时改 masterGain（0.30，iOS 也生效；元素音量保持 1）', vol.webAudio === true && Math.abs(vol.master - 0.3) < 0.02 && vol.label === '30%' && vol.elVol === 1, JSON.stringify(vol));
   check('④ 音量持久化到 qz_sound_state', Math.abs(vol.saved - 0.3) < 0.01, String(vol.saved));
 
   // ⑤ 再点同一按钮 = 停止

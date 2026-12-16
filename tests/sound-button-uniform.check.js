@@ -15,6 +15,7 @@ const path = require('node:path');
 
 const APP = 'file://' + encodeURI(path.join(__dirname, '..', 'index.html'));
 const H = 38;
+const STOP_H = 28;  // [SND-STOP-COMPACT 2026-12-16] 停止播放键压扁到 28px
 let fails = 0;
 const check = (name, ok, extra) => {
   console.log((ok ? '  ✅ ' : '  ❌ ') + name + (extra !== undefined ? '  → ' + extra : ''));
@@ -77,10 +78,10 @@ async function runCase(label, launcher, launchOpts, contextOpts, pageErrors) {
   check('② 所有背景音按钮同高 ' + H + 'px', r.all.every(x => Math.abs(x.h - H) <= 0.6), JSON.stringify(hs));
   const ws = r.all.map(x => x.w);
   check('③ 所有背景音按钮等宽（两列 1fr）', Math.max(...ws) - Math.min(...ws) <= 1 && ws[0] > 80, Math.min(...ws) + '~' + Math.max(...ws));
-  check('④ 网格行高锁定 ' + H + 'px（grid-auto-rows）', r.autoRows === H + 'px', r.autoRows);
+  check('④ 网格行高 auto（普通键固定 ' + H + 'px 撑住行高，不再锁死整列）', r.autoRows === 'auto', r.autoRows);
   check('⑤ 字号统一 10px（不被系统字体缩放撑大按钮）', r.all.every(x => x.fs === '10px'), [...new Set(r.all.map(x => x.fs))].join(','));
   check('⑥ 真实文案不横向溢出/不换行', r.all.every(x => x.sw <= x.cw + 1), r.all.filter(x => x.sw > x.cw + 1).map(x => x.t).join(','));
-  check('⑦ 停止播放键：同高、通栏、吸底', Math.abs(r.stop.h - H) <= 0.6 && r.stop.w >= r.gridW - 8 && r.stop.pos === 'sticky', JSON.stringify(r.stop));
+  check('⑦ 停止播放键：压扁到 ' + STOP_H + 'px、通栏、吸底', Math.abs(r.stop.h - STOP_H) <= 0.6 && r.stop.w >= r.gridW - 8 && r.stop.pos === 'sticky', JSON.stringify(r.stop));
   check('⑧ 超长文案不撑高按钮', Math.abs(r.forced.h - H) <= 0.6, JSON.stringify(r.forced));
   check('⑨ 列表仍可上下滑动（内容高于 228 视口）', r.scrollH > r.clientH && r.maxH === '228px', r.scrollH + '/' + r.clientH);
   check('⑩ 自定义音效按钮：同高 ' + H + 'px、与网格同宽、同字号同白底', r.custom.length === 2 && r.custom.every(x => Math.abs(x.h - H) <= 0.6) && r.custom.every(x => Math.abs(x.w - ws[0]) <= 1) && r.custom.every(x => x.fs === '10px' && x.bg === 'rgb(255, 255, 255)' && x.bg === r.gridBg), JSON.stringify(r.custom.map(x => [x.w, x.h, x.fs, x.bg])));

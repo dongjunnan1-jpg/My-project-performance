@@ -3274,8 +3274,9 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     -webkit-overflow-scrolling: touch !important;
     scrollbar-width: thin;
     scrollbar-color: #cbd5e1 transparent;
-  /* [SND-UNIFORM 2026-12-16] 行高锁定：所有行等高，不让某个长标签把这一行单独撑高 */
-    grid-auto-rows: 38px !important;
+  /* [SND-UNIFORM 2026-12-16] 行高不再写死 38px：普通音效按钮自带固定 38px 高，行高随内容 38px；
+     [SND-STOP-COMPACT 2026-12-16] 停止播放键单独 28px 高，不能再被 grid-auto-rows:38px 撑回去 */
+    grid-auto-rows: auto !important;
     align-content: start !important;
 }
 #sidebar .sound-grid::-webkit-scrollbar { width: 4px; }
@@ -3318,9 +3319,10 @@ body.skin-dark .en-article-original-text{background:#1e293b;}
     align-items: center !important;
     justify-content: center !important;
     width: 100% !important;
-    height: 38px !important;
-    min-height: 38px !important;
-    max-height: 38px !important;
+    /* [SND-STOP-COMPACT 2026-12-16] 停止播放键压扁到 28px（原与音效键同高 38px，占地方） */
+    height: 28px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
     padding: 0 6px !important;
     font-size: 10px !important;
     line-height: 1 !important;
@@ -24540,6 +24542,22 @@ var SOUND_TRACKS = {
 var soundAudio = null;
 var soundAudioType = '';
 var soundFadeTimer = null;
+/* [SND-SEAMLESS 2026-12-16] 背景音无缝循环 + iOS 可用音量：
+   原实现用 <audio loop> + audio.volume：
+     ① iOS Safari 上 HTMLAudioElement.volume 是只读的（设了也不变），音量滑杆看起来没用；
+     ② <audio loop> 每遍结束到下一遍开始之间有明显静音/解码间隙。
+   新引擎：同一路音开 A/B 两个 <audio> 槽位，MediaElementSource → 各自淡变 Gain → master Gain → destination。
+     · 音量走 masterGain（iOS 上也真实生效）；槽位 gain 只做交叉淡入淡出；
+     · 当当前槽剩余 ≤ SOUND_LOOP_LEAD_SEC 时，提前启动下一槽（同一文件、从头）并交叉淡变，
+       旧槽淡完即停；两遍音频在时间轴上重叠，听不到「播完-重播」的空档；
+     · 多个 audio 仍保持 loop=true 作极端后台节流兜底；WebAudio 不可用时退回原生 <audio>。 */
+var SOUND_LOOP_LEAD_SEC = 0.35;  // 距离结束多少秒开始衔接下一遍（同时作为交叉淡变时长）
+var SOUND_LOOP_TICK_MS = 30;     // 循环看门狗间隔
+var soundLoopSlots = [];         // [{ el, srcNode, gain, switching }]
+var soundLoopActive = 0;         // 当前出声槽下标
+var soundLoopTick = null;
+var soundMasterGain = null;
+var soundWebAudioOn = false;
 
 function updatePomodoroCard(timeText, statusText, progress, state){
   var card=document.getElementById('pomodoroCard');
@@ -24922,8 +24940,163 @@ function ensurePlaybackAudioSession(){
   } catch(e) {}
 }
 
+/* ====== [SND-SEAMLESS 2026-12-16] 背景音无缝循环 + WebAudio 音量引擎 ====== */
+function _applySlotGain(slot, level, durSec){
+  if (!slot) return;
+  var from = (typeof slot.level === 'number') ? slot.level : 0;
+  slot.level = level;
+  if (slot.gain && soundCtx) {
+    try {
+      var now = soundCtx.currentTime;
+      var p = slot.gain.gain;
+      p.cancelScheduledValues(now);
+      p.setValueAtTime(from, now);
+      if (durSec > 0.001) p.linearRampToValueAtTime(level, now + durSec);
+      else p.value = level;
+      return;
+    } catch(e) {
+      try { slot.gain.gain.value = level; return; } catch(e2) {}
+    }
+  }
+  // 回退（没有 WebAudio）：只能用元素自身音量（桌面可用；iOS 上音量控不了）
+  try { slot.el.volume = Math.max(0, Math.min(1, soundVolume * level)); } catch(e) {}
+}
+
+function _makeSoundSlot(src, ctx, master, useWA){
+  var el = new Audio();
+  el.preload = 'auto';
+  el.loop = true;
+  el.src = src;
+  var slot = { el: el, srcNode: null, gain: null, level: 0, switching: false };
+  if (useWA) {
+    try {
+      slot.srcNode = ctx.createMediaElementSource(el);
+      slot.gain = ctx.createGain();
+      slot.gain.gain.value = 0;
+      slot.srcNode.connect(slot.gain);
+      slot.gain.connect(master);
+      try { el.volume = 1; } catch(e) {}   // 音量统一由 GainNode 控，元素固定满音量
+    } catch(e) {
+      try { if (slot.gain) slot.gain.disconnect(); } catch(e2) {}
+      try { if (slot.srcNode) slot.srcNode.disconnect(); } catch(e2) {}
+      slot.srcNode = null; slot.gain = null;
+    }
+  }
+  if (!slot.gain) { try { el.volume = 0; } catch(e) {} }
+  return slot;
+}
+
+function _stopSoundLoopWatch(){
+  if (soundLoopTick) { clearInterval(soundLoopTick); soundLoopTick = null; }
+}
+function _startSoundLoopWatch(){
+  _stopSoundLoopWatch();
+  soundLoopTick = setInterval(_soundLoopWatch, SOUND_LOOP_TICK_MS);
+}
+
+/* 把下一槽从 0 拉起（同一文件从头播），与当前槽交叉淡变：
+   在前一轨结束前 SOUND_LOOP_LEAD_SEC(0.35s) 内触发，两遍声音有重叠，
+   旧轨淡到 0 时新轨已经起来 → 没有「播完→重播」之间的空档。 */
+function _crossfadeToNext(remaining){
+  var curSlot = soundLoopSlots[soundLoopActive];
+  var nextIdx = 1 - soundLoopActive;
+  var nextSlot = soundLoopSlots[nextIdx];
+  if (!curSlot || !nextSlot || curSlot.switching) return;
+  curSlot.switching = true;
+  var fadeSec = Math.max(0.08, Math.min(SOUND_LOOP_LEAD_SEC, remaining));
+  _applySlotGain(nextSlot, 0, 0);
+  try { nextSlot.el.currentTime = 0; } catch(e) {}
+  var p = null;
+  try { p = nextSlot.el.play(); } catch(e) {}
+  function begin(){
+    if (!isSoundPlaying || soundLoopSlots[nextIdx] !== nextSlot || soundLoopSlots[soundLoopActive] !== curSlot) {
+      curSlot.switching = false;
+      return;
+    }
+    soundLoopActive = nextIdx;
+    soundAudio = nextSlot.el;
+    _applySlotGain(nextSlot, 1, fadeSec);
+    _applySlotGain(curSlot, 0, fadeSec);
+    var oldSlot = curSlot;
+    setTimeout(function(){
+      oldSlot.switching = false;
+      if (!isSoundPlaying || soundLoopSlots.indexOf(oldSlot) < 0) return;
+      if (soundLoopSlots[soundLoopActive] === oldSlot) return;
+      try { oldSlot.el.pause(); try { oldSlot.el.currentTime = 0; } catch(e) {} } catch(e) {}
+      _applySlotGain(oldSlot, 0, 0);
+    }, Math.round(fadeSec * 1000) + 60);
+  }
+  if (p && typeof p.then === 'function') {
+    p.then(begin).catch(function(){
+      curSlot.switching = false;
+      // 下一槽起播失败：保留当前槽原生 loop 兜底
+    });
+  } else begin();
+}
+
+function _soundLoopWatch(){
+  if (!isSoundPlaying || !soundLoopSlots.length) return;
+  var curSlot = soundLoopSlots[soundLoopActive];
+  if (!curSlot) return;
+  var el = curSlot.el;
+  if (el.paused) return;
+  var dur = el.duration;
+  if (!isFinite(dur) || dur <= 0) return;
+  var remaining = dur - el.currentTime;
+  if (remaining <= 0 || remaining > SOUND_LOOP_LEAD_SEC) return;
+  _crossfadeToNext(remaining);
+}
+
+function _stopRecordedEngine(){
+  _stopSoundLoopWatch();
+  if (soundLoopSlots && soundLoopSlots.length) {
+    soundLoopSlots.forEach(function(slot){
+      if (!slot) return;
+      try { slot.el.pause(); slot.el.removeAttribute('src'); slot.el.load(); } catch(e) {}
+      try { if (slot.srcNode) slot.srcNode.disconnect(); } catch(e) {}
+      try { if (slot.gain) slot.gain.disconnect(); } catch(e) {}
+      slot.switching = false;
+    });
+  }
+  soundLoopSlots = [];
+  soundLoopActive = 0;
+  if (soundMasterGain) { try { soundMasterGain.disconnect(); } catch(e) {} soundMasterGain = null; }
+  soundWebAudioOn = false;
+  soundAudio = null;
+  soundAudioType = '';
+}
+
+window.__soundDebug = function(){
+  return {
+    webAudio: soundWebAudioOn,
+    masterGain: soundMasterGain ? soundMasterGain.gain.value : null,
+    active: soundLoopActive,
+    slots: soundLoopSlots.map(function(s){
+      return s ? {
+        paused: s.el.paused, ct: s.el.currentTime, dur: s.el.duration,
+        level: s.level, gain: s.gain ? s.gain.gain.value : null,
+        vol: s.el.volume, loop: s.el.loop
+      } : null;
+    })
+  };
+};
+
+/* ====== 音量淡入淡出：WebAudio 主链路走 masterGain；回退走元素 volume ====== */
 function fadeSoundVolume(to, ms){
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
+  if (soundMasterGain && soundCtx) {
+    try {
+      var now = soundCtx.currentTime;
+      var g = soundMasterGain.gain;
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      if (ms <= 0 || !isFinite(to)) { g.value = to; return; }
+      g.linearRampToValueAtTime(to, now + ms / 1000);
+      return;
+    } catch(e) {
+      try { soundMasterGain.gain.value = to; return; } catch(e2) {}
+    }
+  }
   if (!soundAudio) return;
   var from = 0;
   try { from = soundAudio.volume; } catch(e) {}
@@ -24951,34 +25124,91 @@ function playRecordedSound(type) {
   ensurePlaybackAudioSession();   // 真出声才切音频会话（沿用旧纪律）
   var statusEl = document.getElementById('sidebarStatus');
   if (statusEl) statusEl.textContent = '⏳ 正在加载' + tr.name + '…';
-  var a = new Audio();
-  a.preload = 'auto';
-  a.loop = true;
-  a.volume = 0;
-  a.src = tr.file;
-  soundAudio = a;
+
+  // 音量改走 WebAudio masterGain（iOS 上 <audio>.volume 只读，直接设元素音量没用）
+  var ctx = null;
+  try { ctx = getSoundContext(true); } catch(e) { ctx = null; }
+  var master = null, useWA = false;
+  if (ctx) {
+    try {
+      master = ctx.createGain();
+      master.gain.value = 0;
+      master.connect(ctx.destination);
+      useWA = true;
+      try {
+        if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+          var rp = ctx.resume();
+          if (rp && typeof rp.catch === 'function') rp.catch(function(){});
+        }
+      } catch(e) {}
+    } catch(e) {
+      useWA = false;
+      if (master) { try { master.disconnect(); } catch(e2) {} master = null; }
+    }
+  }
+  var slotA = null, slotB = null;
+  if (useWA) {
+    slotA = _makeSoundSlot(tr.file, ctx, master, true);
+    slotB = _makeSoundSlot(tr.file, ctx, master, true);
+    if (!slotA.gain || !slotB.gain) {
+      // MediaElementSource 接管失败 → 整体退回原生双 <audio>（仍保留交叉衔接，音量退回 element.volume）
+      [slotA, slotB].forEach(function(sl){
+        if (!sl) return;
+        try { sl.el.pause(); sl.el.removeAttribute('src'); sl.el.load(); } catch(e) {}
+        try { if (sl.gain) sl.gain.disconnect(); } catch(e) {}
+        try { if (sl.srcNode) sl.srcNode.disconnect(); } catch(e) {}
+      });
+      try { master.disconnect(); } catch(e) {}
+      master = null; ctx = null; useWA = false;
+    }
+  }
+  if (!useWA) {
+    slotA = _makeSoundSlot(tr.file, null, null, false);
+    slotB = _makeSoundSlot(tr.file, null, null, false);
+  }
+
+  soundWebAudioOn = useWA;
+  soundMasterGain = master;
+  soundLoopSlots = [slotA, slotB];
+  soundLoopActive = 0;
+  slotA.level = 0;
+  soundAudio = slotA.el;
   soundAudioType = type;
+
+  var failed = false;
   function fail() {
-    if (soundAudio !== a || currentSoundType !== type) return;
-    try { a.pause(); } catch(e) {}
-    soundAudio = null; soundAudioType = '';
+    if (failed) return;
+    if (currentSoundType !== type) return;
+    failed = true;
+    _stopRecordedEngine();
     isSoundPlaying = false; currentSoundType = '';
     updateSoundButtons('');
     if (statusEl) statusEl.textContent = '⚠️ 无法播放「' + tr.name + '」：音频文件加载失败';
     saveSoundState();
   }
-  a.addEventListener('error', fail);
-  var p = null;
-  try { p = a.play(); } catch(e) {}
-  if (p && typeof p.then === 'function') {
-    p.then(function() {
-      if (soundAudio !== a) return;
-      if (statusEl) statusEl.textContent = '▶️ ' + tr.name;
-      fadeSoundVolume(soundVolume, 350);
-    }).catch(fail);
-  } else {
+  slotA.el.addEventListener('error', fail);
+  slotB.el.addEventListener('error', fail);
+
+  function started() {
+    if (failed || currentSoundType !== type || soundLoopSlots[0] !== slotA) return;
     if (statusEl) statusEl.textContent = '▶️ ' + tr.name;
-    fadeSoundVolume(soundVolume, 350);
+    if (useWA && soundMasterGain) {
+      try { soundMasterGain.gain.value = 0; } catch(e) {}
+      _applySlotGain(slotA, 1, 0);
+      fadeSoundVolume(soundVolume, 350);
+    } else {
+      try { slotA.el.volume = 0; } catch(e) {}
+      slotA.level = 0;
+      fadeSoundVolume(soundVolume, 350);
+    }
+    _startSoundLoopWatch();
+  }
+  var p = null;
+  try { p = slotA.el.play(); } catch(e) { fail(); return; }
+  if (p && typeof p.then === 'function') {
+    p.then(started).catch(fail);
+  } else {
+    started();
   }
   saveSoundState();
 }
@@ -24989,13 +25219,8 @@ function stopAllSounds() {
   clearTimeout(soundTimerId);
   if (soundUpdateTimer) { clearInterval(soundUpdateTimer); soundUpdateTimer = null; }
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
+  try { _stopRecordedEngine(); } catch(e) {}
   try {
-    if (soundAudio) {
-      soundAudio.pause();
-      try { soundAudio.removeAttribute('src'); soundAudio.load(); } catch(e) {}
-      soundAudio = null;
-    }
-    soundAudioType = '';
     if (soundNodes.gain) soundNodes.gain.disconnect();
   } catch(e) {}
   soundNodes = { gain: null };
@@ -25108,7 +25333,21 @@ function setSoundVolume(val) {
   if (label) label.textContent = Math.round(val) + '%';
   if (customSoundGain) customSoundGain.gain.value = soundVolume * 0.5;
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
-  if (soundAudio) { try { soundAudio.volume = soundVolume; } catch(e) {} }
+  if (soundMasterGain && soundCtx) {
+    // [SND-SEAMLESS 2026-12-16] 背景音音量改控 masterGain（iOS 上 <audio>.volume 只读，原来拖了没反应）
+    try {
+      var now = soundCtx.currentTime;
+      var g = soundMasterGain.gain;
+      g.cancelScheduledValues(now);
+      g.value = soundVolume;
+    } catch(e) {}
+  }
+  if (soundAudio) {
+    try {
+      if (!soundWebAudioOn) soundAudio.volume = soundVolume;
+      else soundAudio.volume = 1;
+    } catch(e) {}
+  }
   saveSoundState();
 }
 
@@ -25989,6 +26228,8 @@ document.addEventListener('visibilitychange', function() {
       var t = currentSoundType;
       if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
         // 真实录音：切后台本来就继续播；被系统暂停时才续播（不要重建，避免从头开始）
+        // [SND-SEAMLESS 2026-12-16] 回前台：AudioContext 可能被挂起，先唤醒再续播
+        if (typeof soundWebAudioOn !== 'undefined' && soundWebAudioOn && typeof getSoundContext === 'function') getSoundContext(true);
         if (soundAudio && soundAudioType === t && soundAudio.paused) {
           var pr = soundAudio.play();
           if (pr && typeof pr.catch === 'function') pr.catch(function(){});
@@ -26008,6 +26249,8 @@ document.addEventListener('pageshow', function() {
     if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying && currentSoundType) {
       var t = currentSoundType;
       if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
+        // [SND-SEAMLESS 2026-12-16] 回前台：AudioContext 可能被挂起，先唤醒再续播
+        if (typeof soundWebAudioOn !== 'undefined' && soundWebAudioOn && typeof getSoundContext === 'function') getSoundContext(true);
         if (soundAudio && soundAudioType === t && soundAudio.paused) {
           var pr = soundAudio.play();
           if (pr && typeof pr.catch === 'function') pr.catch(function(){});
