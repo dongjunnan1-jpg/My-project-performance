@@ -24542,20 +24542,17 @@ var SOUND_TRACKS = {
 var soundAudio = null;
 var soundAudioType = '';
 var soundFadeTimer = null;
-/* [SND-SEAMLESS 2026-12-16] 背景音无缝循环 + iOS 可用音量：
-   原实现用 <audio loop> + audio.volume：
-     ① iOS Safari 上 HTMLAudioElement.volume 是只读的（设了也不变），音量滑杆看起来没用；
-     ② <audio loop> 每遍结束到下一遍开始之间有明显静音/解码间隙。
-   新引擎：同一路音开 A/B 两个 <audio> 槽位，MediaElementSource → 各自淡变 Gain → master Gain → destination。
-     · 音量走 masterGain（iOS 上也真实生效）；槽位 gain 只做交叉淡入淡出；
-     · 当当前槽剩余 ≤ SOUND_LOOP_LEAD_SEC 时，提前启动下一槽（同一文件、从头）并交叉淡变，
-       旧槽淡完即停；两遍音频在时间轴上重叠，听不到「播完-重播」的空档；
-     · 多个 audio 仍保持 loop=true 作极端后台节流兜底；WebAudio 不可用时退回原生 <audio>。 */
-var SOUND_LOOP_LEAD_SEC = 0.35;  // 距离结束多少秒开始衔接下一遍（同时作为交叉淡变时长）
-var SOUND_LOOP_TICK_MS = 30;     // 循环看门狗间隔
-var soundLoopSlots = [];         // [{ el, srcNode, gain, switching }]
-var soundLoopActive = 0;         // 当前出声槽下标
-var soundLoopTick = null;
+/* [SND-OVERLAY 2026-12-16] 多音叠加 + 真正无缝循环（AudioBufferSourceNode.loop=true）：
+   · 每个背景音解码成 AudioBuffer 后用 AudioBufferSourceNode.loop 播放：循环点在音频线程完成，
+     不存在 <audio> 播完再 play 的调度/缓冲空档，也不会出现「播完→停顿→重播」；
+   · 每轨独立 GainNode 直连 destination，多音同时播放自然叠加混音，点击即叠加、再点关掉该音；
+   · 解码/加载失败时退回 <audio loop> 单元素路径兜底（如 file:// 无法 fetch 的环境）；
+   · 旧变量 soundLoopSlots / soundMasterGain 等保留为「最近活动轨」兼容镜像。 */
+var SOUND_MAX_TRACKS = 8;     // 最多同时叠加 8 种（每种解码后占用内存）
+var soundTracks = {};         // { type: track }
+var soundTrackOrder = [];     // 叠加顺序（最后一项为 currentSoundType）
+var soundLoopSlots = [];
+var soundLoopActive = 0;
 var soundMasterGain = null;
 var soundWebAudioOn = false;
 
@@ -24873,6 +24870,7 @@ function saveSoundState() {
     localStorage.setItem(SOUND_STORAGE_KEY, JSON.stringify({
       isPlaying: isSoundPlaying,
       currentType: currentSoundType,
+      types: soundTrackOrder.slice(),
       volume: soundVolume
     }));
   } catch(e) {}
@@ -24940,276 +24938,364 @@ function ensurePlaybackAudioSession(){
   } catch(e) {}
 }
 
-/* ====== [SND-SEAMLESS 2026-12-16] 背景音无缝循环 + WebAudio 音量引擎 ====== */
-function _applySlotGain(slot, level, durSec){
-  if (!slot) return;
-  var from = (typeof slot.level === 'number') ? slot.level : 0;
-  slot.level = level;
-  if (slot.gain && soundCtx) {
-    try {
-      var now = soundCtx.currentTime;
-      var p = slot.gain.gain;
-      p.cancelScheduledValues(now);
-      p.setValueAtTime(from, now);
-      if (durSec > 0.001) p.linearRampToValueAtTime(level, now + durSec);
-      else p.value = level;
-      return;
-    } catch(e) {
-      try { slot.gain.gain.value = level; return; } catch(e2) {}
-    }
+/* ====== [SND-OVERLAY 2026-12-16] 多轨背景音：解码缓冲无缝循环 + 叠加混音 ====== */
+function _rampGain(gainNode, from, to, ms, ctx){
+  if (!gainNode || !ctx) return;
+  try {
+    var now = ctx.currentTime;
+    var p = gainNode.gain;
+    p.cancelScheduledValues(now);
+    p.setValueAtTime(from, now);
+    if (ms > 0) p.linearRampToValueAtTime(to, now + ms / 1000);
+    else p.value = to;
+  } catch(e) {
+    try { gainNode.gain.value = to; } catch(e2) {}
   }
-  // 回退（没有 WebAudio）：只能用元素自身音量（桌面可用；iOS 上音量控不了）
-  try { slot.el.volume = Math.max(0, Math.min(1, soundVolume * level)); } catch(e) {}
 }
 
-function _makeSoundSlot(src, ctx, master, useWA){
+function _soundFetchArrayBuffer(url){
+  if (typeof fetch !== 'function') return Promise.reject(new Error('fetch unavailable'));
+  return fetch(url).then(function(r){
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.arrayBuffer();
+  });
+}
+
+function _decodeSoundBuffer(ctx, arrayBuffer){
+  return new Promise(function(resolve, reject){
+    var p = null;
+    try {
+      p = ctx.decodeAudioData(arrayBuffer, resolve, reject);
+    } catch(e) { reject(e); return; }
+    if (p && typeof p.then === 'function') p.then(resolve, reject);
+  });
+}
+
+function _syncLegacySoundState(){
+  var t = soundTracks[currentSoundType] || (soundTrackOrder.length ? soundTracks[soundTrackOrder[soundTrackOrder.length - 1]] : null);
+  if (!t) {
+    soundAudio = null; soundAudioType = '';
+    soundLoopSlots = []; soundLoopActive = 0;
+    soundMasterGain = null; soundWebAudioOn = false;
+    return;
+  }
+  soundAudio = t.el || null;
+  soundAudioType = t.type;
+  soundLoopSlots = (t.source || t.el) ? [{ el: t.el, srcNode: t.source, gain: t.gain, level: 1, switching: false }] : [];
+  soundLoopActive = 0;
+  soundMasterGain = t.gain || null;
+  soundWebAudioOn = !!t.webAudioOn;
+}
+
+function _soundStatusText(){
+  var names = [];
+  soundTrackOrder.forEach(function(k){
+    var t = soundTracks[k];
+    if (t && t.tr) names.push(t.tr.name);
+  });
+  if (!names.length) return (isSoundPlaying && currentSoundType === 'pomodoro') ? '🍅 番茄钟' : '';
+  if (names.length === 1) return '▶️ ' + names[0];
+  var shown = names.length > 3 ? names.slice(0, 3).join('、') + ' 等' + names.length + '种' : names.join('、');
+  return '🎧 叠加 ' + names.length + ' 种：' + shown;
+}
+
+function _setSoundStatus(text){
+  var el = document.getElementById('sidebarStatus');
+  if (el) el.textContent = text;
+}
+
+function _disposeTrackNodes(track){
+  if (!track) return;
+  track.stopped = true;
+  track.loading = false;
+  if (track.fadeTimer) { clearInterval(track.fadeTimer); track.fadeTimer = null; }
+  if (track.source) {
+    try { track.source.onended = null; } catch(e) {}
+    try { track.source.stop(); } catch(e) {}
+    try { track.source.disconnect(); } catch(e) {}
+    track.source = null;
+  }
+  if (track.gain) {
+    try { track.gain.disconnect(); } catch(e) {}
+    track.gain = null;
+  }
+  if (track.el) {
+    try { track.el.pause(); track.el.removeAttribute('src'); track.el.load(); } catch(e) {}
+    track.el = null;
+  }
+  track.buffer = null;
+}
+
+function _fadeOutAndDisposeTrack(track){
+  if (!track) return;
+  track.stopped = true;
+  track.loading = false;
+  if (track.fadeTimer) { clearInterval(track.fadeTimer); track.fadeTimer = null; }
+  if (track.el || !track.source || !track.gain || !track.ctx) {
+    _disposeTrackNodes(track);
+    return;
+  }
+  var src = track.source, gain = track.gain, ctx = track.ctx;
+  try {
+    var now = ctx.currentTime;
+    var gp = gain.gain;
+    gp.cancelScheduledValues(now);
+    gp.setValueAtTime(gp.value, now);
+    gp.linearRampToValueAtTime(0, now + 0.09);
+  } catch(e) {}
+  track.source = null; track.gain = null; track.buffer = null;
+  setTimeout(function(){
+    try { src.stop(); } catch(e) {}
+    try { src.disconnect(); } catch(e) {}
+    try { gain.disconnect(); } catch(e) {}
+  }, 130);
+}
+
+function _startBufferSoundTrack(track, buffer){
+  if (!track || track.stopped) return;
+  var ctx = (soundCtx && soundCtx.state !== 'closed') ? soundCtx : (track.ctx || null);
+  if (!ctx) ctx = getSoundContext(true);
+  if (!ctx) { _failSoundTrack(track, track.tr); return; }
+  try {
+    if (track.source) { try { track.source.stop(); } catch(e) {} try { track.source.disconnect(); } catch(e) {} track.source = null; }
+    if (track.gain) { try { track.gain.disconnect(); } catch(e) {} track.gain = null; }
+    var gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(ctx.destination);
+    var source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = 0;
+    source.loopEnd = buffer.duration;
+    source.connect(gain);
+    try {
+      if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+        var rp = ctx.resume();
+        if (rp && typeof rp.catch === 'function') rp.catch(function(){});
+      }
+    } catch(e) {}
+    source.start(0);
+    track.ctx = ctx;
+    track.buffer = buffer;
+    track.gain = gain;
+    track.source = source;
+    track.webAudioOn = true;
+    track.loading = false;
+    track.startedAt = ctx.currentTime;
+    _rampGain(gain, 0, soundVolume, 350, ctx);
+    _setSoundStatus(_soundStatusText());
+    _syncLegacySoundState();
+    updateSoundButtons();
+    saveSoundState();
+  } catch(e) {
+    _failSoundTrack(track, track.tr);
+  }
+}
+
+function _startFallbackSoundTrack(track){
+  if (!track || track.stopped) return;
   var el = new Audio();
   el.preload = 'auto';
   el.loop = true;
-  el.src = src;
-  var slot = { el: el, srcNode: null, gain: null, level: 0, switching: false };
-  if (useWA) {
+  el.src = track.tr.file;
+  el.volume = 0;
+  track.el = el;
+  track.webAudioOn = false;
+  track.loading = false;
+  el.addEventListener('error', function(){
+    if (track.stopped || soundTracks[track.type] !== track) return;
+    _failSoundTrack(track, track.tr);
+  });
+  var started = false;
+  function onStarted(){
+    if (started || track.stopped || soundTracks[track.type] !== track) return;
+    started = true;
+    _setSoundStatus(_soundStatusText());
+    _syncLegacySoundState();
+    updateSoundButtons();
     try {
-      slot.srcNode = ctx.createMediaElementSource(el);
-      slot.gain = ctx.createGain();
-      slot.gain.gain.value = 0;
-      slot.srcNode.connect(slot.gain);
-      slot.gain.connect(master);
-      try { el.volume = 1; } catch(e) {}   // 音量统一由 GainNode 控，元素固定满音量
-    } catch(e) {
-      try { if (slot.gain) slot.gain.disconnect(); } catch(e2) {}
-      try { if (slot.srcNode) slot.srcNode.disconnect(); } catch(e2) {}
-      slot.srcNode = null; slot.gain = null;
-    }
+      var target = soundVolume, i = 0, steps = 12;
+      el.volume = 0;
+      track.fadeTimer = setInterval(function(){
+        i++;
+        if (track.stopped || track.el !== el) { clearInterval(track.fadeTimer); track.fadeTimer = null; return; }
+        try { el.volume = target * (i / steps); } catch(e) {}
+        if (i >= steps) { clearInterval(track.fadeTimer); track.fadeTimer = null; }
+      }, 30);
+    } catch(e) { try { el.volume = soundVolume; } catch(e2) {} }
+    saveSoundState();
   }
-  if (!slot.gain) { try { el.volume = 0; } catch(e) {} }
-  return slot;
-}
-
-function _stopSoundLoopWatch(){
-  if (soundLoopTick) { clearInterval(soundLoopTick); soundLoopTick = null; }
-}
-function _startSoundLoopWatch(){
-  _stopSoundLoopWatch();
-  soundLoopTick = setInterval(_soundLoopWatch, SOUND_LOOP_TICK_MS);
-}
-
-/* 把下一槽从 0 拉起（同一文件从头播），与当前槽交叉淡变：
-   在前一轨结束前 SOUND_LOOP_LEAD_SEC(0.35s) 内触发，两遍声音有重叠，
-   旧轨淡到 0 时新轨已经起来 → 没有「播完→重播」之间的空档。 */
-function _crossfadeToNext(remaining){
-  var curSlot = soundLoopSlots[soundLoopActive];
-  var nextIdx = 1 - soundLoopActive;
-  var nextSlot = soundLoopSlots[nextIdx];
-  if (!curSlot || !nextSlot || curSlot.switching) return;
-  curSlot.switching = true;
-  var fadeSec = Math.max(0.08, Math.min(SOUND_LOOP_LEAD_SEC, remaining));
-  _applySlotGain(nextSlot, 0, 0);
-  try { nextSlot.el.currentTime = 0; } catch(e) {}
   var p = null;
-  try { p = nextSlot.el.play(); } catch(e) {}
-  function begin(){
-    if (!isSoundPlaying || soundLoopSlots[nextIdx] !== nextSlot || soundLoopSlots[soundLoopActive] !== curSlot) {
-      curSlot.switching = false;
-      return;
-    }
-    soundLoopActive = nextIdx;
-    soundAudio = nextSlot.el;
-    _applySlotGain(nextSlot, 1, fadeSec);
-    _applySlotGain(curSlot, 0, fadeSec);
-    var oldSlot = curSlot;
-    setTimeout(function(){
-      oldSlot.switching = false;
-      if (!isSoundPlaying || soundLoopSlots.indexOf(oldSlot) < 0) return;
-      if (soundLoopSlots[soundLoopActive] === oldSlot) return;
-      try { oldSlot.el.pause(); try { oldSlot.el.currentTime = 0; } catch(e) {} } catch(e) {}
-      _applySlotGain(oldSlot, 0, 0);
-    }, Math.round(fadeSec * 1000) + 60);
+  try { p = el.play(); } catch(e) { _failSoundTrack(track, track.tr); return; }
+  if (p && typeof p.then === 'function') p.then(onStarted).catch(function(){ if (!track.stopped) _failSoundTrack(track, track.tr); });
+  else onStarted();
+}
+
+function _failSoundTrack(track, tr){
+  if (!track || track.failed) return;
+  track.failed = true;
+  _disposeTrackNodes(track);
+  if (soundTracks[track.type] === track) delete soundTracks[track.type];
+  soundTrackOrder = soundTrackOrder.filter(function(k){ return k !== track.type; });
+  _setSoundStatus('⚠️ 无法播放「' + tr.name + '」：音频文件加载失败');
+  if (soundTrackOrder.length) {
+    isSoundPlaying = true;
+    currentSoundType = soundTrackOrder[soundTrackOrder.length - 1];
+  } else if (isSoundPlaying && currentSoundType === 'pomodoro') {
+    // 番茄钟保留
+  } else {
+    isSoundPlaying = false; currentSoundType = '';
   }
-  if (p && typeof p.then === 'function') {
-    p.then(begin).catch(function(){
-      curSlot.switching = false;
-      // 下一槽起播失败：保留当前槽原生 loop 兜底
-    });
-  } else begin();
+  _syncLegacySoundState();
+  updateSoundButtons();
+  saveSoundState();
 }
 
-function _soundLoopWatch(){
-  if (!isSoundPlaying || !soundLoopSlots.length) return;
-  var curSlot = soundLoopSlots[soundLoopActive];
-  if (!curSlot) return;
-  var el = curSlot.el;
-  if (el.paused) return;
-  var dur = el.duration;
-  if (!isFinite(dur) || dur <= 0) return;
-  var remaining = dur - el.currentTime;
-  if (remaining <= 0 || remaining > SOUND_LOOP_LEAD_SEC) return;
-  _crossfadeToNext(remaining);
+function _resumeSoundTracksOnForeground(){
+  try {
+    if (typeof soundTracks === 'undefined') return;
+    Object.keys(soundTracks).forEach(function(k){
+      var t = soundTracks[k];
+      if (!t) return;
+      if (t.el) {
+        if (t.el.paused) {
+          try { var pe = t.el.play(); if (pe && typeof pe.catch === 'function') pe.catch(function(){}); } catch(e) {}
+        }
+        return;
+      }
+      if (t.buffer && (!t.ctx || t.ctx.state === 'closed' || t.ctx !== soundCtx)) {
+        t.stopped = false;
+        _startBufferSoundTrack(t, t.buffer);
+      }
+    });
+  } catch(e) {}
 }
 
-function _stopRecordedEngine(){
-  _stopSoundLoopWatch();
-  if (soundLoopSlots && soundLoopSlots.length) {
-    soundLoopSlots.forEach(function(slot){
-      if (!slot) return;
-      try { slot.el.pause(); slot.el.removeAttribute('src'); slot.el.load(); } catch(e) {}
-      try { if (slot.srcNode) slot.srcNode.disconnect(); } catch(e) {}
-      try { if (slot.gain) slot.gain.disconnect(); } catch(e) {}
-      slot.switching = false;
-    });
+window.__soundDebug = function(type){
+  function snap(t){
+    if (!t) return null;
+    var ct = 0;
+    if (t.el) ct = t.el.currentTime;
+    else if (t.ctx && t.source && typeof t.startedAt === 'number' && t.startedAt >= 0) ct = Math.max(0, t.ctx.currentTime - t.startedAt);
+    return {
+      type: t.type,
+      name: t.tr ? t.tr.name : '',
+      webAudio: !!t.webAudioOn,
+      loading: !!t.loading,
+      masterGain: (t.gain && t.gain.gain) ? +Number(t.gain.gain.value).toFixed(4) : null,
+      loop: t.source ? !!t.source.loop : (t.el ? !!t.el.loop : null),
+      paused: t.source ? false : (t.el ? t.el.paused : true),
+      ct: +Number(ct).toFixed(2),
+      duration: t.buffer ? +Number(t.buffer.duration).toFixed(2) : (t.el && isFinite(t.el.duration) ? +Number(t.el.duration).toFixed(2) : 0),
+      sampleRate: t.buffer ? t.buffer.sampleRate : null,
+      channels: t.buffer ? t.buffer.numberOfChannels : null,
+      elVol: t.el ? t.el.volume : null,
+      hasEl: !!t.el
+    };
   }
-  soundLoopSlots = [];
-  soundLoopActive = 0;
-  if (soundMasterGain) { try { soundMasterGain.disconnect(); } catch(e) {} soundMasterGain = null; }
-  soundWebAudioOn = false;
-  soundAudio = null;
-  soundAudioType = '';
-}
-
-window.__soundDebug = function(){
-  return {
-    webAudio: soundWebAudioOn,
-    masterGain: soundMasterGain ? soundMasterGain.gain.value : null,
-    active: soundLoopActive,
-    slots: soundLoopSlots.map(function(s){
-      return s ? {
-        paused: s.el.paused, ct: s.el.currentTime, dur: s.el.duration,
-        level: s.level, gain: s.gain ? s.gain.gain.value : null,
-        vol: s.el.volume, loop: s.el.loop
-      } : null;
-    })
-  };
+  var selected = (type && soundTracks[type]) || soundTracks[currentSoundType] || (soundTrackOrder.length ? soundTracks[soundTrackOrder[soundTrackOrder.length - 1]] : null);
+  var main = snap(selected) || { type:'', name:'', webAudio:false, loading:false, masterGain:null, loop:null, paused:true, ct:0, duration:0, elVol:null, hasEl:false };
+  var tracks = soundTrackOrder.map(function(k){ return snap(soundTracks[k]); }).filter(Boolean);
+  var out = main;
+  out.tracks = tracks;
+  out.count = tracks.length;
+  out.active = (selected && (selected.source || (selected.el && !selected.el.paused))) ? 0 : -1;
+  out.slots = (selected && (selected.source || selected.el)) ? [{
+    paused: main.paused, level: 1, gain: main.masterGain, loop: main.loop,
+    ct: main.ct, dur: main.duration, vol: main.elVol !== null ? main.elVol : 1
+  }] : [];
+  out.ctxState = (typeof soundCtx !== 'undefined' && soundCtx) ? soundCtx.state : null;
+  return out;
 };
 
-/* ====== 音量淡入淡出：WebAudio 主链路走 masterGain；回退走元素 volume ====== */
 function fadeSoundVolume(to, ms){
+  // 兼容保留：对所有背景音轨 master gain 做线性淡变
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
-  if (soundMasterGain && soundCtx) {
-    try {
-      var now = soundCtx.currentTime;
-      var g = soundMasterGain.gain;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(g.value, now);
-      if (ms <= 0 || !isFinite(to)) { g.value = to; return; }
-      g.linearRampToValueAtTime(to, now + ms / 1000);
-      return;
-    } catch(e) {
-      try { soundMasterGain.gain.value = to; return; } catch(e2) {}
+  Object.keys(soundTracks).forEach(function(k){
+    var t = soundTracks[k];
+    if (!t) return;
+    if (t.gain && t.ctx) {
+      var from = 0;
+      try { from = Number(t.gain.gain.value) || 0; } catch(e) {}
+      _rampGain(t.gain, from, to, ms || 0, t.ctx);
+    } else if (t.el) {
+      try { t.el.volume = Math.max(0, Math.min(1, to)); } catch(e) {}
     }
-  }
-  if (!soundAudio) return;
-  var from = 0;
-  try { from = soundAudio.volume; } catch(e) {}
-  var steps = Math.max(1, Math.round(ms / 40)), i = 0;
-  if (ms <= 0 || !isFinite(from)) {
-    try { soundAudio.volume = to; } catch(e) {}
-    return;
-  }
-  soundFadeTimer = setInterval(function() {
-    i++;
-    try { if (soundAudio) soundAudio.volume = Math.max(0, Math.min(1, from + (to - from) * (i / steps))); } catch(e) {}
-    if (i >= steps) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
-  }, 40);
+  });
 }
 
 function updateSoundButtons(activeType) {
+  var on = {};
+  if (isSoundPlaying && currentSoundType === 'pomodoro') on['pomodoro'] = true;
+  Object.keys(soundTracks).forEach(function(k){ on[k] = true; });
+  if (activeType) on[activeType] = true;
   document.querySelectorAll('#sidebar button[data-snd]').forEach(function(b) {
-    b.classList.toggle('snd-on', b.dataset.snd === activeType);
+    b.classList.toggle('snd-on', !!on[b.dataset.snd]);
   });
 }
 
 function playRecordedSound(type) {
   var tr = SOUND_TRACKS[type];
   if (!tr) return;
+  if (soundTracks[type]) return;
+  if (soundTrackOrder.length >= SOUND_MAX_TRACKS) {
+    _setSoundStatus('⚠️ 最多同时叠加 ' + SOUND_MAX_TRACKS + ' 种背景音');
+    return;
+  }
   ensurePlaybackAudioSession();   // 真出声才切音频会话（沿用旧纪律）
-  var statusEl = document.getElementById('sidebarStatus');
-  if (statusEl) statusEl.textContent = '⏳ 正在加载' + tr.name + '…';
-
-  // 音量改走 WebAudio masterGain（iOS 上 <audio>.volume 只读，直接设元素音量没用）
   var ctx = null;
   try { ctx = getSoundContext(true); } catch(e) { ctx = null; }
-  var master = null, useWA = false;
-  if (ctx) {
-    try {
-      master = ctx.createGain();
-      master.gain.value = 0;
-      master.connect(ctx.destination);
-      useWA = true;
-      try {
-        if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
-          var rp = ctx.resume();
-          if (rp && typeof rp.catch === 'function') rp.catch(function(){});
-        }
-      } catch(e) {}
-    } catch(e) {
-      useWA = false;
-      if (master) { try { master.disconnect(); } catch(e2) {} master = null; }
-    }
-  }
-  var slotA = null, slotB = null;
-  if (useWA) {
-    slotA = _makeSoundSlot(tr.file, ctx, master, true);
-    slotB = _makeSoundSlot(tr.file, ctx, master, true);
-    if (!slotA.gain || !slotB.gain) {
-      // MediaElementSource 接管失败 → 整体退回原生双 <audio>（仍保留交叉衔接，音量退回 element.volume）
-      [slotA, slotB].forEach(function(sl){
-        if (!sl) return;
-        try { sl.el.pause(); sl.el.removeAttribute('src'); sl.el.load(); } catch(e) {}
-        try { if (sl.gain) sl.gain.disconnect(); } catch(e) {}
-        try { if (sl.srcNode) sl.srcNode.disconnect(); } catch(e) {}
-      });
-      try { master.disconnect(); } catch(e) {}
-      master = null; ctx = null; useWA = false;
-    }
-  }
-  if (!useWA) {
-    slotA = _makeSoundSlot(tr.file, null, null, false);
-    slotB = _makeSoundSlot(tr.file, null, null, false);
-  }
+  var track = {
+    type: type, tr: tr, ctx: ctx, gain: null, source: null, buffer: null, el: null,
+    webAudioOn: false, loading: true, stopped: false, failed: false,
+    startedAt: 0, fadeTimer: null
+  };
+  soundTracks[type] = track;
+  soundTrackOrder.push(type);
+  isSoundPlaying = true;
+  currentSoundType = type;
+  _setSoundStatus('⏳ 正在加载' + tr.name + '…');
+  updateSoundButtons();
+  _syncLegacySoundState();
+  saveSoundState();
 
-  soundWebAudioOn = useWA;
-  soundMasterGain = master;
-  soundLoopSlots = [slotA, slotB];
-  soundLoopActive = 0;
-  slotA.level = 0;
-  soundAudio = slotA.el;
-  soundAudioType = type;
-
-  var failed = false;
-  function fail() {
-    if (failed) return;
-    if (currentSoundType !== type) return;
-    failed = true;
-    _stopRecordedEngine();
-    isSoundPlaying = false; currentSoundType = '';
-    updateSoundButtons('');
-    if (statusEl) statusEl.textContent = '⚠️ 无法播放「' + tr.name + '」：音频文件加载失败';
-    saveSoundState();
+  if (!ctx) {
+    _startFallbackSoundTrack(track);
+    return;
   }
-  slotA.el.addEventListener('error', fail);
-  slotB.el.addEventListener('error', fail);
+  _soundFetchArrayBuffer(tr.file).then(function(ab){
+    if (track.stopped || soundTracks[type] !== track) return null;
+    return _decodeSoundBuffer(ctx, ab);
+  }).then(function(buf){
+    if (!buf) return;
+    if (track.stopped || soundTracks[type] !== track) return;
+    _startBufferSoundTrack(track, buf);
+  }).catch(function(){
+    if (track.stopped || soundTracks[type] !== track) return;
+    // fetch / 解码失败（如 file:// 无法 fetch）→ 退回 <audio loop> 元素路径（文件真缺失仍会报错）
+    _startFallbackSoundTrack(track);
+  });
+}
 
-  function started() {
-    if (failed || currentSoundType !== type || soundLoopSlots[0] !== slotA) return;
-    if (statusEl) statusEl.textContent = '▶️ ' + tr.name;
-    if (useWA && soundMasterGain) {
-      try { soundMasterGain.gain.value = 0; } catch(e) {}
-      _applySlotGain(slotA, 1, 0);
-      fadeSoundVolume(soundVolume, 350);
-    } else {
-      try { slotA.el.volume = 0; } catch(e) {}
-      slotA.level = 0;
-      fadeSoundVolume(soundVolume, 350);
-    }
-    _startSoundLoopWatch();
-  }
-  var p = null;
-  try { p = slotA.el.play(); } catch(e) { fail(); return; }
-  if (p && typeof p.then === 'function') {
-    p.then(started).catch(fail);
+function stopSoundTrack(type) {
+  var track = soundTracks[type];
+  if (!track) return;
+  delete soundTracks[type];
+  soundTrackOrder = soundTrackOrder.filter(function(k){ return k !== type; });
+  _fadeOutAndDisposeTrack(track);
+  if (soundTrackOrder.length) {
+    isSoundPlaying = true;
+    currentSoundType = soundTrackOrder[soundTrackOrder.length - 1];
+  } else if (isSoundPlaying && currentSoundType === 'pomodoro') {
+    // 番茄钟保留
   } else {
-    started();
+    isSoundPlaying = false; currentSoundType = '';
   }
+  _syncLegacySoundState();
+  updateSoundButtons();
+  if (isSoundPlaying && currentSoundType === 'pomodoro') _setSoundStatus('🍅 番茄钟');
+  else if (soundTrackOrder.length) _setSoundStatus(_soundStatusText());
+  else _setSoundStatus('⏹ 已停止');
   saveSoundState();
 }
 
@@ -25219,15 +25305,20 @@ function stopAllSounds() {
   clearTimeout(soundTimerId);
   if (soundUpdateTimer) { clearInterval(soundUpdateTimer); soundUpdateTimer = null; }
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
-  try { _stopRecordedEngine(); } catch(e) {}
+  Object.keys(soundTracks).forEach(function(k){
+    var t = soundTracks[k];
+    delete soundTracks[k];
+    _disposeTrackNodes(t);
+  });
+  soundTrackOrder = [];
+  _syncLegacySoundState();
   try {
     if (soundNodes.gain) soundNodes.gain.disconnect();
   } catch(e) {}
   soundNodes = { gain: null };
   currentSoundType = '';
   updateSoundButtons('');
-  var statusEl = document.getElementById('sidebarStatus');
-  if (statusEl) statusEl.textContent = '⏹ 已停止';
+  _setSoundStatus('⏹ 已停止');
   if (stoppedType === 'pomodoro') resetPomodoroCard();
   saveSoundState();
 }
@@ -25235,16 +25326,20 @@ function stopAllSounds() {
 function playSound(type) {
   // 先停自定义音效（避免两种背景音同时播放）
   if (isCustomSoundPlaying) stopCustomSound();
+  // ① 真实录音环境音：支持多音叠加；点已播的音 = 只关掉该音，其他音继续
+  if (SOUND_TRACKS[type]) {
+    if (soundTracks[type]) { stopSoundTrack(type); return; }
+    if (isSoundPlaying && currentSoundType === 'pomodoro') stopAllSounds();
+    playRecordedSound(type);
+    return;
+  }
+  // ② 番茄钟：单实例，启动前停掉全部环境音与旧提示音
   if (isSoundPlaying && currentSoundType === type) { stopAllSounds(); return; }
   stopAllSounds();
   isSoundPlaying = true;
   currentSoundType = type;
   updateSoundButtons(type);
 
-  // ① 真实录音环境音：<audio loop> 直接播 ./sounds/*.mp3
-  if (SOUND_TRACKS[type]) { playRecordedSound(type); return; }
-
-  // ② 番茄钟：保留 Web Audio 计时提示音
   var c = getSoundContext(true);   // 真正要出声，才 resume
   if (!c) {
     isSoundPlaying = false; currentSoundType = '';
@@ -25333,21 +25428,21 @@ function setSoundVolume(val) {
   if (label) label.textContent = Math.round(val) + '%';
   if (customSoundGain) customSoundGain.gain.value = soundVolume * 0.5;
   if (soundFadeTimer) { clearInterval(soundFadeTimer); soundFadeTimer = null; }
-  if (soundMasterGain && soundCtx) {
-    // [SND-SEAMLESS 2026-12-16] 背景音音量改控 masterGain（iOS 上 <audio>.volume 只读，原来拖了没反应）
-    try {
-      var now = soundCtx.currentTime;
-      var g = soundMasterGain.gain;
-      g.cancelScheduledValues(now);
-      g.value = soundVolume;
-    } catch(e) {}
-  }
-  if (soundAudio) {
-    try {
-      if (!soundWebAudioOn) soundAudio.volume = soundVolume;
-      else soundAudio.volume = 1;
-    } catch(e) {}
-  }
+  // [SND-OVERLAY 2026-12-16] 所有在播背景音轨统一跟随全局音量（每轨独立 master Gain，iOS 也真实生效）
+  Object.keys(soundTracks).forEach(function(k){
+    var t = soundTracks[k];
+    if (!t) return;
+    if (t.gain && t.ctx) {
+      try {
+        var now = t.ctx.currentTime;
+        var g = t.gain.gain;
+        g.cancelScheduledValues(now);
+        g.value = soundVolume;
+      } catch(e) {}
+    }
+    if (t.el) { try { t.el.volume = soundVolume; } catch(e) {} }
+  });
+  if (soundMasterGain && soundCtx) { try { soundMasterGain.gain.value = soundVolume; } catch(e) {} }
   saveSoundState();
 }
 
@@ -25540,7 +25635,12 @@ function activateAudio() {
   // 播放音效时（playSound → getSoundContext(true)）。
   var c = (soundCtx && soundCtx.state !== 'closed') ? soundCtx : null;
   var statusEl = document.getElementById('sidebarStatus');
-  if (statusEl && c && c.state === 'running') statusEl.textContent = '✅ 已激活';
+  if (!statusEl || !c || c.state !== 'running') return;
+  // [SND-OVERLAY 2026-12-16] 只覆盖初始「就绪」态，不能把「正在加载/播放/叠加/已停止」等真实状态冲成「已激活」
+  var cur = (statusEl.textContent || '').replace(/\s+/g, '');
+  if (!cur || cur === '就绪' || cur === '已激活' || cur.indexOf('已激活') === 0) {
+    statusEl.textContent = '✅ 已激活';
+  }
 }
 
 function restoreSoundState() {
@@ -26216,49 +26316,24 @@ setupPomodoroCard();
 document.addEventListener('click', activateAudio);
 
 // 修复(2026-09-22)：页面从后台回到前台时唤醒 AudioContext。
-// 手机浏览器切后台/锁屏常把 ctx 挂起，回前台时主动 resume，
-// 避免用户看到「点击没声音、要刷新才好」。
+// [SND-OVERLAY 2026-12-16] 多轨背景音（AudioBufferSourceNode.loop）由音频线程无缝循环；
+// 回前台只需恢复被挂起的 AudioContext（source 自动从暂停点继续，无需重建、不会从头开始）。
+// 仅当「本页本来就在播背景音」时才恢复（此时抢焦点是用户预期的，不打断后台 App 音乐）。
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState !== 'visible') return;
-  // 修复(2026-09-23)：不再在切回前台时无条件 resume()。
-  // 移动端 resume() 会抢音频焦点，打断后台 App 的音乐/画中画。
-  // 仅当「本页本来就在播背景音」时，才恢复播放（此时抢焦点是用户预期的）。
   try {
-    if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying && currentSoundType) {
-      var t = currentSoundType;
-      if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
-        // 真实录音：切后台本来就继续播；被系统暂停时才续播（不要重建，避免从头开始）
-        // [SND-SEAMLESS 2026-12-16] 回前台：AudioContext 可能被挂起，先唤醒再续播
-        if (typeof soundWebAudioOn !== 'undefined' && soundWebAudioOn && typeof getSoundContext === 'function') getSoundContext(true);
-        if (soundAudio && soundAudioType === t && soundAudio.paused) {
-          var pr = soundAudio.play();
-          if (pr && typeof pr.catch === 'function') pr.catch(function(){});
-        }
-      } else {
-        isSoundPlaying = false; currentSoundType = '';
-        playSound(t);   // 番茄钟：playSound 内部会 getSoundContext(true) 完成 resume
-      }
+    if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying) {
+      if (typeof getSoundContext === 'function') getSoundContext(true);
+      if (typeof soundTracks !== 'undefined' && Object.keys(soundTracks).length) _resumeSoundTracksOnForeground();
     }
   } catch(e) {}
 });
 // iOS 从 bfcache 恢复时也可能需要唤醒
 document.addEventListener('pageshow', function() {
-  // 修复(2026-09-23)：不再在 bfcache 恢复时无条件 resume()（会抢后台 App 焦点）。
-  // 仅当本页本来就在播背景音时，才通过 playSound 恢复（内部按需 resume）。
   try {
-    if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying && currentSoundType) {
-      var t = currentSoundType;
-      if (typeof SOUND_TRACKS !== 'undefined' && SOUND_TRACKS[t]) {
-        // [SND-SEAMLESS 2026-12-16] 回前台：AudioContext 可能被挂起，先唤醒再续播
-        if (typeof soundWebAudioOn !== 'undefined' && soundWebAudioOn && typeof getSoundContext === 'function') getSoundContext(true);
-        if (soundAudio && soundAudioType === t && soundAudio.paused) {
-          var pr = soundAudio.play();
-          if (pr && typeof pr.catch === 'function') pr.catch(function(){});
-        }
-      } else {
-        isSoundPlaying = false; currentSoundType = '';
-        playSound(t);
-      }
+    if (typeof isSoundPlaying !== 'undefined' && isSoundPlaying) {
+      if (typeof getSoundContext === 'function') getSoundContext(true);
+      if (typeof soundTracks !== 'undefined' && Object.keys(soundTracks).length) _resumeSoundTracksOnForeground();
     }
   } catch(e) {}
 });
