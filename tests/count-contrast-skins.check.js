@@ -78,7 +78,7 @@ const TARGETS = [
   ['.zone-tab:not(.active) .z-count', '分区·未选题数'],
   ['.module-btn.active .count', '模块·选中题数'],
   ['.module-btn:not(.active) .count', '模块·未选题数'],
-  ['.zone-stats span', '统计胶囊']
+  ['.zone-stats .zs-v', '统计数字']
 ];
 
 (async () => {
@@ -91,8 +91,8 @@ const TARGETS = [
     /\.module-btn\.active \.count \{[^}]*color:\s*var\(--on-main\)/.test(src));
   check('A3 文件页签计数不再叠加 .85 不透明度',
     !/\.file-tab \.ft-count \{[^}]*opacity:\s*\.85/.test(src));
-  check('A4 统计胶囊用 --accent-text（申步伦黄 --deep 仅 4.05:1）',
-    /\.zone-stats span \{[^}]*color:\s*var\(--accent-text\)/.test(src));
+  check('A4 统计数字用 --accent-text（申步伦黄 --deep 仅 4.05:1；2026-12-17 方案 C 单卡）',
+    /\.zone-stats \.zs-v \{[^}]*color:\s*var\(--accent-text\)/.test(src));
 
   const b = await chromium.launch({ channel: 'chrome' });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });

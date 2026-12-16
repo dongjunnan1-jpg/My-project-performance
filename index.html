@@ -382,25 +382,26 @@ window.qzBusyHide = function(zone){
         gap: 4px !important;
         justify-content: space-between !important;
     }
+/* [UI 2026-12-17] 分区统计改方案 C（三格数字 + 环形正确率）单卡：
+   旧手机端 2×2 大胶囊网格整组移除，窄屏只收紧内边距与环形尺寸。 */
     .zone-stats {
-    display: grid !important;
-    grid-template-columns: repeat(2, 1fr) !important;
-    grid-template-rows: repeat(2, auto) !important;
-    gap: 4px !important;
-    padding: 0 8px !important;
+    gap: 6px !important;
+    padding: 9px 10px !important;
 }
 /* [UI 2026-10-21h] 这里原本是「.upload-zone select/button { flex:0 0 80px; width/max-width/min-width:80px }」
    —— 正是「宽屏出现巨大空隙」的根因：子项被 max-width 钉死在 80px，父容器却是
    justify-content:space-between，剩下的空间全被摊成 item 之间的空隙（640px 宽时实测 93px）；
    同时 4×80 + 3×4 = 332px 在 ≤375px 时已超容器，直接横向溢出。
    已整体移除，尺寸与间距改由下方 [UI 2026-10-21h] 的网格规则统一控制。 */
-.zone-stats span {
-    width: 100% !important;
-    box-sizing: border-box !important;
-    text-align: center !important;
-    margin: 0 !important;
-    font-size: 15px !important;
-    padding: 8px 4px !important;
+    .zone-stats .zs-v {
+    font-size: 17px !important;
+}
+    .zone-stats .zs-ring {
+    width: 42px !important;
+    height: 42px !important;
+}
+    .zone-stats .zs-ring-lbl strong {
+    font-size: 11px !important;
 }
 }
     .zone-tab {
@@ -629,16 +630,12 @@ window.qzBusyHide = function(zone){
     }
 }
 
-/* 电脑端统计区域分布 */
+/* 电脑端统计区域分布（[UI 2026-12-17] 方案 C 单卡：限宽居中，避免宽屏把三格数字拉得过散） */
 .zone-stats {
-    justify-content: space-between !important;
-    gap: 8px !important;
-    padding: 0 14px !important;
     width: 100% !important;
-}
-
-.zone-stats span {
-    flex: 1 !important;
+    max-width: 640px !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
 }
 .zone-tab {
     font-size: 23px !important;
@@ -846,11 +843,25 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .zone-tab.active { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color: var(--on-main); box-shadow: var(--shadow-strong); transform: translateY(-2px); }
 .zone-tab.active .z-count { color: var(--on-main); opacity: 1; }
 
-/* 分区统计 */
-.zone-stats { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin: 4px 0 14px; }
-.zone-stats span { background: #fff; color: var(--accent-text); padding: 8px 18px; border-radius: 22px; font-size: 14px; font-weight: bold; box-shadow: var(--shadow); border:2px solid var(--light); text-align: center; }
-/* [FIX 2026-12-12] 申步伦黄的 --deep 是 #a07810，白底上只有 4.05:1（14px 加粗不算大字号，标准是 4.5）
-   ⇒ 统计胶囊改用 --accent-text（同皮肤下 #7a5c00，6.25:1）；其余皮肤这两个变量取值相同，观感不变。 */
+/* [UI 2026-12-17] 分区统计 = 方案 C：一张白卡内「三格题数 + 右侧环形正确率」。
+   与分区标签、模块按钮同圆角 14px / 同白卡底；数字统一用 --accent-text
+   （申步伦黄为 #7a5c00，白底 6.25:1；旧 2×2 大胶囊与 #zoneAccuracy 深蓝渐变块已撤）。 */
+.zone-stats { display:flex; align-items:center; gap:8px; margin: 4px 0 14px; padding:10px 12px; background:#fff; border-radius:14px; box-shadow:var(--shadow); border:1px solid var(--light); box-sizing:border-box; }
+.zone-stats .zs-nums { flex:1 1 auto; min-width:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.zone-stats .zs-cell { position:relative; min-width:0; text-align:center; }
+.zone-stats .zs-cell + .zs-cell::before { content:""; position:absolute; left:0; top:16%; bottom:16%; width:1px; background:var(--light); }
+.zone-stats .zs-k { display:flex; align-items:center; justify-content:center; gap:2px; font-size:11px; font-weight:600; color:var(--text-muted); line-height:1.15; white-space:nowrap; }
+.zone-stats .zs-k .ui-ico { width:12px; height:12px; vertical-align:0; }
+.zone-stats .zs-v { display:block; margin-top:4px; font-size:18px; font-weight:800; line-height:1.1; color:var(--accent-text); letter-spacing:-.2px; font-variant-numeric:tabular-nums; }
+.zone-stats .zs-ring-wrap { flex:0 0 auto; display:flex; align-items:center; gap:7px; padding-left:10px; border-left:1px solid var(--light); }
+.zone-stats .zs-ring { width:46px; height:46px; border-radius:50%; flex:0 0 auto; position:relative; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--accent-text) 0 var(--acc,0%), var(--light) var(--acc,0%) 100%); }
+.zone-stats .zs-ring::after { content:""; position:absolute; inset:5px; border-radius:50%; background:#fff; }
+.zone-stats #zoneAccuracy { position:relative; z-index:1; font-size:11px; font-weight:800; line-height:1; color:var(--accent-text); font-variant-numeric:tabular-nums; background:none; border:none; padding:0; box-shadow:none; }
+.zone-stats .zs-ring-lbl { display:flex; flex-direction:column; gap:2px; font-size:10px; font-weight:700; color:var(--text-muted); line-height:1.25; white-space:nowrap; }
+.zone-stats .zs-ring-lbl strong { font-size:11.5px; color:var(--deep); }
+.zone-stats.zs-solo .zs-nums { grid-template-columns:1fr; }
+.zone-stats.zs-solo .zs-cell + .zs-cell { display:none; }
+.zone-stats.zs-solo .zs-ring-wrap { display:none; }
 .progress-panel { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin: 4px 0 14px; padding: 10px 14px; background: #fff; border-radius: 12px; box-shadow: var(--shadow); border:2px solid var(--light); font-size: 13px; }
 .pp-item { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pp-label { font-weight: bold; color: var(--deep); }
@@ -876,7 +887,6 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
   border:1px solid var(--mid); vertical-align:middle; white-space:nowrap; }
 .q-unmark { background: var(--light); border: 1px solid var(--light); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; margin-left: 8px; color: var(--deep); }
 .q-unmark:hover { background: var(--wrong); color: #fff; }
-#zoneAccuracy { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); color:var(--on-main); border:none; }
 
 /* 子模块筛选 */
 .module-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -2114,7 +2124,7 @@ body.skin-dark .q-options .option img[flag="tex"] {
 .q-content { font-size: calc(var(--fs) - 1px); }
 .zone-tab { font-size: calc(var(--fs) - 1px); }
 .zone-tab .z-count { font-size: calc(var(--fs) - 3px); }
-.zone-stats span { font-size: calc(var(--fs) - 2px); }
+.zone-stats .zs-v { font-size: calc(var(--fs) + 2px); }
 .module-btn { font-size: calc(var(--fs) - 3px); }
 .module-btn .count { font-size: calc(var(--fs) - 5px); }
 /* [UI 2026-12-03] 列表化后文件名是主要识别信息，字号只比正文字号小 1px；
@@ -2213,7 +2223,8 @@ body.skin-dark .essay-note-count { color:#fcd34d !important; }
   .zone-tabs { justify-content:flex-start !important; }
   .zone-tab { flex:0 0 42vw !important; }
 }
-body.essay-zone #zoneDone, body.essay-zone #zoneCorrect, body.essay-zone #zoneAccuracy { display:none; }
+body.essay-zone #zsDoneCell, body.essay-zone #zsCorrectCell, body.essay-zone #zsRingWrap { display:none; }
+body.essay-zone #zoneStats .zs-nums { grid-template-columns:1fr; }
 body.essay-zone #sourceFilter, body.essay-zone #statusFilter, body.essay-zone #sortFilter,
 body.essay-zone #moduleFilter, body.essay-zone #leafTypeFilter, body.essay-zone .ratio-label { display:none !important; }
 
@@ -2455,7 +2466,8 @@ body.skin-dark .q-solution-toggle { background:var(--surface); color:var(--text)
 .q-ai-btn { margin-top:8px; padding:6px 14px; background:linear-gradient(135deg,#a78bfa,#7c3aed); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
 .q-ai-btn:hover { transform:translateY(-1px) scale(1.02); box-shadow:0 4px 12px rgba(124,58,237,0.35); }
 .q-ai-btn:disabled, .q-ai-btn.is-busy { opacity:0.6; cursor:wait; }
-.q-ai-result { margin-top:10px; padding:12px; background:linear-gradient(135deg,#faf5ff,#f3e8ff); border-left:4px solid #7c3aed; border-radius:8px; font-size:14px; line-height:1.6; display:none; }
+/* [UI 2026-12-17] 用户要求：AI 简化解析结果背景改纯白（原紫渐变）；左边框紫线、高亮底色等其余样式一律不动。 */
+.q-ai-result { margin-top:10px; padding:12px; background:#fff; border-left:4px solid #7c3aed; border-radius:8px; font-size:14px; line-height:1.6; display:none; }
 .q-ai-result.show { display:block; }
 .q-chat-btn { margin-top:8px; margin-left:8px; padding:6px 14px; background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
 .q-chat-btn:hover { transform:translateY(-1px) scale(1.02); box-shadow:0 4px 12px rgba(59,130,246,0.35); }
@@ -2591,8 +2603,17 @@ body.skin-dark .chat-history-export-btn { color:var(--on-main) !important; borde
 
 /* ====== 暗夜皮肤 ====== */
 body.skin-dark { --surface:#1c2333; --surface-muted:#151b29; --text:#e6edf5; --border:#52627a; --overlay:rgba(0,0,0,0.6); background:var(--surface-muted) !important; color:var(--text) !important; }
-body.skin-dark .question, body.skin-dark .file-list, body.skin-dark .filter-bar, body.skin-dark .upload-zone, body.skin-dark .file-info, body.skin-dark .module-btn, body.skin-dark .zone-stats span, body.skin-dark .progress-panel, body.skin-dark .q-material, body.skin-dark .q-options .option { background:#2d3748 !important; color:#e2e8f0 !important; border-color:#4a5568 !important; }
+body.skin-dark .question, body.skin-dark .file-list, body.skin-dark .filter-bar, body.skin-dark .upload-zone, body.skin-dark .file-info, body.skin-dark .module-btn, body.skin-dark .progress-panel, body.skin-dark .q-material, body.skin-dark .q-options .option { background:#2d3748 !important; color:#e2e8f0 !important; border-color:#4a5568 !important; }
 body.skin-dark .header { background:#2d3748 !important; }
+/* [UI 2026-12-17] 分区统计方案 C 单卡暗夜适配（旧 `.zone-stats span` 通用覆盖已撤，避免把内层 label/数字全刷成同一底色） */
+body.skin-dark .zone-stats { background:#2d3748 !important; border-color:#4a5568 !important; }
+body.skin-dark .zone-stats .zs-cell + .zs-cell::before { background:#4a5568 !important; }
+body.skin-dark .zone-stats .zs-ring-wrap { border-color:#4a5568 !important; }
+body.skin-dark .zone-stats .zs-ring { background:conic-gradient(var(--accent-text) 0 var(--acc,0%), #4a5568 var(--acc,0%) 100%) !important; }
+body.skin-dark .zone-stats .zs-ring::after { background:#2d3748 !important; }
+body.skin-dark .zone-stats .zs-k, body.skin-dark .zone-stats .zs-ring-lbl { color:#a8b6c8 !important; }
+body.skin-dark .zone-stats .zs-ring-lbl strong { color:#e2e8f0 !important; }
+body.skin-dark .zone-stats .zs-v, body.skin-dark .zone-stats #zoneAccuracy { color:var(--accent-text) !important; }
 /* [UI 2026-12-03] 文件列表改成整行卡片后，暗夜下每行都是白底会明显刺眼（原横排小标签面积小、
    问题不明显）。这里让文件行跟随暗夜深底，选中行仍用主题渐变。 */
 body.skin-dark .file-tab { background:#374151 !important; color:#e2e8f0 !important; border-color:#4a5568 !important; }
@@ -2790,8 +2811,17 @@ body.skin-eye .zone-tab:not(.active) .z-count { color: #4a5d52 !important; opaci
 
 /* ====== 护眼皮肤 ====== */
 body.skin-eye { background:#c7edcc !important; color:#2d3748 !important; }
-body.skin-eye .question, body.skin-eye .file-list, body.skin-eye .filter-bar, body.skin-eye .upload-zone, body.skin-eye .file-info, body.skin-eye .module-btn, body.skin-eye .zone-stats span, body.skin-eye .progress-panel, body.skin-eye .q-material { background:#e8f5e9 !important; color:#2d3748 !important; border-color:#a5d6a7 !important; }
+body.skin-eye .question, body.skin-eye .file-list, body.skin-eye .filter-bar, body.skin-eye .upload-zone, body.skin-eye .file-info, body.skin-eye .module-btn, body.skin-eye .progress-panel, body.skin-eye .q-material { background:#e8f5e9 !important; color:#2d3748 !important; border-color:#a5d6a7 !important; }
 /* [UI 2026-12-03] 同上：文件行跟随护眼底色，避免暗色容器里嵌一排纯白卡片 */
+/* [UI 2026-12-17] 分区统计方案 C 单卡护眼适配（同暗夜：不再用宽泛 `.zone-stats span` 覆盖） */
+body.skin-eye .zone-stats { background:#e8f5e9 !important; border-color:#a5d6a7 !important; }
+body.skin-eye .zone-stats .zs-cell + .zs-cell::before { background:#a5d6a7 !important; }
+body.skin-eye .zone-stats .zs-ring-wrap { border-color:#a5d6a7 !important; }
+body.skin-eye .zone-stats .zs-ring { background:conic-gradient(#2f6b3f 0 var(--acc,0%), var(--light) var(--acc,0%) 100%) !important; }
+body.skin-eye .zone-stats .zs-ring::after { background:#e8f5e9 !important; }
+body.skin-eye .zone-stats .zs-k, body.skin-eye .zone-stats .zs-ring-lbl { color:#4a5d52 !important; }
+body.skin-eye .zone-stats .zs-ring-lbl strong { color:#2d3748 !important; }
+body.skin-eye .zone-stats .zs-v, body.skin-eye .zone-stats #zoneAccuracy { color:#2f6b3f !important; }
 body.skin-eye .file-tab { background:#f1f8f2 !important; color:#2f5d43 !important; border-color:#a5d6a7 !important; }
 body.skin-eye .file-tab .ft-count { color:#4c8f5d !important; opacity:1 !important; }
 body.skin-eye .file-tab.active { background:linear-gradient(135deg,var(--grad-a),var(--grad-b)) !important; color:var(--on-main) !important; border-color:var(--main) !important; }
@@ -5206,12 +5236,17 @@ body.skin-dark #progressPanel #dailyStatus.daily-boost {
     <!-- 分区标签 -->
     <div class="zone-tabs" id="zoneTabs"></div>
 
-    <!-- 分区统计 -->
+    <!-- 分区统计（[UI 2026-12-17] 方案 C：三格题数 + 环形正确率单卡；数值由 renderZoneStats 写入，图标为内联 SVG） -->
     <div class="zone-stats" id="zoneStats">
-        <span id="zoneTotal">📝 总 0 题</span>
-        <span id="zoneDone">✅ 已做 0 题</span>
-        <span id="zoneCorrect">🎯 正确 0 题</span>
-        <span id="zoneAccuracy">📈 正确率 0%</span>
+        <div class="zs-nums">
+            <div class="zs-cell"><span class="zs-k"><svg class="ui-ico" data-ico="file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6.5 3.5h7l4 4V20a1.5 1.5 0 0 1-1.5 1.5H6.5A1.5 1.5 0 0 1 5 20V5a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M13.5 3.5v4h4"/><path d="M8.5 12h7M8.5 15.5h7M8.5 19h4"/></svg>总题数</span><span class="zs-v" id="zoneTotal">0</span></div>
+            <div class="zs-cell" id="zsDoneCell"><span class="zs-k"><svg class="ui-ico" data-ico="check-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M8.3 12.2l2.5 2.5 4.9-5.4"/></svg>已做</span><span class="zs-v" id="zoneDone">0</span></div>
+            <div class="zs-cell" id="zsCorrectCell"><span class="zs-k"><svg class="ui-ico" data-ico="target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.6"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></svg>正确</span><span class="zs-v" id="zoneCorrect">0</span></div>
+        </div>
+        <div class="zs-ring-wrap" id="zsRingWrap">
+            <div class="zs-ring" id="zoneRing"><b id="zoneAccuracy">0%</b></div>
+            <div class="zs-ring-lbl"><strong>正确率</strong><span id="zoneAccuracySub">0/0</span></div>
+        </div>
     </div>
 
     <!-- 子模块筛选 -->
@@ -11058,29 +11093,27 @@ function renderZoneStats(){
   }
   const acc=done?((corr/done)*100).toFixed(1):'0.0';
 
+  /* [UI 2026-12-17] 方案 C：总数/已做/正确写纯数字，正确率写「xx.x%」+ 环形进度变量 --acc；
+     面试（ms）只保留总题数（加 zs-solo 折叠为单格）；申论/综应由 body.essay-zone CSS 同样折叠；
+     视图未就绪（!recs）只更新总题数，已做/正确/正确率保留上一帧，绝不显示凭空的 0。 */
+  var zsEl = document.getElementById('zoneStats');
+  var zTotalEl = document.getElementById('zoneTotal');
+  var zDoneEl = document.getElementById('zoneDone');
+  var zCorrectEl = document.getElementById('zoneCorrect');
+  var zAccEl = document.getElementById('zoneAccuracy');
+  var zAccSubEl = document.getElementById('zoneAccuracySub');
+  var zRingEl = document.getElementById('zoneRing');
+  if (zTotalEl) zTotalEl.textContent = String(total);
   if (activeZone === 'ms') {
-    document.getElementById('zoneTotal').textContent = '📝 总 ' + total + ' 题';
-    document.getElementById('zoneDone').style.display = 'none';
-    document.getElementById('zoneCorrect').style.display = 'none';
-    document.getElementById('zoneAccuracy').style.display = 'none';
-  } else if(!recs){
-    document.getElementById('zoneTotal').textContent = '📝 总 ' + total + ' 题';
-  } else if (activeZone === 'sl') {
-    document.getElementById('zoneTotal').textContent = '📝 总 ' + total + ' 题';
-    document.getElementById('zoneDone').textContent = '✅ 已做 ' + done + ' 题';
-    document.getElementById('zoneCorrect').textContent = '🎯 正确 ' + corr + ' 题';
-    document.getElementById('zoneAccuracy').textContent = '📈 正确率 ' + acc + '%';
-    document.getElementById('zoneDone').style.display = '';
-    document.getElementById('zoneCorrect').style.display = '';
-    document.getElementById('zoneAccuracy').style.display = '';
-  } else {
-    document.getElementById('zoneTotal').textContent = '📝 总 ' + total + ' 题';
-    document.getElementById('zoneDone').textContent = '✅ 已做 ' + done + ' 题';
-    document.getElementById('zoneCorrect').textContent = '🎯 正确 ' + corr + ' 题';
-    document.getElementById('zoneAccuracy').textContent = '📈 正确率 ' + acc + '%';
-    document.getElementById('zoneDone').style.display = '';
-    document.getElementById('zoneCorrect').style.display = '';
-    document.getElementById('zoneAccuracy').style.display = '';
+    if (zsEl) zsEl.classList.add('zs-solo');
+    if (zRingEl) zRingEl.style.setProperty('--acc', '0%');
+  } else if (recs) {
+    if (zsEl) zsEl.classList.remove('zs-solo');
+    if (zDoneEl) zDoneEl.textContent = String(done);
+    if (zCorrectEl) zCorrectEl.textContent = String(corr);
+    if (zAccEl) zAccEl.textContent = acc + '%';
+    if (zAccSubEl) zAccSubEl.textContent = corr + '/' + done;
+    if (zRingEl) zRingEl.style.setProperty('--acc', acc + '%');
   }
   document.getElementById('zoneNameLabel').textContent=zoneName(activeZone);
 
