@@ -396,9 +396,15 @@ window.qzBusyHide = function(zone){
     .zone-stats .zs-v {
     font-size: 17px !important;
 }
+/* [UI 2026-12-17b] 用户反馈正确率百分比被圆环压住：手机环 42→48px、孔 5→4px（内径 40px），
+   环内百分比 11→10px 且收紧字距，确保「59.7%」「100.0%」都完整落在白孔内。 */
     .zone-stats .zs-ring {
-    width: 42px !important;
-    height: 42px !important;
+    width: 48px !important;
+    height: 48px !important;
+}
+    .zone-stats #zoneAccuracy {
+    font-size: 10px !important;
+    letter-spacing: -.4px;
 }
     .zone-stats .zs-ring-lbl strong {
     font-size: 11px !important;
@@ -854,9 +860,10 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .zone-stats .zs-k .ui-ico { width:12px; height:12px; vertical-align:0; }
 .zone-stats .zs-v { display:block; margin-top:4px; font-size:18px; font-weight:800; line-height:1.1; color:var(--accent-text); letter-spacing:-.2px; font-variant-numeric:tabular-nums; }
 .zone-stats .zs-ring-wrap { flex:0 0 auto; display:flex; align-items:center; gap:7px; padding-left:10px; border-left:1px solid var(--light); }
-.zone-stats .zs-ring { width:46px; height:46px; border-radius:50%; flex:0 0 auto; position:relative; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--accent-text) 0 var(--acc,0%), var(--light) var(--acc,0%) 100%); }
-.zone-stats .zs-ring::after { content:""; position:absolute; inset:5px; border-radius:50%; background:#fff; }
-.zone-stats #zoneAccuracy { position:relative; z-index:1; font-size:11px; font-weight:800; line-height:1; color:var(--accent-text); font-variant-numeric:tabular-nums; background:none; border:none; padding:0; box-shadow:none; }
+.zone-stats .zs-ring { width:50px; height:50px; border-radius:50%; flex:0 0 auto; position:relative; display:flex; align-items:center; justify-content:center; background:conic-gradient(var(--accent-text) 0 var(--acc,0%), var(--light) var(--acc,0%) 100%); }
+.zone-stats .zs-ring::after { content:""; position:absolute; inset:4px; border-radius:50%; background:#fff; }
+/* [UI 2026-12-17b] 百分比必须完整落在内孔（50px 环 / 4px 环厚 → 内径 42px；10.5px 字号 + 负字距） */
+.zone-stats #zoneAccuracy { position:relative; z-index:1; font-size:10.5px; letter-spacing:-.3px; white-space:nowrap; font-weight:800; line-height:1; color:var(--accent-text); font-variant-numeric:tabular-nums; background:none; border:none; padding:0; box-shadow:none; }
 .zone-stats .zs-ring-lbl { display:flex; flex-direction:column; gap:2px; font-size:10px; font-weight:700; color:var(--text-muted); line-height:1.25; white-space:nowrap; }
 .zone-stats .zs-ring-lbl strong { font-size:11.5px; color:var(--deep); }
 .zone-stats.zs-solo .zs-nums { grid-template-columns:1fr; }
@@ -2466,8 +2473,9 @@ body.skin-dark .q-solution-toggle { background:var(--surface); color:var(--text)
 .q-ai-btn { margin-top:8px; padding:6px 14px; background:linear-gradient(135deg,#a78bfa,#7c3aed); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
 .q-ai-btn:hover { transform:translateY(-1px) scale(1.02); box-shadow:0 4px 12px rgba(124,58,237,0.35); }
 .q-ai-btn:disabled, .q-ai-btn.is-busy { opacity:0.6; cursor:wait; }
-/* [UI 2026-12-17] 用户要求：AI 简化解析结果背景改纯白（原紫渐变）；左边框紫线、高亮底色等其余样式一律不动。 */
-.q-ai-result { margin-top:10px; padding:12px; background:#fff; border-left:4px solid #7c3aed; border-radius:8px; font-size:14px; line-height:1.6; display:none; }
+/* [UI 2026-12-17b] 用户二次反馈「背景已是白色但左边还有一条紫色边框」⇒ 去掉 4px 紫左边框，
+   改 1px 中性浅灰描边（同 .q-chat-box 的 #e2e8f0）；白底与高亮强调样式不变。 */
+.q-ai-result { margin-top:10px; padding:12px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; font-size:14px; line-height:1.6; display:none; }
 .q-ai-result.show { display:block; }
 .q-chat-btn { margin-top:8px; margin-left:8px; padding:6px 14px; background:linear-gradient(135deg,#60a5fa,#3b82f6); color:#fff; border:none; border-radius:8px; font-size:13px; cursor:pointer; transition:.15s; font-weight:bold; }
 .q-chat-btn:hover { transform:translateY(-1px) scale(1.02); box-shadow:0 4px 12px rgba(59,130,246,0.35); }
@@ -2626,7 +2634,7 @@ body.skin-dark .header h1 { background:linear-gradient(135deg,#fff,#a78bfa,#60a5
 body.skin-dark .q-content, body.skin-dark .q-title, body.skin-dark .q-solution, body.skin-dark .pp-label { color:#e2e8f0 !important; }
 body.skin-dark .q-solution,
 body.skin-dark .q-analysis,
-body.skin-dark .q-ai-result { color:#e2e8f0 !important; background:#1e293b !important; }
+body.skin-dark .q-ai-result { color:#e2e8f0 !important; background:#1e293b !important; border-color:#334155 !important; }
 body.skin-dark .q-ai-result .q-ai-highlight,
 body.skin-dark .q-chat-msg .ai-keyword { color:#f8fafc !important; background:rgba(167,139,250,0.22) !important; border-bottom-color:#c4b5fd !important; }
 body.skin-dark .option.selected-correct { color:#4CAF50 !important; border:2px solid #4CAF50 !important; background:rgba(76,175,80,0.2) !important; }

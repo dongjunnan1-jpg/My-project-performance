@@ -14,7 +14,8 @@
  *   E 面试（ms）：只保留总题数（zs-solo，已做/正确/环隐藏）
  *   F 申论（sl，essay-zone）：同样折叠为仅总题数
  *   G 皮肤：暗夜/护眼卡片底色正确且数字对比度 ≥4.5
- *   H AI 简化解析：浅色背景纯白 rgb(255,255,255)、无渐变、紫边保留、高亮底色不变；暗夜仍为 #1e293b
+ *   H AI 简化解析：浅色背景纯白 rgb(255,255,255)、无渐变、无紫边（改 1px 中性浅灰描边）、高亮底色不变；暗夜仍为 #1e293b
+ *   C6 环内百分比（59.7% / 100.0%）完整落在白孔内（2026-12-17b 用户反馈被圆环压住）
  *   Z 全程无 JS 报错
  */
 const { chromium } = require('playwright');
@@ -112,7 +113,26 @@ const SETUP = async () => {
     Math.abs(st.w - st.tabsW) <= 2 && Math.abs(st.w - st.modsW) <= 2 && !st.overflowX, [st.w, st.tabsW, st.modsW, st.overflowX]);
   check('C3 高度紧凑（单行卡片 ≤ 80px，旧 2×2 两行 ≥ 90px）', st.h > 50 && st.h <= 80, st.h);
   check('C4 数字完整显示（不截断、不超出格子）', st.vals.every(v => !v.overflow && v.inside), st.vals);
-  check('C5 环形 42–46px', st.ringW >= 42 && st.ringW <= 46, st.ringW);
+  check('C5 环形 48–50px（2026-12-17b 放大以容纳百分比）', st.ringW >= 48 && st.ringW <= 50, st.ringW);
+  const ringFit = await p.evaluate(() => {
+    const ring = document.getElementById('zoneRing');
+    const acc = document.getElementById('zoneAccuracy');
+    const cs = getComputedStyle(acc);
+    const after = getComputedStyle(ring, '::after');
+    const ringW = ring.getBoundingClientRect().width;
+    const inset = parseFloat(after.top);
+    const range = document.createRange();
+    const rows = [];
+    for (const t of ['0.0%', '59.7%', '100.0%']) {
+      acc.textContent = t;
+      range.selectNodeContents(acc);
+      const r = range.getBoundingClientRect();
+      rows.push({ t, w: +r.width.toFixed(2), hole: +(ringW - 2 * inset).toFixed(2) });
+    }
+    acc.textContent = '75.0%';
+    return { rows, fontSize: cs.fontSize, ls: cs.letterSpacing };
+  });
+  check('C6 环内百分比（0.0% / 59.7% / 100.0%）完整落在白孔内、不被圆环压住', ringFit.rows.every(r => r.w <= r.hole - 4), ringFit);
 
   // ---------- E：面试分区只留总题数 ----------
   const ms = await p.evaluate(async () => {
@@ -184,19 +204,22 @@ const SETUP = async () => {
     await new Promise(r => setTimeout(r, 50));
     const cs = getComputedStyle(el);
     const hl = getComputedStyle(el.querySelector('.q-ai-highlight'));
-    const light = { bg: cs.backgroundColor, img: cs.backgroundImage, border: cs.borderLeftColor, hlBg: hl.backgroundColor, hlImg: hl.backgroundImage };
+    const light = { bg: cs.backgroundColor, img: cs.backgroundImage, borderLeftColor: cs.borderLeftColor, borderLeftW: cs.borderLeftWidth, borderColor: cs.borderTopColor, hlBg: hl.backgroundColor, hlImg: hl.backgroundImage };
     applySkin('dark');
     await new Promise(r => setTimeout(r, 900));
-    const darkBg = getComputedStyle(el).backgroundColor;
+    const dcs = getComputedStyle(el);
+    const darkBg = dcs.backgroundColor;
+    const darkBorder = dcs.borderTopColor;
     applySkin('default');
     await new Promise(r => setTimeout(r, 500));
     el.remove();
-    return { light, darkBg };
+    return { light, darkBg, darkBorder };
   });
   check('H1 AI 简化解析浅色背景 = 纯白（无渐变）', ai.light.bg === 'rgb(255, 255, 255)' && ai.light.img === 'none', ai.light);
-  check('H2 紫色左边框保留（rgb(124, 58, 237)）', ai.light.border === 'rgb(124, 58, 237)', ai.light.border);
+  check('H2 无紫色边框：4px 紫左边框已去掉，改为 1px 中性浅灰描边 rgb(226, 232, 240)',
+    ai.light.borderLeftColor !== 'rgb(124, 58, 237)' && ai.light.borderLeftW === '1px' && ai.light.borderColor === 'rgb(226, 232, 240)', ai.light);
   check('H3 高亮强调样式未被改动（仍有高亮背景）', ai.light.hlImg !== 'none' || ai.light.hlBg !== 'rgba(0, 0, 0, 0)', ai.light);
-  check('H4 暗夜皮肤仍为深底 #1e293b（不被白底覆盖）', ai.darkBg === 'rgb(30, 41, 59)', ai.darkBg);
+  check('H4 暗夜皮肤仍为深底 #1e293b、边框 #334155（不被白底/浅边覆盖）', ai.darkBg === 'rgb(30, 41, 59)' && ai.darkBorder === 'rgb(51, 65, 85)', [ai.darkBg, ai.darkBorder]);
 
   check('Z1 全程无 JS 报错', errs.length === 0, errs.slice(0, 3));
 
