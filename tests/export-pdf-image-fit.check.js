@@ -1,5 +1,13 @@
 /**
- * 回归：「导出 PDF」资料分析题图尺寸统一（2026-12-17 / 17b 竖版统计表可读）
+ * 回归：「导出 PDF」资料分析题图尺寸统一（2026-12-17 / 17b / 17c 双版式盒）
+ *
+ * 17c 用户反馈：「又有些图太大 你能不能合理一些」。
+ * 根因：17b 把主图上限放到 180mm 后，横版统计图 700×409 按原 px 显示成 185×108mm（几乎满版宽），
+ *      591×819 竖表 129.7×180mm 占掉大半页。改为按宽高比分盒（拟合几何均值）：
+ *      · 横版（宽高比 ≥1.5）盒子 140×85mm  → 700×409 = 140×81.8mm（页面宽度的 73%）；
+ *      · 方图/竖表（宽高比 <1.5，JS 打 .pdf-fig-tall）盒子 140×155mm → 590×819 = 111.7×155mm；
+ *      · 选项图仍 ≤30mm；解析公式/小图 ≤70mm 高。
+ *      纸面拟合：主图占版心面积不超过约 1/3 页高，不再出现「一图占满一页」或「表格看不清」。
  *
  * 17b 用户截图反馈：「现在又某些资料图又太小 看不清」。
  * 根因：主图上限 64mm 把竖版统计表（590×819，第 2026 国考地市 115 题）压成 174×242px（46mm 宽），6 列表格看不清。
@@ -15,7 +23,7 @@
  *
  * 断言（真实 2027 四川省考资料分析 15 题，含材料图与图片选项）：
  *   ① 主图与选项图宽高比与 naturalWidth/naturalHeight 一致（误差 ≤2%）；
- *   ② 主图最高 ≤ 180mm（竖版统计表宽度 ≥120mm 可读）；选项图最高 ≤ 30mm；
+ *   ② 横版主图 ≤140mm 宽且 ≤85mm 高；竖版统计表打 .pdf-fig-tall 后 ≤155mm 高且 ≥105mm 宽；选项图 ≤30mm；
  *   ③ 200×201 饼图选项不再按 200px 原尺寸铺开；宽选项图袋在 ≤30mm 内；
  *   ④ 解析里的公式小图未被压扁（比例一致）；
  *   ⑤ 排版页无横向溢出。
@@ -99,10 +107,12 @@ function buildFixture() {
         const b = im.getBoundingClientRect();
         return {
           natW: im.naturalWidth, natH: im.naturalHeight,
+          tallTag: im.classList.contains('pdf-fig-tall'),
           w: b.width, h: b.height,
           ratioDiff: Math.abs((b.width / b.height) - (im.naturalWidth / im.naturalHeight)) / (im.naturalWidth / im.naturalHeight)
         };
       });
+    const tagged = [...document.querySelectorAll('.qbody img.pdf-fig-tall')].length;
     const main = gather('.qbody img').filter(x => x.natW > 150);
     const opts = gather('.opts img');
     const sol = gather('.sol img');
@@ -110,8 +120,12 @@ function buildFixture() {
       nat: x.natW + 'x' + x.natH, w: Math.round(x.w), h: Math.round(x.h),
       mmW: mm(x.w), mmH: mm(x.h), ratioDiff: x.ratioDiff
     }));
+    const land = main.filter(x => x.natW / x.natH >= 1.5);
     return {
-      tall,
+      tall, tagged, landCount: land.length,
+      landMaxWmm: land.length ? Math.max(...land.map(x => mm(x.w))) : 0,
+      landMaxHmm: land.length ? Math.max(...land.map(x => mm(x.h))) : 0,
+      wideTagErr: main.filter(x => (x.natW / x.natH >= 1.5) === x.tallTag).length,
       mainCount: main.length, optCount: opts.length, solCount: sol.length,
       mainMaxHmm: main.length ? Math.max(...main.map(x => mm(x.h))) : 0,
       optMaxHmm: opts.length ? Math.max(...opts.map(x => mm(x.h))) : 0,
@@ -129,10 +143,14 @@ function buildFixture() {
   check('① 找到材料主图与图片选项（真实数据）', r.mainCount >= 2 && r.optCount >= 4, JSON.stringify({ main: r.mainCount, opts: r.optCount, sol: r.solCount }));
   check('① 主图保持原始宽高比（最大偏差 ≤2%）', r.mainMaxRatioDiff <= 0.02, r.mainMaxRatioDiff.toFixed(4) + ' | ' + r.mainSample.join(' ; '));
   check('① 选项图保持原始宽高比（最大偏差 ≤2%）', r.optMaxRatioDiff <= 0.02, r.optMaxRatioDiff.toFixed(4));
-  check('② 主图最高 ≤180mm（防超长图溢出，不再用 64mm 压扁竖表）', r.mainMaxHmm <= 180.2 && r.mainMaxHmm > 20, r.mainMaxHmm.toFixed(1) + 'mm');
-  check('②b 竖版统计表（590×819）等比显示为 ≥120mm 宽且 ≤180mm 高（可读）',
-    r.tall.length === 1 && r.tall[0].ratioDiff <= 0.02 && r.tall[0].mmW >= 120 && r.tall[0].mmH <= 180.2,
+  check('② 横版主图装进 140×85mm 盒（不再按原 px 铺到 185mm 满版）',
+    r.landCount >= 2 && r.landMaxWmm <= 140.2 && r.landMaxHmm <= 85.2,
+    r.landCount + ' 张, max ' + r.landMaxWmm.toFixed(1) + 'x' + r.landMaxHmm.toFixed(1) + 'mm');
+  check('②b 竖版统计表（590×819）等比显示为 105–140mm 宽、≤155mm 高（可读且不占满页）',
+    r.tall.length === 1 && r.tall[0].ratioDiff <= 0.02 && r.tall[0].mmW >= 105 && r.tall[0].mmW <= 140.2 && r.tall[0].mmH <= 155.2,
     JSON.stringify(r.tall));
+  check('②c 方图/竖表已打 .pdf-fig-tall（横版不打），分类与宽高比一致',
+    r.tagged === 1 && r.wideTagErr === 0, 'tagged=' + r.tagged + ' mismatch=' + r.wideTagErr);
   check('② 选项图最高 ≤30mm（旧版 200×201 饼图=53mm、宽图 449×258=119mm）', r.optMaxHmm <= 30.2, r.optMaxHmm.toFixed(1) + 'mm');
   check('③ 200×201 饼图选项已等比缩到 30mm 内（非 200px 原尺寸）',
     r.pies.length > 0 && r.pies.every(s => { const h = +s.split('x')[1]; return Math.abs(h - 113.4) <= 3; }), r.pies.join(','));

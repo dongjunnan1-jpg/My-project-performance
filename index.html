@@ -17794,9 +17794,16 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
    ① 原题 <img> 自带 width="600px"/height="320px" 属性（表现为定宽定高），旧规则只写 height:auto，
       max-height:36mm 只压高度不缩宽度 ⇒ 600×297 被拉成 600×136 比例失真；必须 width:auto+height:auto 才按比例缩放。
    ② .opts 里的图（饼图 200×201、柱状图 449×258）此前无任何约束，按 px 原尺寸铺满 ⇒ 比材料图还大。
-   统一：所有题图 max-width:100% 等比缩放；材料/题干/解析主图只约束极端高度（max-height:180mm），
-   不再用 64mm 小上限把竖版统计表压到 46mm 宽看不清；选项图上限 30mm（2×2 排布不占整页）。 */
-.qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;max-height:180mm;}
+   统一：所有题图 width:auto+height:auto 等比缩放，不再按原 px 铺满整页；改为「版式盒」：
+   · 横版统计图（宽高比 ≥1.5）装进 140mm × 85mm 的盒子（原 700px≈185mm 太满，64mm 又太小）；
+   · 方图/竖版长表（宽高比 <1.5，打印脚本 fitFigures 打 .pdf-fig-tall）装进 140mm × 155mm 盒：
+     590×819 竖表 = 111.7×155mm（可读，又不像 180mm 那样占满整页），621×606 方表 = 140×136.6mm；
+   · 解析里的公式/小图 ≤70mm 高（不放大、不压扁）；选项缩略图仍 ≤30mm。
+   [PDF 2026-12-17c] 用户反馈「又有些图太大，你能不能合理一些」。 */
+.qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;}
+.qbody img{max-width:min(100%,140mm);max-height:85mm;}
+.qbody img.pdf-fig-tall{max-width:min(100%,140mm);max-height:155mm;display:block;margin:1mm auto;}
+.sol img{max-width:min(100%,140mm);max-height:70mm;}
 .opts img{max-height:30mm;}
 .opts p{margin:0;}
 .qbody table,.sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
@@ -17932,7 +17939,22 @@ function balanceEssayColumns(){
   root.classList.remove('pdf-measuring');
   root.classList.add('pdf-balanced');
 }
-function go(){if(fired)return;fired=true;try{balanceEssayColumns();}catch(e){}setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);}
+/* [PDF 2026-12-17c] 题图按长宽比分类：方图/竖版长表（宽高比<1.5）打 .pdf-fig-tall（CSS 给 155mm 高），横版留在 140×85mm 盒里。
+   等图片加载完成（waitImgs）后运行，拿 naturalWidth/naturalHeight；未加载时退回 width/height 属性。 */
+function fitFigures(){
+  try{
+    var im=document.querySelectorAll('.qbody img, .sol img');
+    for(var i=0;i<im.length;i++){
+      var x=im[i];
+      var w=x.naturalWidth||parseInt(x.getAttribute('width'),10)||0;
+      var h=x.naturalHeight||parseInt(x.getAttribute('height'),10)||0;
+      if(!w||!h) continue;
+      var tall=w/h < 1.5;
+      if(tall) x.classList.add('pdf-fig-tall'); else x.classList.remove('pdf-fig-tall');
+    }
+  }catch(e){}
+}
+function go(){if(fired)return;fired=true;try{fitFigures();}catch(e){}try{balanceEssayColumns();}catch(e){}setTimeout(function(){try{window.focus();window.print();}catch(e){}},300);}
 function imgsReady(){var im=document.images||[];for(var i=0;i<im.length;i++){if(!im[i].complete||im[i].naturalWidth===0)return false;}return true;}
 function waitImgs(){var t0=Date.now();(function tick(){if(imgsReady()||Date.now()-t0>2500)return go();setTimeout(tick,120);})();}
 if(document.readyState==='complete')waitImgs();else window.addEventListener('load',waitImgs);
