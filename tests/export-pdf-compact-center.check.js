@@ -3,8 +3,8 @@
  *   ① 排版页整体居中：桌面定宽 820px 居中；窄屏/注入超长串、宽表、宽图也不横向溢出（内容不会跑到左边）；
  *      viewport 加 minimum-scale=1（iOS 预览器不再缩到 1 以下留下右侧空白）。
  *   ② A4 每页题量提升：收紧字号/行距/页边距/解析块与图片高度上限（@page 10mm 9mm 10mm、正文 9pt/1.45、
- *      解析 8.2pt/1.42；2026-12-17 起见 §4.lll 题图统一 width:auto+height:auto 等比缩放，
- *      主图 max-height 64mm、选项图 max-height 30mm）；30 题样本打印页数 ≤ 12（旧版约 15–16 页）。
+ *      解析 8.2pt/1.42；2026-12-17b 题图统一 width:auto+height:auto 等比缩放，
+ *      主图只限极端高度 max-height 180mm、选项图 max-height 30mm）；30 题样本打印页数 ≤ 13。
  *   ③ 连续导出不再被弹窗拦截：在「生成 PDF」点击同步阶段预开窗口并复用同一窗口，
  *      第二次导出写入同一窗口、不触发下载兜底；popup 被拦时才下载 HTML。
  *
@@ -98,9 +98,9 @@ async function openExport(page) {
   });
   check('① viewport 带 minimum-scale=1（禁止缩到 1 以下留白偏左）', /minimum-scale=1/.test(meta.vp), meta.vp);
   check('② @page 边距收紧为 10mm 9mm 10mm', /@page\s*\{\s*size:\s*A4;\s*margin:\s*10mm 9mm 10mm;/.test(meta.css));
-  check('② 正文 9pt/1.45、解析 8.2pt/1.42、题图统一等比 64mm/选项 30mm',
+  check('② 正文 9pt/1.45、解析 8.2pt/1.42、题图统一等比 180mm/选项 30mm',
     /font-size:9pt;line-height:1\.45/.test(meta.css) && /font-size:8\.2pt;line-height:1\.42/.test(meta.css)
-      && /\.qbody img,\.opts img,\.sol img\{max-width:100%;width:auto;height:auto;max-height:64mm;\}/.test(meta.css)
+      && /\.qbody img,\.opts img,\.sol img\{max-width:100%;width:auto;height:auto;max-height:180mm;\}/.test(meta.css)
       && /\.opts img\{max-height:30mm;\}/.test(meta.css));
 
   // 桌面宽屏：.doc 820 居中
@@ -167,7 +167,7 @@ async function openExport(page) {
     const m = info.match(/Pages:\s+(\d+)/);
     if (m) pages = +m[1];
   } catch (e) {}
-  check('② 30 题 A4 打印页数 ≤ 12 页（旧版约 15–16 页，平均每页 ≥ 2.5 题）', pages > 0 && pages <= 12, 'pages=' + pages + ' avg=' + (pages > 0 ? (30 / pages).toFixed(1) : '?'));
+  check('② 30 题 A4 打印页数 ≤ 13 页（题图放大后，旧版约 15–16 页）', pages > 0 && pages <= 13, 'pages=' + pages + ' avg=' + (pages > 0 ? (30 / pages).toFixed(1) : '?'));
 
   await popup.close();
   await sleep(300);

@@ -17794,8 +17794,9 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
    ① 原题 <img> 自带 width="600px"/height="320px" 属性（表现为定宽定高），旧规则只写 height:auto，
       max-height:36mm 只压高度不缩宽度 ⇒ 600×297 被拉成 600×136 比例失真；必须 width:auto+height:auto 才按比例缩放。
    ② .opts 里的图（饼图 200×201、柱状图 449×258）此前无任何约束，按 px 原尺寸铺满 ⇒ 比材料图还大。
-   统一：所有题图 max-width:100% 等比缩放；材料/题干/解析主图上限 64mm（资料分析统计图可读），选项图上限 30mm（2×2 排布不占整页）。 */
-.qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;max-height:64mm;}
+   统一：所有题图 max-width:100% 等比缩放；材料/题干/解析主图只约束极端高度（max-height:180mm），
+   不再用 64mm 小上限把竖版统计表压到 46mm 宽看不清；选项图上限 30mm（2×2 排布不占整页）。 */
+.qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;max-height:180mm;}
 .opts img{max-height:30mm;}
 .opts p{margin:0;}
 .qbody table,.sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
