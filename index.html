@@ -17790,7 +17790,14 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
 .qbody{margin:0 0 .8mm;max-width:100%;}
 .qbody p{margin:0 0 .6mm;}
 /* 图形题原图限制高度：旧版 62mm 会把一页钉死在一两题；降到 42mm 保住可读性同时明显提升每页题量 */
-.qbody img,.sol img{max-width:100%;height:auto;max-height:36mm;}
+/* [PDF 2026-12-17] 题图统一尺寸（修「有的图很大、有的被压扁」）：
+   ① 原题 <img> 自带 width="600px"/height="320px" 属性（表现为定宽定高），旧规则只写 height:auto，
+      max-height:36mm 只压高度不缩宽度 ⇒ 600×297 被拉成 600×136 比例失真；必须 width:auto+height:auto 才按比例缩放。
+   ② .opts 里的图（饼图 200×201、柱状图 449×258）此前无任何约束，按 px 原尺寸铺满 ⇒ 比材料图还大。
+   统一：所有题图 max-width:100% 等比缩放；材料/题干/解析主图上限 64mm（资料分析统计图可读），选项图上限 30mm（2×2 排布不占整页）。 */
+.qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;max-height:64mm;}
+.opts img{max-height:30mm;}
+.opts p{margin:0;}
 .qbody table,.sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
 .qbody td,.qbody th,.sol td,.sol th{border:1px solid #d1d5db;padding:1px 4px;word-break:break-word;}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:.4mm 5mm;margin:.8mm 0 0;padding:0;list-style:none;}
@@ -17841,7 +17848,7 @@ html.pdf-measuring .eq-grid > tbody > tr > td{display:table-cell !important;widt
 html.pdf-measuring .eq-grid > tbody > tr > td.eq-left{padding-right:4mm !important;border-right:1px dashed #cbd5e1 !important;}
 html.pdf-measuring .eq-grid > tbody > tr > td.eq-right{padding-left:4mm !important;}
 .eq-h{font:700 9pt/1.4 "PingFang SC","Heiti SC",sans-serif;color:#1d4ed8;margin-bottom:.8mm;break-after:avoid;}
-.eq img{max-width:100%;height:auto;max-height:60mm;}
+.eq img{max-width:100%;width:auto;height:auto;max-height:60mm;}
 .eq-mat table,.eq-q table,.eq-ans table,.eq-sol table{max-width:100%;border-collapse:collapse;font-size:8pt;table-layout:auto;}
 .eq-mat td,.eq-q td,.eq-ans td,.eq-sol td,.eq-mat th,.eq-q th,.eq-ans th,.eq-sol th{border:1px solid #d1d5db;padding:1px 4px;word-break:break-word;}
 .doc-end{margin:3mm 0 0;text-align:center;font:8pt/1.4 -apple-system,"PingFang SC",sans-serif;color:#9ca3af;}
