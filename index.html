@@ -4174,7 +4174,16 @@ body.skin-shenburen #examApp .exam-mode-card span { color:#8a7a4a; }
 body:not(.skin-dark):not(.skin-eye) .question { background:#fff !important; }
 .q-answer { color:#15803d !important; background:rgba(74,222,128,0.12) !important; padding:2px 10px !important; border-radius:4px !important; }
 .q-user-answer { color:#dc2626 !important; background:rgba(248,113,113,0.12) !important; padding:2px 10px !important; border-radius:4px !important; }
-.q-solution { background:#f1f5f9 !important; color:#1e293b !important; border-left:4px solid #3b82f6 !important; padding:14px 16px !important; border-radius:8px !important; }
+/* [UI 2026-12-17d] 用户截图反馈：解析面板背景偏蓝 + 左侧蓝色粗边 → 改成与 AI 简化解析面板一致的白底 + 1px #e2e8f0 中性边。 */
+.q-solution { background:#fff !important; color:#1e293b !important; border:1px solid #e2e8f0 !important; padding:14px 16px !important; border-radius:8px !important; }
+/* 考生讨论（粉笔内联样式，三套配色：暖黄 #fff7e6/#ffd591、浅灰 #f6f8fa/#d0d7de、近白 #fbfcfd/#e8eaed）
+   统一为白底 + #e2e8f0 边；只覆盖背景与边框，评论正文/点赞/用户名颜色保持原样。
+   用属性选择器命中行内样式（!important 可压过非 important 的行内声明）；暗夜皮肤不参与，避免深色底上出现白卡。 */
+body:not(.skin-dark) .q-solution div[style*="background:#fff7e6"],
+body:not(.skin-dark) .q-solution div[style*="background:#f6f8fa"],
+body:not(.skin-dark) .q-solution div[style*="background:#fbfcfd"],
+body:not(.skin-dark) .q-solution div[style*="background:#fbfc"],
+body:not(.skin-dark) .q-solution div[style*="background:#fbf;"] { background:#fff !important; border-color:#e2e8f0 !important; }
 .q-solution strong { color:#2563eb !important; }
 .q-options .option.selected-correct { background:rgba(74,222,128,0.15) !important; border-color:#4ade80 !important; color:#16a34a !important; }
 .q-options .option.selected-wrong { background:rgba(248,113,113,0.15) !important; border-color:#f87171 !important; color:#dc2626 !important; }
@@ -4185,7 +4194,7 @@ body:not(.skin-dark):not(.skin-eye) .question { background:#fff !important; }
 /* 申步伦黄：保持暖色背景并加深正文对比度 */
 body.skin-shenburen .question { background:#fef9e7 !important; }
 body.skin-shenburen .q-content, body.skin-shenburen .q-title { color:#1a1a2e !important; }
-body.skin-shenburen .q-solution { background:#fdf6e3 !important; color:#1a1a2e !important; border-left-color:#d4a820 !important; }
+body.skin-shenburen .q-solution { background:#fdf6e3 !important; color:#1a1a2e !important; border-color:#e2e8f0 !important; }
 body.skin-shenburen .mian-shi-answer > div { background:#fef9e7 !important; color:#1a1a2e !important; }
 
 /* ====== 题目心得（多条，只增不删） ====== */
