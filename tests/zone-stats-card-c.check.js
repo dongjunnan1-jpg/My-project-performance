@@ -257,11 +257,13 @@ const SETUP = async () => {
   await p2.evaluate(SETUP);
   const d = await p2.evaluate(() => {
     const r = document.getElementById('zoneStats').getBoundingClientRect();
-    const h = document.getElementById('zoneStats').getBoundingClientRect();
+    const c = document.querySelector('.container').getBoundingClientRect();
     const vw = window.innerWidth;
-    return { w: Math.round(r.width), left: Math.round(r.left), right: Math.round(vw - r.right), h: Math.round(h.height) };
+    return { w: Math.round(r.width), left: Math.round(r.left), right: Math.round(vw - r.right), cw: Math.round(c.width), cleft: Math.round(c.left), cright: Math.round(vw - c.right), h: Math.round(r.height) };
   });
-  check('D1 桌面宽 1280：卡片限宽 640 且水平居中', d.w <= 642 && d.w >= 600 && Math.abs(d.left - d.right) <= 2, d);
+  /* [UI 2026-12-17e] 用户反馈桌面「不和谐」：旧 640px 限宽孤岛已撤，改为与内容列同宽、左右边对齐 */
+  check('D1 桌面宽 1280：统计卡与内容列同宽（1080）左右对齐，不再缩成 640 孤岛',
+    d.w === 1080 && d.w === d.cw && Math.abs(d.left - d.cleft) <= 1 && Math.abs(d.right - d.cright) <= 1, d);
   check('D2 桌面单行高度紧凑（≤ 84px）', d.h <= 84, d);
   check('Z2 桌面无 JS 报错', errs2.length === 0, errs2.slice(0, 2));
   await ctx2.close();

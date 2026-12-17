@@ -5175,6 +5175,189 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
   text-align: center !important;
   text-shadow: none !important;
 }
+/* ===== [UI 2026-12-17e] 平板 / 桌面统一布局（≥700px；手机 <700px 完全不动） =====
+   用户反馈（桌面截图）：顶栏被旧规则撕成两块 700px 窄卡上下堆叠、左右大片空白；
+   分区统计 640px 浮在中间像孤岛；分区标签/模块/上传/控制栏/筛选栏全部拉满整屏宽，
+   按钮被拉成超长条，整体节奏不统一；iPad 竖屏 744~834px 还混入手机端堆叠样式。
+   按 Apple UI 布局规范（内容列、8pt 节奏、对齐边、等宽网格、组间 12/16/24）统一：
+     ① #mainContent 24/20 边距 + .container 限宽 1080 居中，所有区块共用同一左右边；
+     ② 顶栏收紧成 161px 横幅：标题 34px 左对齐，两张状态卡并排等宽（去掉 700px 固定宽）；
+     ③ 分区标签 7 等分网格、同高 64px；统计卡与内容同宽；模块按钮等宽弹性列（上限 240 居中）；
+     ④ 上传区 4 等分；控制栏搜索 48px / 按钮 3 列 48px；筛选栏统一 46px 高、10px 圆角；
+     ⑤ 700~900px 平板收紧状态卡内距与字号，700~725px 模块字号 11.5px 防止孤字换行；
+     ⑥ 700~1159px 左上固定菜单键会压住标题 → h1 左内距 38px 避让。
+   手机端（<700px）零改动：原手机断点、字号、堆叠尺寸与截图基线保持不变。 */
+
+@media (min-width: 700px) {
+  #mainContent { padding: 0 20px 28px !important; }
+  .container { width: 100% !important; max-width: 1080px !important; margin-left: auto !important; margin-right: auto !important; }
+
+  /* 顶栏：紧凑横幅，标题左对齐，两张状态卡两列等宽 */
+  .header { padding: 20px 24px 22px !important; border-radius: 16px !important; margin-bottom: 16px !important; text-align: left !important; }
+  .header h1 { font-size: 34px !important; line-height: 1.2 !important; text-align: left !important; margin: 0 0 14px !important; padding-right: 100px !important; }
+  .header-controls { top: 16px !important; right: 16px !important; }
+  .header-pp {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    width: 100% !important;
+    margin: 0 !important;
+    align-items: stretch !important;
+  }
+  .header-pp .pp-card,
+  .header-pp .pp-card:first-child,
+  .header-pp .pp-card:last-child,
+  .mobile-mode .header-pp .pp-card {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 4px 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 64px !important;
+    margin: 0 !important;
+    padding: 12px 16px !important;
+    border-radius: 12px !important;
+    box-sizing: border-box !important;
+    text-align: center !important;
+    font-size: 13px !important;
+  }
+  .header-pp .pp-card > span { margin: 0 !important; text-align: center !important; }
+  .header-pp .pp-card:last-child .pp-label { display: inline-flex !important; align-items: center !important; }
+  #progressPanel #dailyCount, #progressPanel #examCountdown { font-size: 22px !important; }
+  #progressPanel .pp-label, #progressPanel #dailyStatus { font-size: 14px !important; }
+  #progressPanel #dailyStatus.daily-boost { flex-basis: 100% !important; }
+
+  /* 分区标签：7 等分网格，同宽同高 */
+  .zone-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin: 0 0 12px !important;
+    flex-wrap: nowrap !important;
+    overflow: visible !important;
+    justify-content: stretch !important;
+  }
+  body #zoneTabs .zone-tab,
+  body.pc-mode.pc-touch #zoneTabs .zone-tab {
+    flex: none !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: 64px !important;
+    min-height: 64px !important;
+    padding: 10px 6px !important;
+    border-radius: 12px !important;
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+    transform: none !important;
+    box-sizing: border-box !important;
+  }
+  body #zoneTabs .zone-tab .z-count { font-size: 11.5px !important; margin-top: 0 !important; }
+
+  /* 统计卡：与内容同宽，不再浮成孤岛 */
+  .zone-stats {
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 0 12px !important;
+    padding: 10px 16px !important;
+    border-radius: 12px !important;
+  }
+  .zone-stats .zs-v { font-size: 20px !important; }
+
+  /* 子模块：等宽弹性列（最多 240px，少项时居中不拉满） */
+  .module-bar {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    margin: 0 0 12px !important;
+  }
+  .module-bar .module-btn {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: 240px !important;
+    min-height: 56px !important;
+    height: auto !important;
+    padding: 8px 8px !important;
+    border-radius: 12px !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 2px !important;
+    white-space: normal !important;
+    box-sizing: border-box !important;
+  }
+  .module-bar .module-btn .count { font-size: 11px !important; }
+
+  /* 上传区：四列等宽，统一 12px 内边距与圆角 */
+  .upload-zone {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    width: 100% !important;
+    padding: 12px !important;
+    margin: 0 0 12px !important;
+    border-radius: 12px !important;
+    box-sizing: border-box !important;
+  }
+  .upload-zone select,
+  .upload-zone input,
+  .upload-zone button {
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    font-size: 13px !important;
+    border-radius: 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 控制栏与筛选栏：圆角/间距/高度口径统一 */
+  #controls { padding: 12px 14px !important; border-radius: 12px !important; margin-bottom: 12px !important; }
+  #controls .search-row .search-box { height: 48px !important; min-height: 48px !important; font-size: 13px !important; border-radius: 10px !important; }
+  #controls .controls-grid .btn { height: 48px !important; min-height: 48px !important; font-size: 13px !important; border-radius: 10px !important; }
+  .filter-bar { border-radius: 12px !important; margin-bottom: 14px !important; }
+  body:not(.essay-zone) .filter-bar select,
+  body:not(.essay-zone) .filter-bar input#sourceFilter,
+  body:not(.essay-zone) .filter-bar .sf-multi-btn,
+  body:not(.essay-zone) .filter-bar button[onclick*="clearFilters"] {
+    height: 46px !important; min-height: 46px !important; font-size: 13px !important; border-radius: 10px !important;
+  }
+}
+
+/* 平板/窄桌：左上悬浮菜单键会盖住标题，标题向右让出热区；状态卡收紧内距防止换行凌乱 */
+@media (min-width: 700px) and (max-width: 1159px) {
+  .header h1 { padding-left: 38px !important; }
+}
+@media (min-width: 700px) and (max-width: 900px) {
+  .header-pp .pp-card,
+  .header-pp .pp-card:first-child,
+  .header-pp .pp-card:last-child,
+  .mobile-mode .header-pp .pp-card { padding: 10px 8px !important; gap: 3px 5px !important; }
+  #progressPanel .pp-label { font-size: 13px !important; }
+  #progressPanel .pp-goal-input { width: 52px !important; padding: 4px 4px !important; font-size: 12px !important; }
+  #progressPanel .pp-date-input { width: 112px !important; padding: 4px 4px !important; font-size: 12px !important; }
+  #progressPanel .pp-mini-btn { padding: 4px 7px !important; font-size: 11px !important; }
+  .module-bar .module-btn { font-size: 12px !important; padding: 8px 2px !important; letter-spacing: -.2px !important; }
+}
+@media (min-width: 700px) and (max-width: 725px) {
+  .module-bar .module-btn { font-size: 11.5px !important; }
+}
+
 </style>
 </head>
 <body class="pc-mode">
