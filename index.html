@@ -5181,20 +5181,20 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
    按钮被拉成超长条，整体节奏不统一；iPad 竖屏 744~834px 还混入手机端堆叠样式。
    按 Apple UI 布局规范（内容列、8pt 节奏、对齐边、等宽网格、组间 12/16/24）统一：
      ① #mainContent 24/20 边距 + .container 限宽 1080 居中，所有区块共用同一左右边；
-     ② 顶栏收紧成 161px 横幅：标题 34px 左对齐，两张状态卡并排等宽（去掉 700px 固定宽）；
+     ② 顶栏收紧成 161px 横幅：标题 34px 保持原设计居中（2026-12-17f 用户纠正：不得改左对齐），两张状态卡并排等宽（去掉 700px 固定宽）；
      ③ 分区标签 7 等分网格、同高 64px；统计卡与内容同宽；模块按钮等宽弹性列（上限 240 居中）；
      ④ 上传区 4 等分；控制栏搜索 48px / 按钮 3 列 48px；筛选栏统一 46px 高、10px 圆角；
      ⑤ 700~900px 平板收紧状态卡内距与字号，700~725px 模块字号 11.5px 防止孤字换行；
-     ⑥ 700~1159px 左上固定菜单键会压住标题 → h1 左内距 38px 避让。
+     ⑥ 标题居中后自然避开左上悬浮菜单键，不再加左内距偏移。
    手机端（<700px）零改动：原手机断点、字号、堆叠尺寸与截图基线保持不变。 */
 
 @media (min-width: 700px) {
   #mainContent { padding: 0 20px 28px !important; }
   .container { width: 100% !important; max-width: 1080px !important; margin-left: auto !important; margin-right: auto !important; }
 
-  /* 顶栏：紧凑横幅，标题左对齐，两张状态卡两列等宽 */
+  /* 顶栏：紧凑横幅，标题保持原设计居中，两张状态卡两列等宽 */
   .header { padding: 20px 24px 22px !important; border-radius: 16px !important; margin-bottom: 16px !important; text-align: left !important; }
-  .header h1 { font-size: 34px !important; line-height: 1.2 !important; text-align: left !important; margin: 0 0 14px !important; padding-right: 100px !important; }
+  .header h1 { font-size: 34px !important; line-height: 1.2 !important; text-align: center !important; margin: 0 0 14px !important; padding: 0 !important; }
   .header-controls { top: 16px !important; right: 16px !important; }
   .header-pp {
     display: grid !important;
@@ -5339,10 +5339,7 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
   }
 }
 
-/* 平板/窄桌：左上悬浮菜单键会盖住标题，标题向右让出热区；状态卡收紧内距防止换行凌乱 */
-@media (min-width: 700px) and (max-width: 1159px) {
-  .header h1 { padding-left: 38px !important; }
-}
+/* 平板/窄桌：状态卡收紧内距防止换行凌乱（标题已居中，不受左上悬浮菜单键影响） */
 @media (min-width: 700px) and (max-width: 900px) {
   .header-pp .pp-card,
   .header-pp .pp-card:first-child,

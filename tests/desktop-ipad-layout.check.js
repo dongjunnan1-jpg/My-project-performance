@@ -75,7 +75,10 @@ const measure = () => {
   const stats = q('#zoneStats');
   const drawer = q('#drawerToggle');
   const drawerBox = drawer && getComputedStyle(drawer).display !== 'none' ? box(drawer) : null;
-  const h1TextLeft = h1.getBoundingClientRect().left + parseFloat(h1cs.paddingLeft || '0');
+  const h1TextRange = document.createRange(); h1TextRange.selectNodeContents(h1);
+  const h1TextRect = h1TextRange.getBoundingClientRect();
+  const h1TextLeft = h1TextRect.left;
+  const h1TextCenter = h1TextRect.left + h1TextRect.width / 2;
   const ns = c => getComputedStyle(c).backgroundColor;
   return {
     body: document.body.className,
@@ -83,7 +86,7 @@ const measure = () => {
     scrollW: document.documentElement.scrollWidth,
     container: box(container),
     header: box(header),
-    h1: Object.assign(box(h1), { fs: h1cs.fontSize, align: h1cs.textAlign, textLeft: Math.round(h1TextLeft) }),
+    h1: Object.assign(box(h1), { fs: h1cs.fontSize, align: h1cs.textAlign, textLeft: Math.round(h1TextLeft), textCenter: Math.round(h1TextCenter) }),
     drawer: drawerBox,
     ppCards,
     tabs, mods, ups,
@@ -131,9 +134,11 @@ const oneRow = boxes => boxes.every(b => Math.abs(b.y - boxes[0].y) <= 1);
       Math.abs(m.ppCards[0].h - m.ppCards[1].h) <= 1 &&
       m.ppCards.every(c => c.w >= 280 && c.w <= 520 && c.w !== 700), m.ppCards);
 
-    const textLeft = m.h1.textLeft;
-    check(`${w}px 标题未被左上菜单键遮挡`,
-      !m.drawer || textLeft >= m.drawer.right + 4, { textLeft, drawer: m.drawer });
+    check(`${w}px 标题 Helium 保持居中（文字中心 = 容器中心）且未被左上菜单键遮挡`,
+      m.h1.align === 'center' &&
+      Math.abs(m.h1.textCenter - (m.container.x + m.container.w / 2)) <= 2 &&
+      (!m.drawer || m.h1.textLeft >= m.drawer.right + 4),
+      { align: m.h1.align, textCenter: m.h1.textCenter, containerCenter: m.container.x + m.container.w / 2, textLeft: m.h1.textLeft, drawer: m.drawer });
 
     check(`${w}px 7 个分区标签同排、等宽、等高 64px`,
       m.tabs.length === 7 && oneRow(m.tabs) && eqWithin(m.tabs.map(t => t.w), 2) &&
