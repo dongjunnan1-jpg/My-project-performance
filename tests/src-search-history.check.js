@@ -108,11 +108,15 @@ function buildFixture() {
   check('① 首次打开：无历史时历史区不显示', st.open && !st.histOn && st.chips.length === 0, JSON.stringify(st.chips));
   check('①b 搜索框 Apple 风格：圆角胶囊 + 左侧放大镜 SVG', st.ico === 1 && parseFloat(st.radius) >= 10, 'radius=' + st.radius + ' ico=' + st.ico);
 
-  // ② 输入有命中的关键词并停顿 → 记录为历史；但输入期间历史区收起
+  // ② 输入有命中的关键词：输入期间历史区收起；仅停顿不落库（[FIX 2026-12-18c] 防前缀污染）
   await typeKw('四川');
   st = await state();
   check('② 命中关键词 1 个：搜索框有结果且输入时不显示历史', st.rows > 0 && !st.histOn, 'rows=' + st.rows);
-  check('②b 停顿后写入 localStorage（最近在前）', st.stored === '["四川"]', st.stored);
+  check('②b 仅停顿未确认时不落库（未输完的前缀不会进历史）', st.stored === null, String(st.stored));
+  await p.keyboard.press('Enter');
+  await sleep(250);
+  st = await state();
+  check('②c 回车确认后写入 localStorage（最近在前）', st.stored === '["四川"]', st.stored);
 
   // ③ 关闭重开：搜索框清空，历史胶囊出现（标题「最近搜索」+ 清除按钮 + 时钟图标胶囊）
   await closePanel();

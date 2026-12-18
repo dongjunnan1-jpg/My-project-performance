@@ -1346,7 +1346,7 @@ body.skin-dark .qf-panel .qf-note { color: #fdba74; background: rgba(251,146,60,
    自动放大整页（user-scalable=no 在 iOS 10+ 被忽略），放大后面板被顶出可视区，
    表现就是「点搜索框没反应 / 点不了」。桌面端保持 13px。 */
 @media (max-width: 768px) {
-  .qf-panel .qf-shead input { font-size: 16px; height: 38px; line-height: 38px; }
+  .qf-panel .qf-shead input { font-size: 16px; height: 40px; line-height: 38px; }
 }
 .qf-panel .qf-smt { padding: 6px 10px 3px; font-size: 11px; color: var(--text-muted, #5a6b80); }
 .qf-panel .qf-name { flex: 1 1 auto; min-width: 0; }
@@ -1418,12 +1418,18 @@ body.skin-dark .qf-panel .qf-shead input { background: #141b28;
   width: 16px; height: 16px; color: #86868b; pointer-events: none;
 }
 #qfSourcePanel .qf-shead input {
-  height: 38px; line-height: 36px; padding: 0 12px 0 33px;
+  height: 40px; line-height: 38px; padding: 0 12px 0 34px;
   font: 13.5px/36px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
   color: #1d1d1f; background: rgba(118, 118, 128, .12);
   border: 1px solid transparent; border-radius: 11px;
   transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
   -webkit-appearance: none; appearance: none;
+}
+/* [FIX 2026-12-18c] iOS 聚焦放大防护：手机端字号必须 ≥16px。
+   上面的 .qf-panel .qf-shead input 媒体规则(0,2,1)盖不过本段 #qfSourcePanel 规则(1,2,1)，
+   实测手机端仍是 13.5px（source-paginate ⑫ 失败），这里用同权重选择器补一条。 */
+@media (max-width: 768px) {
+  #qfSourcePanel .qf-shead input { font-size: 16px; }
 }
 #qfSourcePanel .qf-shead input::placeholder { color: #86868b; }
 #qfSourcePanel .qf-shead input:focus {
@@ -1440,22 +1446,23 @@ body.skin-dark .qf-panel .qf-shead input { background: #141b28;
   font: 11px/1.4 -apple-system, "PingFang SC", sans-serif;
   color: #86868b; letter-spacing: .2px;
 }
-#qfSourcePanel .qf-shchips { display: flex; flex-wrap: wrap; gap: 6px; }
+#qfSourcePanel .qf-shchips { display: flex; flex-wrap: wrap; gap: 8px; }
 #qfSourcePanel .qf-shchip {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-  height: 28px; padding: 0 11px 0 8px; box-sizing: border-box;
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%;
+  height: 36px; padding: 0 12px 0 9px; box-sizing: border-box;
   font: 12.5px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
   color: #1d1d1f; background: rgba(118, 118, 128, .10);
-  border: 1px solid rgba(60, 60, 67, .08); border-radius: 14px;
+  border: 1px solid rgba(60, 60, 67, .08); border-radius: 18px;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: background-color .15s ease, transform .1s ease;
 }
-#qfSourcePanel .qf-shchip svg { flex: 0 0 auto; width: 13px; height: 13px; color: #86868b; }
+#qfSourcePanel .qf-shchip svg { flex: 0 0 auto; width: 14px; height: 14px; color: #86868b; }
 #qfSourcePanel .qf-shchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #qfSourcePanel .qf-shchip:hover { background: rgba(118, 118, 128, .17); }
 #qfSourcePanel .qf-shchip:active { transform: scale(.97); background: rgba(118, 118, 128, .24); }
 #qfSourcePanel .qf-shclear {
-  flex: 0 0 auto; padding: 2px 2px 2px 8px; border: 0; background: transparent;
+  flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 32px;
+  padding: 0 8px 0 10px; border: 0; background: transparent;
   font: 12px/1.4 -apple-system, "PingFang SC", sans-serif; color: #0071e3;
   cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
@@ -1477,6 +1484,31 @@ body.skin-dark #qfSourcePanel .qf-shchip {
 body.skin-dark #qfSourcePanel .qf-shchip svg { color: #98989d; }
 body.skin-dark #qfSourcePanel .qf-shchip:hover { background: rgba(118, 118, 128, .32); }
 body.skin-dark #qfSourcePanel .qf-shclear { color: #2997ff; }
+
+/* ===== [FIX 2026-12-18b] 多选面板底部「完成」条（年份 / 地区 / 来源） =====
+   评审结论：单选面板头部有「关闭」，多选面板没有，手机又没有 Esc，
+   原先多选面板只剩「再点原来那格」一条收起路径。补一个显式收起入口（36px 高），
+   点它只收起面板、不改任何筛选值（多选是即时生效的，没有暂存态）。 */
+.qf-panel .qf-foot {
+  position: sticky; bottom: -6px; z-index: 2;
+  margin: 6px -6px -6px; padding: 6px;
+  background: var(--surface, #fff); border-top: 1px solid var(--border, #dbe7f5);
+  border-radius: 0 0 9px 9px;
+}
+#qfSourcePanel .qf-foot {
+  position: static; flex: 0 0 auto; margin: 0; padding: 6px 0 0;
+  border-top-color: var(--light, #eef2f7);
+}
+.qf-panel .qf-done {
+  display: block; width: 100%; height: 36px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--main, #5b9bd5); color: #fff;
+  font-family: inherit; font-size: 13px; font-weight: 600; line-height: 36px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.qf-panel .qf-done:active { opacity: .82; }
+body.skin-dark .qf-panel .qf-foot {
+  background: var(--surface, #1c2333); border-top-color: var(--border, #52627a);
+}
 
 /* ===== [FIX 20260930] 排序 + 正确率区间 多选下拉面板 ===== */
 #sortFilter { display: none !important; }   /* 原下拉隐藏，由自定义面板接管 */
@@ -1536,6 +1568,23 @@ body.skin-dark .sf-opt { color: var(--text, #e6edf5); }
 }
 body.skin-dark .sf-opt.selected { background: rgba(91,155,213,.22); color: var(--text, #e6edf5); }
 body.skin-dark .sf-group-title { color: var(--text-muted, #a0aec0); }
+/* [FIX 2026-12-18b] 排序面板选完不自动收起（排序与区间可连续设置），底部补「完成」显式收起 */
+.sf-multi-foot {
+  position: sticky; bottom: -6px; z-index: 2;
+  margin: 6px -6px -6px; padding: 6px;
+  background: var(--surface, #fff); border-top: 1px solid var(--border, #dbe7f5);
+  border-radius: 0 0 9px 9px;
+}
+.sf-multi-done {
+  display: block; width: 100%; height: 36px; padding: 0;
+  border: 0; border-radius: 8px; background: var(--main, #5b9bd5); color: #fff;
+  font-family: inherit; font-size: 13px; font-weight: 600; line-height: 36px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.sf-multi-done:active { opacity: .82; }
+body.skin-dark .sf-multi-foot {
+  background: var(--surface, #1c2333); border-top-color: var(--border, #52627a);
+}
 .essay-topic-buttons { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
 .essay-topic-buttons .module-btn { flex:1; min-width:90px; padding:10px 16px; border:none; border-radius:12px; font-weight:bold; font-size:13px; cursor:pointer; background:#fff; color:var(--deep); box-shadow:0 1px 3px rgba(0,0,0,.06); text-align:center; }
 .essay-topic-buttons .module-btn .count { display:block; font-weight:normal; font-size:11px; color:var(--text-muted); opacity:1; }
@@ -5652,6 +5701,7 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
                 <div class="sf-opt" data-group="range" data-value="range41_60" role="option">顿悟 41-60%</div>
                 <div class="sf-opt" data-group="range" data-value="range61_80" role="option">沉淀 61-80%</div>
                 <div class="sf-opt" data-group="range" data-value="range81_100" role="option">归真 81-100%</div>
+                <div class="sf-multi-foot"><button type="button" class="sf-multi-done" id="sfMultiDone">完成</button></div>
             </div>
         </div> <select id="moduleFilter"><option value="all">全部模块</option></select> <select id="subTypeFilter"><option value="all">全部话题</option></select> <select id="leafTypeFilter"><option value="all">全部细分</option></select> <button class="btn btn-outline" onclick="clearFilters()"><svg class="sf-clear-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.8"/><path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/></svg><span>清除筛选</span></button>
         <!-- [FIX 20261021] 原为 <label>：label 的隐式激活会把整行（「正确率」文字、~、% 及两侧空白）都变成点击热区，
@@ -19984,6 +20034,10 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     panel.setAttribute('aria-multiselectable','true');
     document.body.appendChild(panel);
     qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥：让别家在打开前能关掉我 */
+    /* [FIX 2026-12-18b] 触发器补 ARIA 展开状态（原先只有排序按钮有 aria-expanded） */
+    sel.setAttribute('aria-haspopup', 'listbox');
+    sel.setAttribute('aria-controls', panel.id);
+    sel.setAttribute('aria-expanded', 'false');
 
     var silentUntil = 0;      /* 此时间点之前发生的 scroll / resize 不关闭面板（自己引起的重排） */
     /* 空态文案随分区而变（客观题是「全部省份」、面试是「全部地区」）。
@@ -20058,8 +20112,9 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       var keep = panel.scrollTop;           /* 勾选后重建内容，别把滚动位置弹回顶部 */
       var opts = readOptions();
       var cur = cfg.list() || [];
+      var FOOT = '<div class="qf-foot"><button type="button" class="qf-done" data-act="done">完成</button></div>';
       if(!opts.length){
-        panel.innerHTML = '<div class="qf-empty">当前分区没有可选的项</div>';
+        panel.innerHTML = '<div class="qf-empty">当前分区没有可选的项</div>' + FOOT;
         syncLabel();
         return;
       }
@@ -20097,6 +20152,7 @@ window.qfCloseAllPanels = qfCloseAllPanels;
           + ' aria-selected="' + (on ? 'true' : 'false') + '"'
           + ' data-v="' + escapeHtml(o.v) + '"><span>' + escapeHtml(o.label) + '</span>' + cnt + '</div>';
       }).join('');
+      html += FOOT;   /* [FIX 2026-12-18b] 多选面板底部「完成」：手机没有 Esc 时的显式收起入口 */
       panel.innerHTML = html;
       if(keep) panel.scrollTop = Math.min(keep, Math.max(0, panel.scrollHeight - panel.clientHeight));
       syncLabel();
@@ -20126,11 +20182,15 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       if(r0.bottom < 0 || r0.top > window.innerHeight) return;  /* 控件不在视口就不弹 */
       qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
       panel.classList.add('open');
+      sel.setAttribute('aria-expanded', 'true');
       silentUntil = Date.now() + 400;      /* 打开瞬间可能伴随重排/夹取滚动，别一开就自关 */
       render();
       placePanel();
     }
-    function closePanel(){ panel.classList.remove('open'); }
+    function closePanel(){
+      panel.classList.remove('open');
+      sel.setAttribute('aria-expanded', 'false');
+    }
     function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
 
     /* select 已被 pointer-events:none，点击落在 .filter-bar 上，用坐标判断 */
@@ -20158,6 +20218,7 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       e.preventDefault();
       var act = t.getAttribute('data-act');
       if(act){
+        if(act === 'done'){ closePanel(); return; }   /* 「完成」只收起面板，不改筛选值 */
         if(act === 'qy'){
           /* 快捷区间：3年 / 5年 / 10年。选中的年份集合写回 filterState.year 后
              照常走 render()，所以「手动再增减年份」与快捷按钮互不干扰。 */
@@ -20273,10 +20334,15 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     + '</div>'
     + '<div class="qf-sact" role="group" aria-label="搜索结果批量选择"></div>'
     + '<div class="qf-slist"></div>'
-    + '<div class="qf-spager" role="group" aria-label="来源翻页"></div>';
+    + '<div class="qf-spager" role="group" aria-label="来源翻页"></div>'
+    + '<div class="qf-foot"><button type="button" class="qf-done">完成</button></div>';
   document.body.appendChild(panel);
   window.__srcPickerInstalled = true;   /* 旧版 input/change/keydown 监听器看到它就不再接管 */
   qfRegisterPanel(panel, function(){ closePanel(); });   /* 互斥 */
+  /* [FIX 2026-12-18b] 触发器补 ARIA 展开状态 */
+  input.setAttribute('aria-haspopup', 'listbox');
+  input.setAttribute('aria-controls', 'qfSourcePanel');
+  input.setAttribute('aria-expanded', 'false');
 
   var searchEl = panel.querySelector('.qf-search-input');
   var actEl = panel.querySelector('.qf-sact');
@@ -20336,17 +20402,12 @@ window.qfCloseAllPanels = qfCloseAllPanels;
         }).join('')
       + '</div>';
   }
-  /* 「搜索成功」的判定与落库：输入停顿 500ms 或回车时，只要 collect() 有命中就记一条 */
-  var histTimer = null;
+  /* [FIX 2026-12-18c] 只在「明确确认」时落库：回车 / 点选结果 / 关闭面板（含切换面板、切分区）/ 点历史胶囊。
+     原做法在输入停顿 500ms 后也落库，实测会把没输完的前缀（如「四」）和完成词（「四川」）一起记进历史。 */
   function histCommit(){
-    if(histTimer){ clearTimeout(histTimer); histTimer = null; }
     var k = keyword.trim();
     if(!k) return;
     if(collect().length > 0) histPush(k);
-  }
-  function histSchedule(){
-    if(histTimer) clearTimeout(histTimer);
-    histTimer = setTimeout(function(){ histTimer = null; histCommit(); }, 500);
   }
   /* [FEATURE 2026-11-26b] 分页：来源可能上万，一次只渲染 20 条。
      「全部来源」固定在列表第一行、不参与分页，所以每页恒为 20 个真实来源。 */
@@ -20457,12 +20518,17 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     if(searchEl.value) searchEl.value = '';
     input.value = (typeof srcSelText === 'function') ? srcSelText() : '';   /* 打开时同步摘要 */
     panel.classList.add('open');
+    input.setAttribute('aria-expanded', 'true');
     renderList();
     histRender();
     placePanel();
     listEl.scrollTop = 0;
   }
-  function closePanel(){ histCommit(); panel.classList.remove('open'); }
+  function closePanel(){
+    histCommit();
+    panel.classList.remove('open');
+    input.setAttribute('aria-expanded', 'false');
+  }
   function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
 
   function hitInput(x, y){
@@ -20486,12 +20552,16 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     page = 0;
     histRender();          /* 有关键词即收起历史，清空输入框历史重新出现 */
     renderList();
-    histSchedule();        /* 停顿 500ms 后若命中则记入历史 */
+    /* [FIX 2026-12-18c] 输入过程中不再落库（见 histCommit 注释） */
   });
   searchEl.addEventListener('keydown', function(e){
     if(e.key === 'Enter'){ e.preventDefault(); histCommit(); }
   });
-  panel.addEventListener('click', function(e){ e.stopPropagation(); });
+  panel.addEventListener('click', function(e){
+    e.stopPropagation();
+    var doneBtn = e.target.closest ? e.target.closest('.qf-done') : null;
+    if(doneBtn){ e.preventDefault(); closePanel(); }   /* [FIX 2026-12-18b] 「完成」只收起面板 */
+  });
 
   /* 历史胶囊：点一下把关键词回填搜索框并立即筛选；「清除」清空历史 */
   if(histEl){
@@ -20505,9 +20575,10 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       searchEl.value = k;
       keyword = k;
       page = 0;
+      var hit = collect().length > 0;   /* [FIX 2026-12-18c] 仍命中的词才置顶；0 命中的旧词不因点击被续命 */
       histRender();
       renderList();
-      histPush(k);           /* 重新搜过的词提到最前 */
+      if(hit) histPush(k);
       placePanel();
       try{ searchEl.focus(); }catch(e2){}
     });
@@ -20678,10 +20749,14 @@ window.qfCloseAllPanels = qfCloseAllPanels;
           var inline = '';
           if(id === 'statusFilter' && op.v === 'unanswered' && typeof getClearDefaultStatus === 'function'){
             var ck = (getClearDefaultStatus() === 'unanswered');
+            /* [FIX 2026-12-18e] 勾选框改用 SVG（项目规范：界面图标一律 SVG，不用 ☑/☐ 字符） */
+            var ckIco = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+              + '<rect x="4" y="4" width="16" height="16" rx="3.5"/>'
+              + (ck ? '<path d="M8.2 12.4l2.6 2.6 5-5.2"/>' : '') + '</svg>';
             inline = '<button type="button" class="qf-def-ck' + (ck ? ' on' : '') + (op.count == null ? ' push' : '') + '"'
               + ' data-act="ckdefault" aria-pressed="' + (ck ? 'true' : 'false') + '"'
               + ' title="勾选后，点「清除筛选」只显示未做">'
-              + (ck ? '☑' : '☐') + '<span>默认</span></button>';
+              + ckIco + '<span>默认</span></button>';
           }
           return '<div class="qf-opt' + (on ? ' selected' : '') + '" role="option"'
             + ' aria-selected="' + (on ? 'true' : 'false') + '"'
@@ -20713,10 +20788,18 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       qfCloseOtherPanels(panel);   /* 只允许一个面板展开 */
       render();
       panel.classList.add('open');
+      /* [FIX 2026-12-18b] 触发器补 ARIA 展开状态 */
+      sel.setAttribute('aria-haspopup', 'listbox');
+      sel.setAttribute('aria-controls', panel.id);
+      sel.setAttribute('aria-expanded', 'true');
       o.silentUntil = Date.now() + 400;
       qfPlacePanel(sel, panel);
     }
-    function close(){ panel.classList.remove('open'); }
+    function close(){
+      panel.classList.remove('open');
+      var s0 = selById(id);
+      if(s0) s0.setAttribute('aria-expanded', 'false');
+    }
 
     o.open = open; o.close = close; o.render = render;
     o.pick = pick; o.id = id;
@@ -29911,7 +29994,8 @@ window.mlImport = async function(input){
     RANGE_LABELS_SHORT[d.value] = d.short || d.value;
   });
   // [FIX 20260930] 窄屏（手机端）用短标签，避免文字被截断
-  var SORT_LABELS_SHORT = { 'default':'🔀', 'ratioDesc':'⬆️', 'ratioAsc':'⬇️' };
+  /* [FIX 2026-12-18e] 窄屏短标签改文字（原为 🔀/⬆️/⬇️ emoji 充当图标，违反「界面图标一律 SVG」） */
+  var SORT_LABELS_SHORT = { 'default':'默认', 'ratioDesc':'率高→低', 'ratioAsc':'率低→高' };
 
   /* 重建面板里的区间选项（HTML 静态项只作无脚本兜底）：
      ① 顺序固定为「全部区间 → 各段升序」；② title 挂策略提示，鼠标悬停可看该段的用法。 */
@@ -29933,6 +30017,8 @@ window.mlImport = async function(input){
       // 去掉 label 里的 emoji 前缀，统一成「段名 X-Y%」（题数由 renderRatioRangeOptions 追加）
       addRangeOpt(d.value, String(d.label).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]*/, ''), d.strategy || '');
     });
+    var foot = panel.querySelector('.sf-multi-foot');
+    if(foot) panel.appendChild(foot);   /* [FIX 2026-12-18b] 区间项是 appendChild 追加的，把「完成」条挪回末尾 */
   })();
   // 同步面板选中态 + 按钮摘要文字
   function syncPanel(){
@@ -30068,9 +30154,15 @@ window.mlImport = async function(input){
       try{ renderQuestions(); }catch(e){}
       try{ refreshRatioRangeOptions(); }catch(e){}
       syncPanel();
-      // 单选组：选完即收起面板
-      closePanel();
+      /* [FIX 2026-12-18b] 选完不再自动收起：排序与正确率区间在同一面板，
+         原先每点一项就收起，要同时设两项必须重开一次面板。现在由「完成」/再点按钮/Esc 收起。 */
     });
+  });
+
+  /* [FIX 2026-12-18b] 「完成」：只收起面板，不改筛选值 */
+  var sfDoneBtn = panel.querySelector('.sf-multi-done');
+  if(sfDoneBtn) sfDoneBtn.addEventListener('click', function(ev){
+    ev.preventDefault(); ev.stopPropagation(); closePanel();
   });
 
   // 外部（clearFilters / applyFilterStateToUI / 重置等）改动 filterState 后，刷新面板显示
@@ -30136,6 +30228,13 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
 
   var bar, sentinel, spacer, mask, summaryBtn, toggleBtn, mainEl;
   var docked = false, opened = false, barH = 0, rafId = 0, lastSummaryAt = 0;
+  /* [FIX 2026-12-18d] 吸顶折叠后筛选格是 display:none，面板锚点（select 的 rect）变 0：
+     实测此时开着的面板会被挪到 top=-783/-1049 的屏幕外却仍算 open，展开筛选条后第一次点格子
+     只会把隐藏面板关掉、看起来像「点不动」。所以进入吸顶、以及把展开条收起时，
+     统一收起全部筛选面板（与 switchZone 的 qfCloseAllPanels 同一口径）。 */
+  function closeFilterPanels(){
+    try{ if(typeof qfCloseAllPanels === 'function') qfCloseAllPanels(); }catch(e){}
+  }
   var COLLAPSED_HTML = '筛选<span class="fb-dock-caret">▾</span>';
   var EXPANDED_HTML  = '收起<span class="fb-dock-caret">▴</span>';
 
@@ -30211,6 +30310,7 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
       toggleBtn.innerHTML = opened ? EXPANDED_HTML : COLLAPSED_HTML;
       toggleBtn.setAttribute('aria-expanded', opened ? 'true' : 'false');
     }
+    if(!opened) closeFilterPanels();   /* [FIX 2026-12-18d] 收起后格子不可见，面板一并收起 */
     if(opened) alignWidth(); else refreshSummary();
   }
 
@@ -30221,6 +30321,7 @@ console.log('✅ 增量补丁已加载（判断题 + 素材库 + 区间下拉）
       // 高度必须在「还没 fixed」时量：fixed 之后量到的是折叠态的 52px
       barH = Math.round(bar.getBoundingClientRect().height) + 14;   // + 原 margin-bottom
       document.body.classList.add('fb-docked');
+      closeFilterPanels();   /* [FIX 2026-12-18d] 吸顶折叠隐藏筛选格前，先把开着的面板收起 */
       spacer.style.display = 'block';
       spacer.style.height = barH + 'px';
       opened = false;

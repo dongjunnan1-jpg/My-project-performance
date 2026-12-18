@@ -121,15 +121,31 @@ const clickByBox = async (p, sel) => {
     });
     await sleep(600);
     const st = await p.evaluate(() => ({ sortBy: filterState.sortBy, open: !!document.querySelector('#sfMultiPanel.open') }));
-    check('④ 选「正确率高到低」写入 filterState 并收起面板',
-      st.sortBy === 'ratioDesc' && !st.open, JSON.stringify(st));
+    check('④ 选「正确率高到低」写入 filterState，面板保持打开（可选第二组）',
+      st.sortBy === 'ratioDesc' && st.open, JSON.stringify(st));
+    /* [FIX 2026-12-18b] 选完不再自动收起：可直接再选区间，最后点「完成」收起 */
+    await p.evaluate(() => {
+      const o = document.querySelector('#sfMultiPanel .sf-opt[data-group="range"][data-value="range61_80"]');
+      if (o) o.click();
+    });
+    await sleep(500);
+    const st2 = await p.evaluate(() => ({
+      sortBy: filterState.sortBy, range: filterState.ratioRange,
+      open: !!document.querySelector('#sfMultiPanel.open'),
+      hasDone: !!document.querySelector('#sfMultiPanel .sf-multi-done')
+    }));
+    check('④b 不重开面板即可再选区间（排序 + 区间同时生效，面板仍打开）',
+      st2.sortBy === 'ratioDesc' && st2.range === 'range61_80' && st2.open && st2.hasDone, JSON.stringify(st2));
+    await p.click('#sfMultiDone');
+    await sleep(350);
+    check('④c 点「完成」收起排序面板', await p.evaluate(() => !document.querySelector('#sfMultiPanel.open')));
 
-    // ⑤ 滚动不关闭（2026-12-01 起九个筛选面板都只有再点自己按钮才关）
+    // ⑤ 短滚动（未到吸顶折叠）不关闭（2026-12-18d 起吸顶折叠会统一收起，见 panel-ux-20261218）
     await clickByBox(p, '#sfMultiBtn');
     check('⑤ 重新打开成功', await p.evaluate(() => !!document.querySelector('#sfMultiPanel.open')));
-    await p.evaluate(() => window.scrollBy(0, 300));
+    await p.evaluate(() => window.scrollBy(0, 40));
     await sleep(500);
-    check('⑤ 页面滚动后排序面板不收起', await p.evaluate(() => !!document.querySelector('#sfMultiPanel.open')));
+    check('⑤ 页面短滚动后排序面板不收起', await p.evaluate(() => !!document.querySelector('#sfMultiPanel.open')));
 
     check('⑥ 手机无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
     await p.close();

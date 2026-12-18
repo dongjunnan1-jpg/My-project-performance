@@ -149,11 +149,12 @@ function buildFixture() {
     n = await openCount();
     check('② 点空白处（' + bp.x + ',' + bp.y + '）面板不关闭', n === 1, String(n));
 
-    /* ③ 滚动：不关 */
-    await p.evaluate(() => window.scrollBy(0, 260));
+    /* ③ 短滚动（不触发吸顶折叠）：不关。吸顶折叠会隐藏筛选格、统一收起面板，
+       属 2026-12-18d 的新规则，单独在 tests/panel-ux-20261218.check.js 里验证。 */
+    await p.evaluate(() => window.scrollBy(0, 40));
     await sleep(450);
     n = await openCount();
-    check('③ 滚动页面后面板不关闭', n === 1, String(n));
+    check('③ 短滚动页面后面板不关闭', n === 1, String(n));
     await p.evaluate(() => window.scrollTo(0, 0));
     await sleep(350);
 
