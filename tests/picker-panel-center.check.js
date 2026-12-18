@@ -142,7 +142,10 @@ const selectRect = (p, selId) => p.evaluate(id => {
     check('② 两地面板 left 一致', pg.left === yg.left, pg.left + ' vs ' + yg.left);
     check('② 两面板宽一致', pg.w === yg.w, pg.w + ' vs ' + yg.w);
     check('② 地区面板同样左右对称', Math.abs(pg.padL - pg.padR) <= 1, pg.padL + ' vs ' + pg.padR);
-    check('② 地区面板同样在格子下方展开', pg.top >= prr.bottom, 'panel.top=' + pg.top + ' sel.bottom=' + prr.bottom);
+    /* [2026-12-19b] 下方放不下完整高度且上方空间更大时允许翻到上方；两种落位都不许压住触发格所在行 */
+    const belowOk = pg.top >= prr.bottom;
+    const aboveOk = pg.bottom <= prr.top - 4;
+    check('② 地区面板完整显示且不压触发格（下方或上方皆可）', belowOk || aboveOk, 'top=' + pg.top + ' bottom=' + pg.bottom + ' sel=' + prr.top + '~' + prr.bottom);
     check('② 地区面板没超出屏幕下边', pg.bottom <= pg.vh, pg.bottom + ' / ' + pg.vh);
   }
   check('④ 手机端无 JS 报错', m.errs.length === 0, m.errs.slice(0, 2).join(' ;; '));

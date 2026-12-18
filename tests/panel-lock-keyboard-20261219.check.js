@@ -92,8 +92,8 @@ function buildFixture() {
   await p.evaluate(() => window.scrollTo(0, 400)); await sleep(600);
   await tap('#yearFilter');
   const a0 = await read('qfPanel', 'yearFilter');
-  check('A 手机 390×844 首开年份面板：贴触发格（pT 期望 ' + anchorTop(a0) + '）',
-    a0.open && Math.abs(a0.pT - anchorTop(a0)) <= 1 && a0.pT === a0.tB + 6,
+  check('A 手机 390×844 首开年份面板：按规则贴触发格（pT 期望 ' + anchorTop(a0) + '，下方放不下则翻上方）',
+    a0.open && Math.abs(a0.pT - anchorTop(a0)) <= 1,
     JSON.stringify(a0));
   await p.evaluate(() => window.scrollBy(0, 40)); await sleep(500);
   const a1 = await read('qfPanel', 'yearFilter');
