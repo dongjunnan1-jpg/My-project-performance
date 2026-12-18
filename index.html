@@ -17802,6 +17802,10 @@ body{font-family:"Songti SC","Source Han Serif SC","Noto Serif CJK SC","SimSun",
    [PDF 2026-12-17c] 用户反馈「又有些图太大，你能不能合理一些」。 */
 .qbody img,.opts img,.sol img{max-width:100%;width:auto;height:auto;}
 .qbody img{max-width:min(100%,140mm);max-height:85mm;}
+/* [PDF 2026-12-18] 对齐统一：打印脚本 fitFigures 把大图（max(宽,高)≥150px）打 .pdf-fig，
+   横版图与竖版长表一律 display:block + 左右 auto 居中（与材料/题干左边缘同宽版心内居中同一轴线）；
+   公式小图（tex，<150px）保持内联，不破坏行内公式排版。 */
+.qbody img.pdf-fig,.sol img.pdf-fig{display:block;margin:1mm auto;}
 .qbody img.pdf-fig-tall{max-width:min(100%,140mm);max-height:155mm;display:block;margin:1mm auto;}
 .sol img{max-width:min(100%,140mm);max-height:70mm;}
 .opts img{max-height:30mm;}
@@ -17939,8 +17943,10 @@ function balanceEssayColumns(){
   root.classList.remove('pdf-measuring');
   root.classList.add('pdf-balanced');
 }
-/* [PDF 2026-12-17c] 题图按长宽比分类：方图/竖版长表（宽高比<1.5）打 .pdf-fig-tall（CSS 给 155mm 高），横版留在 140×85mm 盒里。
-   等图片加载完成（waitImgs）后运行，拿 naturalWidth/naturalHeight；未加载时退回 width/height 属性。 */
+/* [PDF 2026-12-17c / 2026-12-18] 题图分类（等 waitImgs 图片就绪后运行，拿 naturalWidth/naturalHeight；未加载时退回 width/height 属性）：
+   · 大图（max(宽,高) ≥150px）打 .pdf-fig → display:block 居中（横版图与竖表同一对齐轴，修「有的左有的在中间」）；
+   · 其中宽高比 <1.5 的方图/竖表再打 .pdf-fig-tall（CSS 给 155mm 高的盒）；横版留在 140×85mm 盒；
+   · <150px 的公式小图（tex）不打，保持内联。 */
 function fitFigures(){
   try{
     var im=document.querySelectorAll('.qbody img, .sol img');
@@ -17949,7 +17955,9 @@ function fitFigures(){
       var w=x.naturalWidth||parseInt(x.getAttribute('width'),10)||0;
       var h=x.naturalHeight||parseInt(x.getAttribute('height'),10)||0;
       if(!w||!h) continue;
-      var tall=w/h < 1.5;
+      var isFig=Math.max(w,h) >= 150;
+      var tall=isFig && w/h < 1.5;
+      if(isFig) x.classList.add('pdf-fig'); else x.classList.remove('pdf-fig');
       if(tall) x.classList.add('pdf-fig-tall'); else x.classList.remove('pdf-fig-tall');
     }
   }catch(e){}

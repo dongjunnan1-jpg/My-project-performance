@@ -26,7 +26,9 @@
  *   ② 横版主图 ≤140mm 宽且 ≤85mm 高；竖版统计表打 .pdf-fig-tall 后 ≤155mm 高且 ≥105mm 宽；选项图 ≤30mm；
  *   ③ 200×201 饼图选项不再按 200px 原尺寸铺开；宽选项图袋在 ≤30mm 内；
  *   ④ 解析里的公式小图未被压扁（比例一致）；
- *   ⑤ 排版页无横向溢出。
+ *   ⑤ 排版页无横向溢出；
+ *   ⑥ [2026-12-18] 对齐统一：所有大图（横版图 + 竖表）display:block 且在版心内水平居中（左右留白差 ≤1.5px），
+ *      小公式图保持内联显示（不破坏行内公式）。
  *
  * 跑法：
  *   NODE_PATH=~/.npm/_npx/411d535eabdf86de/node_modules node tests/export-pdf-image-fit.check.js
@@ -97,7 +99,11 @@ function buildFixture() {
   ]);
   await popup.waitForSelector('.doc', { timeout: 20000 });
   await popup.waitForLoadState('load');
-  await sleep(2500);
+  for (let k = 0; k < 40; k++) {
+    await sleep(400);
+    if (await popup.evaluate(() => [...document.querySelectorAll('.qbody img')].every(i => i.complete && i.naturalWidth > 0)
+      && document.querySelectorAll('.qbody img.pdf-fig').length > 0)) break;
+  }
 
   const r = await popup.evaluate(() => {
     const mm = px => px * 25.4 / 96;
@@ -105,9 +111,14 @@ function buildFixture() {
       .filter(im => im.complete && im.naturalWidth > 0)
       .map(im => {
         const b = im.getBoundingClientRect();
+        const host = im.closest('.qbody, .sol');
+        const hr = host ? host.getBoundingClientRect() : b;
         return {
           natW: im.naturalWidth, natH: im.naturalHeight,
           tallTag: im.classList.contains('pdf-fig-tall'),
+          figTag: im.classList.contains('pdf-fig'),
+          display: getComputedStyle(im).display,
+          gapDiff: Math.abs((b.left - hr.left) - (hr.right - b.right)),
           w: b.width, h: b.height,
           ratioDiff: Math.abs((b.width / b.height) - (im.naturalWidth / im.naturalHeight)) / (im.naturalWidth / im.naturalHeight)
         };
@@ -121,8 +132,14 @@ function buildFixture() {
       mmW: mm(x.w), mmH: mm(x.h), ratioDiff: x.ratioDiff
     }));
     const land = main.filter(x => x.natW / x.natH >= 1.5);
+    const figs = main; // tall 是 main 的重映射副本，两者都来自 .qbody 主图
+    const solInline = sol.filter(x => x.natW < 150);
     return {
       tall, tagged, landCount: land.length,
+      figBlockAll: figs.every(x => x.figTag && x.display === 'block'),
+      figCenterMaxDiff: figs.length ? Math.max(...figs.map(x => x.gapDiff)) : 0,
+      figCount: figs.length,
+      solInlineInline: solInline.length === 0 || solInline.every(x => x.display === 'inline'),
       landMaxWmm: land.length ? Math.max(...land.map(x => mm(x.w))) : 0,
       landMaxHmm: land.length ? Math.max(...land.map(x => mm(x.h))) : 0,
       wideTagErr: main.filter(x => (x.natW / x.natH >= 1.5) === x.tallTag).length,
@@ -159,6 +176,9 @@ function buildFixture() {
   check('④ 解析公式小图未被压扁（比例一致）', r.solCount > 0 && r.solMaxRatioDiff <= 0.02, r.solMaxRatioDiff.toFixed(4));
   check('⑤ A4 排版页无横向溢出', !r.overflow, r.wide + ' vs ' + r.vw);
   check('⑥ 全程无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
+  check('⑦ 所有大图（横版图+竖表）都是 display:block 且带 .pdf-fig', r.figBlockAll, 'figs=' + r.figCount);
+  check('⑦b 所有大图在版心内水平居中（左右留白差 ≤1.5px，消除「有的左有的居中」）', r.figCenterMaxDiff <= 1.5, 'maxDiff=' + r.figCenterMaxDiff.toFixed(2) + 'px');
+  check('⑦c 解析内公式小图仍为内联（未被打成块级）', r.solInlineInline, 'inline=' + r.solInlineInline);
 
   await b.close();
   console.log(fails === 0 ? '\n全部通过' : '\n失败 ' + fails + ' 项');
