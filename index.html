@@ -20012,7 +20012,15 @@ function qfPlacePanel(sel, panel, hHint){
      就沿用旧上限，只重算位置。视口恢复（键盘收起）后自动重算并覆盖，所以不需要额外的
      开关面板重置逻辑，也不会把上次的矮高度带到下次。 */
   var kbShrink = false;
-  if(panel.__qfLockH && vh < panel.__qfLockVh - 40){
+  /* [FIX 2026-12-19] 只在「面板内输入框有焦点（正在打字）+ 视口高度骤降超过 40px」时
+     才认定为软键盘弹出并沿用旧高度上限；其余高度变矮（桌面窗口被拖矮、移动端地址栏
+     长期占位、横竖屏切换后尺寸稳定等）一律刷新锁定值。原实现只比高度差，一旦视口
+     永久变矮 >40px，kbShrink 会一直为真，overflow 时面板被贴到视口底边（vh-12-h）
+     而不再跟随触发格，实测 844→800 时盖住筛选格。 */
+  var ae = document.activeElement;
+  var typingInPanel = !!(ae && panel.contains(ae) &&
+    (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable));
+  if(typingInPanel && panel.__qfLockH && vh < panel.__qfLockVh - 40){
     kbShrink = true;
     /* 下限 240：极端矮视口（横屏 + 键盘）时仍留得住几行，且不会整块溢出屏幕 */
     maxH = Math.min(panel.__qfLockH, Math.max(240, vh - 24));
