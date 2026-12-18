@@ -1405,6 +1405,79 @@ body.skin-dark .qf-panel .qf-shead { background: var(--surface, #1c2333);
 body.skin-dark .qf-panel .qf-shead input { background: #141b28;
   border-color: var(--border, #52627a); color: var(--text, #e6edf5); }
 
+/* ===== [FEATURE 2026-12-18] 来源搜索历史（最近 3 条）+ Apple 风格搜索框 =====
+   用户诉求：「全部来源」里搜索成功的关键词要留历史，最多显示最近 3 次；UI 按苹果风格做。
+   · 结构：搜索框外包一层 .qf-sfield（左侧放大镜 SVG），框下 .qf-shist 为历史胶囊行；
+   · 苹果视觉：浅灰填充胶囊输入框（#767680·12%）、聚焦时白底 + 蓝色柔和光环、
+     历史为圆角胶囊（时钟 SVG + 关键词，单行省略），清除为蓝色文字按钮；
+   · 历史只在「当前没输入关键词」时显示，开始输入即收起，清空输入框又出现；
+   · 深色皮肤同步降级为半透明浅灰 + 白字。 */
+#qfSourcePanel .qf-sfield { position: relative; display: flex; align-items: center; }
+#qfSourcePanel .qf-sfield .qf-sico {
+  position: absolute; left: 10px; top: 50%; margin-top: -8px;
+  width: 16px; height: 16px; color: #86868b; pointer-events: none;
+}
+#qfSourcePanel .qf-shead input {
+  height: 38px; line-height: 36px; padding: 0 12px 0 33px;
+  font: 13.5px/36px -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  color: #1d1d1f; background: rgba(118, 118, 128, .12);
+  border: 1px solid transparent; border-radius: 11px;
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
+  -webkit-appearance: none; appearance: none;
+}
+#qfSourcePanel .qf-shead input::placeholder { color: #86868b; }
+#qfSourcePanel .qf-shead input:focus {
+  background: #fff; border-color: rgba(0, 113, 227, .55);
+  box-shadow: 0 0 0 3.5px rgba(0, 113, 227, .16); outline: none;
+}
+#qfSourcePanel .qf-shist {
+  display: none; flex-direction: column; gap: 6px;
+  padding: 9px 1px 2px;
+}
+#qfSourcePanel .qf-shist.on { display: flex; }
+#qfSourcePanel .qf-shist-t {
+  display: flex; align-items: center; justify-content: space-between;
+  font: 11px/1.4 -apple-system, "PingFang SC", sans-serif;
+  color: #86868b; letter-spacing: .2px;
+}
+#qfSourcePanel .qf-shchips { display: flex; flex-wrap: wrap; gap: 6px; }
+#qfSourcePanel .qf-shchip {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  height: 28px; padding: 0 11px 0 8px; box-sizing: border-box;
+  font: 12.5px/1 -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  color: #1d1d1f; background: rgba(118, 118, 128, .10);
+  border: 1px solid rgba(60, 60, 67, .08); border-radius: 14px;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, transform .1s ease;
+}
+#qfSourcePanel .qf-shchip svg { flex: 0 0 auto; width: 13px; height: 13px; color: #86868b; }
+#qfSourcePanel .qf-shchip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#qfSourcePanel .qf-shchip:hover { background: rgba(118, 118, 128, .17); }
+#qfSourcePanel .qf-shchip:active { transform: scale(.97); background: rgba(118, 118, 128, .24); }
+#qfSourcePanel .qf-shclear {
+  flex: 0 0 auto; padding: 2px 2px 2px 8px; border: 0; background: transparent;
+  font: 12px/1.4 -apple-system, "PingFang SC", sans-serif; color: #0071e3;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+#qfSourcePanel .qf-shclear:active { opacity: .55; }
+body.skin-dark #qfSourcePanel .qf-shead input {
+  background: rgba(118, 118, 128, .24); color: #f5f5f7; border-color: transparent;
+}
+body.skin-dark #qfSourcePanel .qf-shead input::placeholder { color: #98989d; }
+body.skin-dark #qfSourcePanel .qf-shead input:focus {
+  background: #0f1622; border-color: rgba(10, 132, 255, .8);
+  box-shadow: 0 0 0 3.5px rgba(10, 132, 255, .25);
+}
+body.skin-dark #qfSourcePanel .qf-sfield .qf-sico { color: #98989d; }
+body.skin-dark #qfSourcePanel .qf-shist-t { color: #98989d; }
+body.skin-dark #qfSourcePanel .qf-shchip {
+  background: rgba(118, 118, 128, .22); color: #f5f5f7;
+  border-color: rgba(255, 255, 255, .08);
+}
+body.skin-dark #qfSourcePanel .qf-shchip svg { color: #98989d; }
+body.skin-dark #qfSourcePanel .qf-shchip:hover { background: rgba(118, 118, 128, .32); }
+body.skin-dark #qfSourcePanel .qf-shclear { color: #2997ff; }
+
 /* ===== [FIX 20260930] 排序 + 正确率区间 多选下拉面板 ===== */
 #sortFilter { display: none !important; }   /* 原下拉隐藏，由自定义面板接管 */
 .sf-multi { position: relative; display: block; width: 100%; min-width: 0; max-width: 100%; }
@@ -20191,8 +20264,13 @@ window.qfCloseAllPanels = qfCloseAllPanels;
   panel.setAttribute('role', 'listbox');
   panel.setAttribute('aria-label', '来源（可多选，可搜索）');
   panel.setAttribute('aria-multiselectable', 'true');
-  panel.innerHTML = '<div class="qf-shead"><input type="search" class="qf-search-input"'
-    + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源"></div>'
+  panel.innerHTML = '<div class="qf-shead">'
+    + '<div class="qf-sfield">'
+    + '<svg class="qf-sico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.2 4.2"/></svg>'
+    + '<input type="search" class="qf-search-input"'
+    + ' placeholder="搜索来源…" autocomplete="off" spellcheck="false" aria-label="搜索来源" enterkeyhint="search"></div>'
+    + '<div class="qf-shist" role="group" aria-label="最近搜索"></div>'
+    + '</div>'
     + '<div class="qf-sact" role="group" aria-label="搜索结果批量选择"></div>'
     + '<div class="qf-slist"></div>'
     + '<div class="qf-spager" role="group" aria-label="来源翻页"></div>';
@@ -20204,7 +20282,72 @@ window.qfCloseAllPanels = qfCloseAllPanels;
   var actEl = panel.querySelector('.qf-sact');
   var listEl = panel.querySelector('.qf-slist');
   var pagerEl = panel.querySelector('.qf-spager');
+  var histEl = panel.querySelector('.qf-shist');
   var keyword = '';
+
+  /* [FEATURE 2026-12-18] 搜索历史（最近 3 条）：localStorage 单独存，不随「清除筛选」/重置 filterState 清掉。
+     · 只在「搜索成功」（当前关键词命中 ≥1 个有题来源）后记录；重复关键词大小写不敏感去重并提到最前；
+     · 上限 3 条，先进先出；存储异常（隐私模式）静默降级为仅本次会话内存。 */
+  var SRC_HIST_KEY = 'src_search_history_v1';
+  var SRC_HIST_MAX = 3;
+  var memHist = [];
+  function histLoad(){
+    try{
+      var raw = localStorage.getItem(SRC_HIST_KEY);
+      if(raw){
+        var arr = JSON.parse(raw);
+        if(Array.isArray(arr)){
+          return arr.filter(function(x){ return typeof x === 'string' && x.trim(); }).slice(0, SRC_HIST_MAX);
+        }
+      }
+    }catch(e){}
+    return memHist.slice();
+  }
+  function histSave(arr){
+    memHist = arr.slice(0, SRC_HIST_MAX);
+    try{ localStorage.setItem(SRC_HIST_KEY, JSON.stringify(memHist)); }catch(e){}
+  }
+  function histPush(kw){
+    var k = String(kw == null ? '' : kw).trim();
+    if(!k) return;
+    var arr = histLoad().filter(function(x){ return x.toLowerCase() !== k.toLowerCase(); });
+    arr.unshift(k);
+    histSave(arr.slice(0, SRC_HIST_MAX));
+  }
+  function histRender(){
+    if(!histEl) return;
+    var list = histLoad();
+    if(keyword.trim() || !list.length){
+      histEl.classList.remove('on');
+      histEl.innerHTML = '';
+      return;
+    }
+    var ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
+      + 'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+      + '<circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3 1.9"/></svg>';
+    histEl.classList.add('on');
+    histEl.innerHTML = '<div class="qf-shist-t"><span>最近搜索</span>'
+      + '<button type="button" class="qf-shclear" aria-label="清除搜索历史">清除</button></div>'
+      + '<div class="qf-shchips">'
+      + list.map(function(k){
+          return '<button type="button" class="qf-shchip" data-kw="' + escapeHtml(k) + '"'
+            + ' aria-label="搜索 ' + escapeHtml(k) + '">' + ICO
+            + '<span>' + escapeHtml(k) + '</span></button>';
+        }).join('')
+      + '</div>';
+  }
+  /* 「搜索成功」的判定与落库：输入停顿 500ms 或回车时，只要 collect() 有命中就记一条 */
+  var histTimer = null;
+  function histCommit(){
+    if(histTimer){ clearTimeout(histTimer); histTimer = null; }
+    var k = keyword.trim();
+    if(!k) return;
+    if(collect().length > 0) histPush(k);
+  }
+  function histSchedule(){
+    if(histTimer) clearTimeout(histTimer);
+    histTimer = setTimeout(function(){ histTimer = null; histCommit(); }, 500);
+  }
   /* [FEATURE 2026-11-26b] 分页：来源可能上万，一次只渲染 20 条。
      「全部来源」固定在列表第一行、不参与分页，所以每页恒为 20 个真实来源。 */
   var SRC_PAGE_SIZE = 20;   /* 与题目分页的全局 PAGE_SIZE 无关，别混用 */
@@ -20315,10 +20458,11 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     input.value = (typeof srcSelText === 'function') ? srcSelText() : '';   /* 打开时同步摘要 */
     panel.classList.add('open');
     renderList();
+    histRender();
     placePanel();
     listEl.scrollTop = 0;
   }
-  function closePanel(){ panel.classList.remove('open'); }
+  function closePanel(){ histCommit(); panel.classList.remove('open'); }
   function togglePanel(){ panel.classList.contains('open') ? closePanel() : openPanel(); }
 
   function hitInput(x, y){
@@ -20337,8 +20481,37 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     if(e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown'){ e.preventDefault(); openPanel(); }
   });
 
-  searchEl.addEventListener('input', function(){ keyword = searchEl.value || ''; page = 0; renderList(); });
+  searchEl.addEventListener('input', function(){
+    keyword = searchEl.value || '';
+    page = 0;
+    histRender();          /* 有关键词即收起历史，清空输入框历史重新出现 */
+    renderList();
+    histSchedule();        /* 停顿 500ms 后若命中则记入历史 */
+  });
+  searchEl.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); histCommit(); }
+  });
   panel.addEventListener('click', function(e){ e.stopPropagation(); });
+
+  /* 历史胶囊：点一下把关键词回填搜索框并立即筛选；「清除」清空历史 */
+  if(histEl){
+    histEl.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation();
+      var clr = e.target.closest ? e.target.closest('.qf-shclear') : null;
+      if(clr){ histSave([]); histRender(); return; }
+      var chip = e.target.closest ? e.target.closest('.qf-shchip') : null;
+      if(!chip) return;
+      var k = chip.getAttribute('data-kw') || '';
+      searchEl.value = k;
+      keyword = k;
+      page = 0;
+      histRender();
+      renderList();
+      histPush(k);           /* 重新搜过的词提到最前 */
+      placePanel();
+      try{ searchEl.focus(); }catch(e2){}
+    });
+  }
 
   /* 翻页：只重画列表 + 分页条，面板保持打开，列表回到顶部 */
   pagerEl.addEventListener('click', function(e){
@@ -20377,6 +20550,7 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     var t = e.target.closest ? e.target.closest('.qf-opt') : null;
     if(!t) return;
     e.preventDefault(); e.stopPropagation();
+    histCommit();          /* 点选结果前先把当前成功关键词落库 */
     var v = t.getAttribute('data-v') || '';
     /* [FEATURE 2026-12-01] 多选：点「全部来源」= 清空；点来源 = 勾选/取消切换。
        面板保持打开（与年份/地区多选面板同交互），写回后刷新计数与列表。 */
