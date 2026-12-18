@@ -5155,6 +5155,12 @@ body.fb-docked #filterBar {
   box-sizing: border-box;
 }
 body.skin-dark.fb-docked #filterBar { border-bottom-color: rgba(255, 255, 255, .10); }
+/* [FIX 2026-12-19] 落点「让位」态：点置顶/下一页停在第一题上方 12px 时隐藏吸顶折叠条，
+   第一题卡片完整露出；再滚动 >10px 即移除 .fb-away 恢复显示（见 index.html armFilterBarAway） */
+body.fb-docked.fb-away:not(.fb-open) #filterBar {
+  opacity: 0 !important; pointer-events: none !important;
+  transition: opacity .15s ease;
+}
 
 /* [FIX 2026-12-13b] 折叠态的判据挂在 body 上（fb-docked 且 非 fb-open），**不再用条自身的
    .fb-collapsed**：renderModuleBar() 里有一句 legacyFilterBar.className='filter-bar'
@@ -16610,28 +16616,94 @@ function submitMultipleChoice(key){
 
 function goPage(p){ const total=Math.ceil(filteredQuestions.length/PAGE_SIZE); if(p<1||p>total) return; stopSpeaking(); currentPage=p; const rendered=renderQuestions(); if(rendered&&typeof rendered.then==='function') rendered.then(scrollToFirstQuestion); else scrollToFirstQuestion(); }
 
+/* [FIX 2026-12-19] 顶部筛选条吸顶折叠（fixed，高 --fb-collapsed-h 52/56px）会盖住滚动落点：
+   点「置顶 ↑」/「下一页」滚到「题卡上方 12px」后，第一题卡片的标题行（题号 / 正确率 / 来源）
+   正好落在折叠条下面被挡住（用户 2026-12-19 截图 1）。处理：落点保持「题卡上方 12px」不变；
+   若该落点会让筛选条进入吸顶折叠态，则到达后给 body 加 .fb-away 让折叠条让位（隐藏），
+   题卡在 12px 处完整露出（用户期望的截图 2）；用户再滚动离开落点（>10px）立即移除 .fb-away，
+   折叠条照常出现。不改吸顶判定与任何筛选逻辑。 */
+function dockMetrics(){
+  try{
+    var bar = document.getElementById('filterBar');
+    var sentinel = document.getElementById('fbSentinel');
+    if(!bar || !sentinel) return null;
+    var colH = parseFloat(getComputedStyle(bar).getPropertyValue('--fb-collapsed-h'));
+    if(!isFinite(colH) || colH <= 10) return null;
+    var spacer = document.getElementById('fbSpacer');
+    var docked = document.body.classList.contains('fb-docked');
+    var barH = (docked && spacer && spacer.offsetHeight > 0)
+      ? spacer.offsetHeight
+      : (bar.getBoundingClientRect().height + 14);   /* 未吸顶：整条高度 + 原 margin-bottom */
+    if(barH <= colH + 1) return null;                /* 条本身不比折叠条高，无从遮挡 */
+    var sentinelDoc = sentinel.getBoundingClientRect().top + window.pageYOffset;
+    return { colH: Math.round(colH), barH: barH, threshold: sentinelDoc + (barH - colH) };
+  }catch(e){ return null; }
+}
+function willDockAt(targetTop){
+  var m = dockMetrics();
+  return !!m && targetTop > m.threshold + 1;   /* 与 installFilterDock 的吸顶阈值同一口径 */
+}
+var __fbAwayGen = 0;
+function armFilterBarAway(top){
+  var gen = ++__fbAwayGen;
+  var want = Math.round(top);
+  if(!willDockAt(want)){ document.body.classList.remove('fb-away'); return; }
+  var last = null, same = 0;
+  function finish(){
+    if(gen !== __fbAwayGen) return;
+    if(Math.abs(Math.round(window.pageYOffset) - want) > 4) return;   /* 中途被用户接管滚动：不让位 */
+    document.body.classList.add('fb-away');
+    var awayY = Math.round(window.pageYOffset);
+    function onSc(){
+      if(Math.abs(Math.round(window.pageYOffset) - awayY) > 10){
+        document.body.classList.remove('fb-away');
+        window.removeEventListener('scroll', onSc);
+      }
+    }
+    window.addEventListener('scroll', onSc, { passive: true });
+  }
+  function poll(){
+    if(gen !== __fbAwayGen) return;
+    var y = Math.round(window.pageYOffset);
+    if(y === last){ if(++same >= 2){ finish(); return; } } else { same = 0; last = y; }
+    requestAnimationFrame(poll);
+  }
+  requestAnimationFrame(poll);
+}
+function clearFilterBarAway(){
+  __fbAwayGen++;
+  document.body.classList.remove('fb-away');
+}
+function firstQuestionTop(el){
+  return Math.max(0, Math.round(el.getBoundingClientRect().top + window.pageYOffset - 12));
+}
+
 // 翻页后滚动到本页第一道题（而不是页面最顶部），让用户直接看到题目。
 // 用 requestAnimationFrame 等一帧，确保 renderQuestions() 的 DOM 已就绪。
 function scrollToFirstQuestion(){
   requestAnimationFrame(function(){
     const first=document.querySelector('#content .question.visible');
     if(!first) return;
-    const top=first.getBoundingClientRect().top + window.pageYOffset - 12;
-    window.scrollTo(0, Math.max(0, top));
+    var top = firstQuestionTop(first);
+    window.scrollTo(0, top);
+    armFilterBarAway(top);
   });
 }
 
 /* [FEAT 2026-11-26] 右下角「↑」按钮：落点与点「下一页」完全一致（本页第一道题上方 12px），
-   而不是滚到页面最顶端（那样会停在页头/筛选栏，题目要再往下翻）。
+   而不是滚到页面最顶端（那样会停在页头/筛选栏，题目要再往下翻）；若落点处筛选条会吸顶折叠，
+   到达后让折叠条让位（见 armFilterBarAway），第一题完整可见。
    没有可见题目（空列表 / 复盘模式 / 搜索无结果）时退回页面顶部，保证按钮不留死。 */
 function backToFirstQuestion(){
   const first=document.querySelector('#content .question.visible');
   if(!first){
+    clearFilterBarAway();
     try{ window.scrollTo({top:0, behavior:'smooth'}); }catch(e){ window.scrollTo(0,0); }
     return;
   }
-  const top=Math.max(0, first.getBoundingClientRect().top + window.pageYOffset - 12);
+  const top=firstQuestionTop(first);
   try{ window.scrollTo({top:top, behavior:'smooth'}); }catch(e){ window.scrollTo(0, top); }
+  armFilterBarAway(top);
 }
 
 // ============================================================
@@ -17285,8 +17357,9 @@ function highlightChatJumpTarget(key){
   const scrollAndFlash = function(){
     const el = document.getElementById('q-' + key);
     if (!el) return;
-    const top = el.getBoundingClientRect().top + window.pageYOffset - 12;
-    window.scrollTo(0, Math.max(0, top));
+    var top = firstQuestionTop(el);
+    window.scrollTo(0, top);
+    armFilterBarAway(top);   /* [FIX 2026-12-19] 同「置顶 ↑」：落点会吸顶折叠则让折叠条让位 */
     el.classList.add('chat-jump-highlight');
     setTimeout(function(){ el.classList.remove('chat-jump-highlight'); }, 1600);
   };
@@ -20731,11 +20804,11 @@ window.qfCloseAllPanels = qfCloseAllPanels;
         var p = parseOptionText(String(op.textContent || '').trim());
         opts.push({ v: op.value, label: p.label, count: p.count });
       }
-      /* 头部与年份 / 地区面板同构：两个按钮并排（这里一个是「全部XX」、一个是「关闭」），
-         单选面板选中即生效，没有可「撤销」的暂存状态，所以第二个按钮只负责收起面板。 */
+      /* [FIX 2026-12-19f] 统一所有筛选面板的收起方式：头部只放「全部XX」动作按钮；
+         底部统一 .qf-foot > .qf-done「完成」（与年份 / 地区、来源、排序面板同位置、同文案）。
+         原先这里是头部并排「全部XX | 关闭」——同一套面板里既有「关闭」又有「完成」，口径不一。 */
       var html = '<div class="qf-head">'
         + '<button type="button" data-act="all">' + escapeHtml(head) + '</button>'
-        + '<button type="button" data-act="close">关闭</button>'
         + '</div>';
       if(!opts.length){
         html += '<div class="qf-empty">当前筛选下没有可选的项</div>';
@@ -20763,6 +20836,7 @@ window.qfCloseAllPanels = qfCloseAllPanels;
             + ' data-v="' + escapeHtml(op.v) + '"><span>' + escapeHtml(op.label) + '</span>' + cnt + inline + '</div>';
         }).join('');
       }
+      html += '<div class="qf-foot"><button type="button" class="qf-done" data-act="done">完成</button></div>';
       panel.innerHTML = html;
       panel.scrollTop = 0;
     }
@@ -20810,7 +20884,7 @@ window.qfCloseAllPanels = qfCloseAllPanels;
       if(!t) return;
       e.preventDefault();
       var act = t.getAttribute('data-act');
-      if(act === 'close'){ o.close(); return; }
+      if(act === 'close' || act === 'done'){ o.close(); return; }   /* [FIX 2026-12-19f] 「完成」只收起面板，不改筛选值；close 保留兼容 */
       /* [FEATURE 2026-12-03] 行内「默认」勾选框：只切换默认落点并重绘面板，
          不关闭面板、不触发 pick（否则会被当成选中该项，把当前筛选也一起改掉）。 */
       if(act === 'ckdefault'){

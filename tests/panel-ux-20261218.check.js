@@ -224,7 +224,28 @@ function buildFixture() {
   });
   check('⑤ 状态面板「默认」勾选框为 SVG，面板文本无 ☑/☐ 字符',
     st.open && st.hasSvg && st.noGlyph, JSON.stringify(st));
-  await p.keyboard.press('Escape'); await sleep(200);
+
+  /* ⑤b [FIX 2026-12-19f] 单选面板（模块/话题/细分/状态/省份）收起方式统一：
+     头部不再有「关闭」，底部与多选/排序面板同一位置同为「完成」；点它只收起、不改筛选值 */
+  const uni = await p.evaluate(() => {
+    const pn = document.getElementById('statusFilterPanel');
+    const headBtns = [...pn.querySelectorAll('.qf-head button')].map(b => b.textContent.trim());
+    const done = pn.querySelector('.qf-foot .qf-done');
+    const sel = document.getElementById('statusFilter');
+    return { headBtns, hasDone: !!done, doneText: done ? done.textContent.trim() : '',
+      noClose: !headBtns.some(t => /关闭/.test(t)), val: sel.value };
+  });
+  check('⑤b 单选面板头部无「关闭」、底部有「完成」（与年份/来源/排序一致）',
+    uni.noClose && uni.hasDone && uni.doneText === '完成', JSON.stringify(uni));
+  await p.evaluate(() => { const d = document.querySelector('#statusFilterPanel .qf-foot .qf-done'); if (d) d.click(); });
+  await sleep(300);
+  const uni2 = await p.evaluate(() => ({
+    open: !!document.querySelector('#statusFilterPanel.open'),
+    val: document.getElementById('statusFilter').value,
+    aria: document.getElementById('statusFilter').getAttribute('aria-expanded')
+  }));
+  check('⑤c 点单选面板「完成」收起面板，筛选值与 aria-expanded 正确',
+    !uni2.open && uni2.val === uni.val && uni2.aria === 'false', JSON.stringify(uni2));
 
   check('⑥ 全程无 JS 报错', errs.length === 0, errs.slice(0, 3).join(' | '));
 

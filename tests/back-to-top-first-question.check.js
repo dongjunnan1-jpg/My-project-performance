@@ -1,13 +1,14 @@
 /**
  * 回归：右下角「↑」按钮落点 = 点「下一页」的落点 —— 2026-11-26
- *
- * 用户诉求：向下滑出现置顶按钮，点击后应回到「本页第一题」，
- *           位置与点「下一页」后停的位置一致（原来滚到页面最顶端，停在页头/筛选栏）。
+ *      2026-12-19 起：落点处筛选条若吸顶折叠（fixed 高 52/56px），到达后 body 加 .fb-away
+ *      让折叠条隐藏，第一题卡片完整露出（用户图 2）；再滚动 >10px 折叠条恢复显示。
  *
  * 断言：
  *   A. 原行为确实不同：页面顶端(0) ≠ 第一题落点，且第一题落点在下方；
- *   B. 点「↑」后 scrollY ≈ 第一题落点（误差 ≤ 4px）；
- *   C. 点「下一页」后 scrollY 与「↑」落点一致（差 ≤ 4px）；
+ *   B. 点「↑」后 scrollY ≈ 第一题落点（误差 ≤ 4px）；第一题完整露出（视口 top ≈ 12px，
+ *      折叠条 .fb-away 隐藏：opacity 0、pointer-events none，不遮题卡头部）；
+ *   B2. 再滚动 40px：.fb-away 移除，折叠条恢复可见（opacity 1）；
+ *   C. 点「下一页」后 scrollY 与「↑」落点一致（差 ≤ 4px），同样让位；
  *   D. 无可见题目（筛选到 0 题）时点「↑」退回 0，且不报错；
  *   E. 全程无 JS 报错。
  *
@@ -98,28 +99,64 @@ const targetOfFirstQuestion = p => p.evaluate(() => {
   });
   check('A2 滑到底后「↑」按钮可见', visible === true, 'scrollY=' + yBottom);
   check('A3 底部位置与第一题落点不同', yBottom > expectTop + 100, yBottom + ' vs ' + expectTop);
+  /* 吸顶折叠（fb-docked）时文档布局与未吸顶相差数 px（筛选条 fixed + spacer 补位），
+     落点以「停稳在底部、已吸顶」时现量的第一题位置为准 */
+  await sleep(300);
+  const expectTopDock = await targetOfFirstQuestion(p);
+  console.log('  吸顶态第一题落点:', expectTopDock, '（未吸顶端:', expectTop, '）');
 
   // —— B. 点「↑」 ——
   await p.evaluate(() => document.getElementById('backToTop').click());
   const yUp = await settle(p);
-  check('B1 点「↑」后落在第一题位置', Math.abs(yUp - expectTop) <= 4, yUp + ' vs ' + expectTop);
+  await sleep(350);
+  const upState = await p.evaluate(() => {
+    const f = document.querySelector('#content .question.visible');
+    const bar = document.getElementById('filterBar');
+    const cs = getComputedStyle(bar);
+    return { top: Math.round(f.getBoundingClientRect().top),
+      away: document.body.classList.contains('fb-away'),
+      opacity: cs.opacity, pe: cs.pointerEvents };
+  });
+  check('B1 点「↑」后落在第一题位置', Math.abs(yUp - expectTopDock) <= 4, yUp + ' vs ' + expectTopDock);
   check('B2 不再滚到页面最顶端', yUp !== 0, yUp);
+  check('B2a 第一题完整露出：视口 top ≈ 12px（0~18 之间）', upState.top >= 0 && upState.top <= 18, JSON.stringify(upState));
+  check('B2b 落点处折叠条让位：.fb-away 在、opacity 0、不可点（不遮题卡头部）',
+    upState.away && upState.opacity === '0' && upState.pe === 'none', JSON.stringify(upState));
+
+  // B3. 再滚动 40px：让位解除、折叠条恢复
+  await p.evaluate(() => window.scrollBy(0, 40));
+  await sleep(450);
+  const scrolled = await p.evaluate(() => {
+    const bar = document.getElementById('filterBar');
+    const cs = getComputedStyle(bar);
+    return { away: document.body.classList.contains('fb-away'), opacity: cs.opacity, pe: cs.pointerEvents,
+      docked: document.body.classList.contains('fb-docked') };
+  });
+  check('B3 再滚动 40px 后 .fb-away 移除、折叠条恢复显示', !scrolled.away && scrolled.opacity === '1' && scrolled.pe === 'auto' && scrolled.docked, JSON.stringify(scrolled));
 
   // —— C. 点「下一页」的落点 ——
   await p.evaluate(() => goPage(2));
-  await sleep(600);
+  await sleep(800);
   const yNext = await settle(p);
+  await sleep(300);
+  const nextState = await p.evaluate(() => {
+    const f = document.querySelector('#content .question.visible');
+    return { top: Math.round(f.getBoundingClientRect().top), away: document.body.classList.contains('fb-away') };
+  });
   check('C1 「下一页」落点与「↑」落点一致', Math.abs(yNext - yUp) <= 4, yNext + ' vs ' + yUp);
+  check('C1b 「下一页」后第一题同样完整露出（top ≈ 12px、.fb-away 在）',
+    nextState.top >= 0 && nextState.top <= 18 && nextState.away, JSON.stringify(nextState));
 
   // 再回第 1 页复验一次（DOM 重排后仍成立）
   await p.evaluate(() => goPage(1));
-  await sleep(600);
+  await sleep(800);
   await settle(p);
   await p.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await settle(p);
   await p.evaluate(() => document.getElementById('backToTop').click());
   const yUp2 = await settle(p);
-  check('B3 回到第 1 页后再点「↑」仍落在第一题', Math.abs(yUp2 - expectTop) <= 4, yUp2 + ' vs ' + expectTop);
+  await sleep(300);
+  check('B4 回到第 1 页后再点「↑」仍落在第一题', Math.abs(yUp2 - expectTopDock) <= 4, yUp2 + ' vs ' + expectTopDock);
 
   // —— D. 无可见题目时退回顶部 ——
   // 用「只显示错题」把列表清空（该 fixture 一道错题都没做过）
