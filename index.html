@@ -19988,6 +19988,20 @@ function qfPlacePanel(sel, panel, hHint){
   var pw = wide
     ? Math.min(300, Math.max(210, vw - 24))
     : Math.min(340, Math.max(220, vw - 32));
+  /* [FIX 2026-12-20] 键盘弹起时面板不再上提（用户要求）：点开「全部来源」后在搜索框
+     打字，软键盘把 visualViewport 压矮，原先这里会把面板挪到键盘上方，看起来就是
+     面板「自动往上提」。现在改为冻结在键盘弹出前最后一次正常落位（__qfKeepTop/Left），
+     高度沿用锁定上限 __qfLockH；键盘收起后照常按触发格重算。 */
+  var _ae = document.activeElement;
+  var _typing = !!(_ae && panel.contains(_ae) &&
+    (_ae.tagName === 'INPUT' || _ae.tagName === 'TEXTAREA' || _ae.isContentEditable));
+  if(_typing && panel.__qfLockH && vh < panel.__qfLockVh - 40 && panel.__qfKeepTop != null){
+    panel.style.width = pw + 'px';
+    panel.style.maxHeight = panel.__qfLockH + 'px';
+    panel.style.left = panel.__qfKeepLeft + 'px';
+    panel.style.top = panel.__qfKeepTop + 'px';
+    return;
+  }
   panel.style.width = pw + 'px';
   var left;
   if(wide){
@@ -20057,6 +20071,9 @@ function qfPlacePanel(sel, panel, hHint){
   var top = flip ? Math.max(12, r.top - h - 6) : (r.bottom + 6);
   panel.style.left = Math.round(left) + 'px';
   panel.style.top  = Math.round(top) + 'px';
+  /* 记录键盘弹出前最后一次正常落位，供上面冻结分支使用 */
+  panel.__qfKeepTop = Math.round(top);
+  panel.__qfKeepLeft = Math.round(left);
 }
 
 /* ===== [FIX 2026-11-26] 筛选面板互斥：同一时刻只允许一个面板展开 =====
@@ -20768,6 +20785,8 @@ window.qfCloseAllPanels = qfCloseAllPanels;
     if(!panel.classList.contains('open')) return;
     var t = e.target;
     if(t === panel || (t && t.nodeType === 1 && panel.contains(t))) return;
+    /* [FIX 2026-12-20] 搜索框聚焦期间页面若被浏览器带动滚动，面板保持原位不动 */
+    if(typing) return;
     placePanel();
   }, { passive: true, capture: true });
   /* 手机键盘弹起/收起会改 visualViewport 尺寸，重贴一次保证面板不被顶出可视区 */

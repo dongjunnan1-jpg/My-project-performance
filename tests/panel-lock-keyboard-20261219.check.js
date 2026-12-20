@@ -7,8 +7,8 @@
  *   A 全新手机会话（390×844）：打开年份面板贴格子下方；滚动 40px 面板随格子重贴；
  *   B 视口高度 844→800 / 800→760（无输入框聚焦，宽度不变）：再开面板按「翻到格子上方」
  *     公式落位（max(12, tT-h-6)），不贴底；__qfLockVh 同步刷新为新高度；
- *   C 键盘场景：来源面板内搜索框聚焦 + 视口高度 844→560：沿用旧高度上限（不压扁），
- *     位置走贴可视区底边分支；高度恢复 844 后锁定值复位，面板重新贴格子。
+ *   C 键盘场景：来源面板内搜索框聚焦 + 视口高度 844→560：面板冻结在键盘前位置与高度，
+ *     不上提、不贴底（2026-12-20 用户要求）；高度恢复 844 后按格子重算，锁定值复位。
  *
  * 跑法：
  *   NODE_PATH=~/.npm/_npx/411d535eabdf86de/node_modules node tests/panel-lock-keyboard-20261219.check.js
@@ -130,9 +130,10 @@ function buildFixture() {
   await sleep(120);
   await p.setViewportSize({ width: 390, height: 560 }); await sleep(600);
   const c1 = await read('qfSourcePanel', 'sourceFilter');
-  check('C 键盘模拟（聚焦搜索框 + 844→560）：走键盘分支——沿用锁定高度 ' + c0.lockH + '（maxH 不缩）、锁定视口高度保持 844、底边不超视口',
-    c1.open && c1.lockH === c0.lockH && c1.maxH === c0.maxH && c1.lockVh === 844 && c1.pB <= c1.vh - 12 + 1,
-    JSON.stringify({ c0: { lockH: c0.lockH, maxH: c0.maxH, pT: c0.pT, pB: c0.pB }, c1 }));
+  check('C 键盘模拟（聚焦搜索框 + 844→560）：面板冻结在键盘前位置（pT/pB/pH 与 c0 一致）、高度上限不缩（' + c0.maxH + '）、不再上提',
+    c1.open && c1.pT === c0.pT && c1.pB === c0.pB && c1.pH === c0.pH &&
+    c1.lockH === c0.lockH && c1.maxH === c0.maxH && c1.lockVh === 844,
+    JSON.stringify({ c0: { lockH: c0.lockH, maxH: c0.maxH, pT: c0.pT, pB: c0.pB, pH: c0.pH }, c1 }));
   await p.setViewportSize({ width: 390, height: 844 }); await sleep(600);
   const c2 = await read('qfSourcePanel', 'sourceFilter');
   check('C2 高度恢复 844：锁定值刷新回 844，面板回到格子下方（pT 期望 ' + anchorTop(c2) + '）',
