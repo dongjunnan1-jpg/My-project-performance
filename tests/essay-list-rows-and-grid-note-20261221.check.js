@@ -9,9 +9,10 @@
  *     行内完整题卡默认折叠（不可见）。
  *   B 展开/收起：点第一行展开出原完整题卡（.essay-paper + .essay-split + 笔记框），
  *     再点收起；同一时间只展开被点的那一行。
- *   C 我的笔记=方格稿纸：计算样式含两条线性渐变、格子 24px、行高 24px、placeholder「在此书写你的答案…」；
+ *   C 你的作答=方格稿纸：计算样式含两条线性渐变、格子 24px = 字号 = 行高、标签「✏️ 你的作答」、
+ *     data-limit 取自题干字数要求、格子列/行/总格数落在 data-grid-*；placeholder「在此书写你的答案…」；
  *     输入 → 计数「N 字」、essayNotesCache 落值；收起再展开值还在；清除按钮仍在。
- *   D 手机 390：无横向溢出；行内摘要换到第二行（两行截断）；格子放大到 28px、行高 28px。
+ *   D 手机 390：无横向溢出；行内摘要换到第二行（两行截断）；格子 20px = 字号 = 行高。
  *   E 全程无 JS 报错。
  *
  * 跑法：NODE_PATH=~/.npm/_npx/411d535eabdf86de/node_modules node tests/essay-list-rows-and-grid-note-20261221.check.js
@@ -115,11 +116,13 @@ const check = (name, ok, extra) => {
     const cs = getComputedStyle(ta);
     return {
       bgImage: cs.backgroundImage, bgSize: cs.backgroundSize, bgAttach: cs.backgroundAttachment,
-      lineHeight: cs.lineHeight, minH: cs.minHeight, placeholder: ta.getAttribute('placeholder'),
+      lineHeight: cs.lineHeight, fontSize: cs.fontSize, label: ta.closest('.essay-note-box').querySelector('.essay-note-label').textContent.trim(),
+      limit: ta.dataset.limit, cols: +ta.dataset.gridCols, rows: +ta.dataset.gridRows, cells: +ta.dataset.gridCells,
+      placeholder: ta.getAttribute('placeholder'),
       clearBtn: !!document.querySelector('.essay-row[open] .essay-note-clear-btn2')
     };
   });
-  check('C1 笔记框为方格稿纸：两条渐变网格、格子 24px、行高 24px、min-height>=120', !!c && (c.bgImage.match(/linear-gradient/g) || []).length === 2 && c.bgSize === '24px 24px' && c.lineHeight === '24px' && c.bgAttach === 'local' && parseFloat(c.minH) >= 120, JSON.stringify(c));
+  check('C1 你的作答=方格稿纸：两条渐变、格子24px=字号=行高、按题干字数给格、标签「✏️ 你的作答」', !!c && (c.bgImage.match(/linear-gradient/g) || []).length === 2 && c.bgSize === '24px 24px' && c.lineHeight === '24px' && c.fontSize === '24px' && c.bgAttach === 'local' && c.label.replace(/[^\u4e00-\u9fa5]/g, '') === '你的作答' && c.limit === '300' && c.cols > 0 && c.rows === Math.ceil(300 / c.cols) && c.cells === c.cols * c.rows, JSON.stringify(c));
   check('C2 placeholder 为「在此书写你的答案…」，清除按钮仍在', !!c && c.placeholder === '在此书写你的答案…' && c.clearBtn, c && c.placeholder);
   const note = p.locator('.essay-row[open] .essay-note-input').first();
   await note.scrollIntoViewIfNeeded();
@@ -171,7 +174,7 @@ const check = (name, ok, extra) => {
     const cs = getComputedStyle(ta);
     return { bgSize: cs.backgroundSize, lh: cs.lineHeight, fs: cs.fontSize };
   });
-  check('D3 手机笔记格子 28px、行高 28px、字号 17px', !!d3 && d3.bgSize === '28px 28px' && d3.lh === '28px' && d3.fs === '17px', JSON.stringify(d3));
+  check('D3 手机笔记格子 20px、行高 20px、字号 20px（一字一格）', !!d3 && d3.bgSize === '20px 20px' && d3.lh === '20px' && d3.fs === '20px', JSON.stringify(d3));
   await p.screenshot({ path: path.join(__dirname, '..', 'docs', '20261221-申论列表-手机390.png') });
 
   /* 暗夜皮肤下稿纸网格与列表行仍有配色（不落回白底 / 深字） */
@@ -184,7 +187,7 @@ const check = (name, ok, extra) => {
     document.body.classList.remove('skin-dark');
     return out;
   });
-  check('D4 暗夜皮肤：稿纸网格保留 + 卡片标题为浅色', d4.grads === 2 && d4.bgSize === '28px 28px' && /rgb\(241, 245, 249\)/.test(d4.color), JSON.stringify(d4));
+  check('D4 暗夜皮肤：稿纸网格保留 + 卡片标题为浅色', d4.grads === 2 && d4.bgSize === '20px 20px' && /rgb\(241, 245, 249\)/.test(d4.color), JSON.stringify(d4));
 
   /* ============ F 综应（zy）沿用同一套列表行与格子笔记 ============ */
   {

@@ -2361,12 +2361,20 @@ body.skin-dark .essay-row-stem { color:#e2e8f0 !important; }
 .essay-note-label { color:#f59e0b; font-size:12px; font-weight:bold; margin-bottom:6px; }
 .essay-note-head .essay-note-label { margin-bottom:0; }
 .essay-note-count { color:#b45309; font-size:12px; font-weight:bold; white-space:nowrap; }
-/* [UI 2026-12-21] 我的笔记改为「方格稿纸」样式（对齐用户参考图二）：米色纸面 + 24px 方格线，
-   文本行高 = 方格边长，横线正好落在每行文字底部；--nk/--nk-px/--nk-py 为格子尺寸与对齐偏移，
-   手机端换成 28px 格。只改外观：data-key、字数统计、清除、自动保存等逻辑一律不变。 */
+/* 楷体的弯引号 “”‘’ 与间隔号 · 默认是半角宽（约 0.25~0.4em），会把该行后面的字挤出格子；
+   用只覆盖这几个码位的本地全角字形（华文仿宋，整字宽 1em）补上，其余字仍用楷体。 */
+@font-face {
+  font-family: "EssayNoteFullWidth";
+  src: local("STFangsong"), local("STFangsongti"), local("PingFang SC");
+  unicode-range: U+2018-201D, U+00B7;
+}
+/* [UI 2026-12-21] 我的笔记改「方格稿纸」，一字一格（对齐用户参考图二「你的作答」）：
+   格子边长 = 字号 = 行高（--nk），楷体汉字每字 1em 正好落一格；列数由 JS 按当前宽度取整，
+   行数按题目字数要求（不超过 200/300 字…）换算，高度/宽度也由 JS 写成格子整数倍（见 layoutEssayNoteGrid）。
+   --nk/--nk-px/--nk-py 为格子边长与内边距偏移；只改外观与高度：data-key、字数统计、清除、自动保存不变。 */
 .essay-note-input {
   --nk:24px; --nk-px:10px; --nk-py:6px;
-  display:block; width:100%; min-height:144px;
+  display:block; width:100%; min-height:0;
   padding:var(--nk-py) var(--nk-px);
   border:1px solid #e6c88f; border-radius:6px;
   background-color:#fffdf5;
@@ -2377,9 +2385,13 @@ body.skin-dark .essay-row-stem { color:#e2e8f0 !important; }
   background-position:var(--nk-px) var(--nk-py);
   background-attachment:local;
   color:#374151;
-  font-family:"KaiTi","STKaiti","楷体","Kaiti SC","FangSong","仿宋",serif;
-  font-size:16px; line-height:var(--nk);
-  resize:vertical; caret-color:#b45309;
+  font-family:"EssayNoteFullWidth","KaiTi","STKaiti","楷体","Kaiti SC","FangSong","仿宋",serif;
+  font-size:var(--nk); line-height:var(--nk);
+  letter-spacing:0; word-spacing:0;
+  font-kerning:none; font-variant-ligatures:none;
+  font-feature-settings:"fwid" 1; /* 半角数字/字母/标点转全角字宽，同样一字一格 */
+  resize:none; overflow:hidden;
+  caret-color:#b45309;
 }
 .essay-note-input::placeholder { color:#c2a26b; }
 .essay-note-input:focus { outline:none; border-color:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.15); }
@@ -3160,8 +3172,8 @@ html, body {
 /* ====== 申论笔记框 - 手机端优化 ====== */
 @media (max-width:768px) {
   .essay-note-box { padding:14px !important; margin:16px 0 !important; border-radius:12px !important; }
-  /* 手机：格子放大到 28px（与 17px 字 / 28px 行高配套），偏移同步到内边距，保证横线对齐每行底部 */
-  .essay-note-input { --nk:28px; --nk-px:12px; --nk-py:8px; min-height:196px !important; font-size:17px !important; line-height:var(--nk) !important; padding:var(--nk-py) var(--nk-px) !important; border-radius:8px !important; }
+  /* 手机：格子 20px（=字号=行高），偏移同步到内边距，保证格线对齐每个字 */
+  .essay-note-input { --nk:20px; --nk-px:8px; --nk-py:6px; font-size:var(--nk) !important; line-height:var(--nk) !important; padding:var(--nk-py) var(--nk-px) !important; border-radius:8px !important; }
   .essay-note-label { font-size:14px !important; }
   .essay-note-count { font-size:14px !important; }
   .essay-note-box .essay-note-clear-btn2 { padding:10px 16px !important; font-size:14px !important; min-height:44px !important; flex:1 !important; text-align:center !important; }
@@ -15441,7 +15453,7 @@ function renderEssayPaperGroup(group,index){
     if(showProv) tags+='<span class="essay-row-tag">'+escapeHtml(province)+'</span>';
     if(topic && topic!=='其他' && topic!=='未知' && !(showProv && topic===province)) tags+='<span class="essay-row-tag">'+escapeHtml(topic)+'</span>';
     return '<details class="essay-row" data-key="'+escapeHtml(key)+'">'
-      + '<summary class="essay-row-head" title="展开查看材料、题目、参考答案与我的笔记">'
+      + '<summary class="essay-row-head" title="展开查看材料、题目、参考答案与你的作答">'
       +   '<span class="essay-type-badge '+essayRowTypeClass(coarse)+'">'+escapeHtml(coarse)+'</span>'
       +   tags
       +   '<span class="essay-row-stem">'+escapeHtml(stem||'（题干内容为空）')+'</span>'
@@ -16253,8 +16265,8 @@ function renderQuestion(question, materialIndex, globalIndex){
   if(refNames.length) result+='<div class="essay-material-ref">根据'+refNames.join('、')+'</div>';
   result+='<div class="q-content">'+fixProtocols(question&&question.content||'')+'</div>';
   result+='<div class="essay-note-box" style="margin:12px 0; padding:10px; border:1px solid #f59e0b; border-radius:8px; background:#fffbeb;">';
-  result+='<div class="essay-note-head"><div class="essay-note-label" style="color:#f59e0b;font-size:12px;font-weight:bold;margin-bottom:6px;">✏️ 我的笔记</div><span class="essay-note-count" data-count-key="'+escapeHtml(question&&question._noteKey||'')+'">0 字</span></div>';
-  result+='<textarea class="essay-note-input" data-key="'+escapeHtml(question&&question._noteKey||'')+'" placeholder="在此书写你的答案…"></textarea>';
+  result+='<div class="essay-note-head"><div class="essay-note-label" style="color:#f59e0b;font-size:12px;font-weight:bold;margin-bottom:6px;">✏️ 你的作答</div><span class="essay-note-count" data-count-key="'+escapeHtml(question&&question._noteKey||'')+'">0 字</span></div>';
+  result+='<textarea class="essay-note-input" data-key="'+escapeHtml(question&&question._noteKey||'')+'" data-limit="'+parseEssayNoteLimit(question)+'" placeholder="在此书写你的答案…"></textarea>';
   result+='<div class="essay-note-actions">';
   result+='<button type="button" class="essay-note-clear-btn2" data-key="'+escapeHtml(question&&question._noteKey||'')+'">🗑️ 清除</button>';
   result+='</div>';
@@ -16305,8 +16317,8 @@ function renderShenLunPaper(question, index, key){
   if(analysis) rightHtml+='<details class="essay-analysis"><summary>💡 解析</summary><div>'+fixProtocols(replaceMaterialMarkers(analysis,materials))+'</div></details>';
   question._noteKey=(activeZone==='zy'?'zy_note_':'sl_note_')+String(question._paperId||question._paperName||key)+'_'+String(question.id||question._qi||index);
   rightHtml+='<div class="essay-note-box">'
-      + '<div class="essay-note-head"><div class="essay-note-label">✏️ 我的笔记</div><span class="essay-note-count" data-count-key="'+escapeHtml(getEssayNoteKey(question))+'">0 字</span></div>'
-      + '<textarea class="essay-note-input" data-key="'+escapeHtml(getEssayNoteKey(question))+'" placeholder="在此书写你的答案…"></textarea>'
+      + '<div class="essay-note-head"><div class="essay-note-label">✏️ 你的作答</div><span class="essay-note-count" data-count-key="'+escapeHtml(getEssayNoteKey(question))+'">0 字</span></div>'
+      + '<textarea class="essay-note-input" data-key="'+escapeHtml(getEssayNoteKey(question))+'" data-limit="'+parseEssayNoteLimit(question)+'" placeholder="在此书写你的答案…"></textarea>'
       + '<div class="essay-note-actions">'
       +   '<button type="button" class="essay-note-clear-btn2" data-key="'+escapeHtml(getEssayNoteKey(question))+'">🗑️ 清除</button>'
       + '</div>'
@@ -16504,6 +16516,106 @@ function updateNoteCount(textarea){
   if(!counter) return;
   counter.textContent=countNoteChars(textarea.value)+' 字';
 }
+/* ============================================================
+   [UI 2026-12-21] 申论/综应「你的作答」方格稿纸：一字一格 + 格子数按题目字数要求
+   · parseEssayNoteLimit：从题干要求里取字数上限（不超过 N 字 / N 字以内 / N～M 字取 M /
+     不少于 N 字 / N 字左右 / 字数 N 字），取不到返回 0（默认 6 行）。
+   · layoutEssayNoteGrid：格子边长 C = 字号 = 行高（CSS --nk，楷体汉字 1em 正好一格）；
+       列数 = floor((可用宽 - 内边距 - 边框) / C)，右边不留半格；
+       格子总数 = 字数上限（无上限时按 6 行）；行数 = ceil(格子总数 / 列数)；
+       textarea 宽/高 = 格子整数倍 + 内边距/边框，网格背景与文字严格对齐。
+   · 写得比格子数多时向下加行（fitEssayNoteOverflow），不裁字、不滚动。
+   ============================================================ */
+function parseEssayNoteLimit(question){
+  var text=String(question&&question.content||'');
+  try{ text=stripHtml(text); }catch(e){ text=text.replace(/<[^>]+>/g,' '); }
+  // 全角数字→半角、去空白，兼容「不超过 300 字」「１０００～１２００字」
+  text=text.replace(/[\uFF10-\uFF19]/g,function(ch){ return String.fromCharCode(ch.charCodeAt(0)-0xFEE0); }).replace(/\s+/g,'');
+  var m;
+  // 1) 不超过 / 不多于 / 最多 / 不得超过 N 字（含「字数不超过N字」）
+  m=text.match(/(?:不超过|不多于|不得超过|最多|字数不超过|字数最多)\s*(\d{1,4})\s*字/);
+  if(m) return parseInt(m[1],10)||0;
+  // 2) N 字以内 / N 字以下 / N 字以上
+  m=text.match(/(\d{1,4})\s*字(?:以内|以下|以上)/);
+  if(m) return parseInt(m[1],10)||0;
+  // 3) N～M 字 / N-M 字（取上限 M，与答题卡按最多可写格数给纸一致）
+  m=text.match(/(\d{1,4})\s*字?\s*[-—–~～至到]\s*(\d{1,4})\s*字/);
+  if(m) return Math.max(parseInt(m[1],10)||0, parseInt(m[2],10)||0);
+  // 4) 不少于 / 不低于 / 至少 N 字
+  m=text.match(/(?:不少于|不低于|至少)\s*(\d{1,4})\s*字/);
+  if(m) return parseInt(m[1],10)||0;
+  // 5) N 字左右
+  m=text.match(/(\d{1,4})\s*字左右/);
+  if(m) return parseInt(m[1],10)||0;
+  // 6) 字数…N 字 / 总字数 N 字
+  m=text.match(/字数[^\d]{0,6}(\d{1,4})\s*字/);
+  if(m) return parseInt(m[1],10)||0;
+  return 0;
+}
+function essayNoteInClosedDetails(el){
+  for(var n=el; n && n!==document.body; n=n.parentElement){
+    if(n.tagName==='DETAILS' && !n.open) return true;
+  }
+  return false;
+}
+function fitEssayNoteOverflow(ta){
+  if(!ta || !ta.isConnected || !ta.__noteBaseH) return;
+  var cell=ta.__noteCell||24, guard=0;
+  // scrollHeight 与 clientHeight 都含内边距，同基准比较；超出就整行加高
+  while(ta.scrollHeight > ta.clientHeight + 1 && guard<200){
+    ta.style.height=(parseFloat(ta.style.height)+cell)+'px';
+    guard++;
+  }
+}
+function layoutEssayNoteGrid(ta){
+  if(!ta || !ta.isConnected) return;
+  var box=ta.parentElement;
+  if(!box) return;
+  var bcs=getComputedStyle(box);
+  var avail=box.clientWidth - (parseFloat(bcs.paddingLeft)||0) - (parseFloat(bcs.paddingRight)||0);
+  if(avail<=0) return; // 折叠/隐藏中：展开后 toggle 会再算
+  var cs=getComputedStyle(ta);
+  var cell=parseFloat(cs.getPropertyValue('--nk'))||24;
+  var padL=parseFloat(cs.paddingLeft)||0, padR=parseFloat(cs.paddingRight)||0;
+  var padT=parseFloat(cs.paddingTop)||0, padB=parseFloat(cs.paddingBottom)||0;
+  var bd=parseFloat(cs.borderLeftWidth)||0, bdT=parseFloat(cs.borderTopWidth)||0;
+  var cols=Math.max(1, Math.floor((avail - padL - padR - 2*bd) / cell));
+  var limit=parseInt(ta.dataset.limit||'0',10)||0;
+  var rows=limit>0 ? Math.max(1, Math.ceil(limit/cols)) : 6;
+  ta.style.width=(cols*cell + padL + padR + 2*bd)+'px';
+  var baseH=rows*cell + padT + padB + 2*bdT;
+  ta.style.height=baseH+'px';
+  ta.__noteCell=cell;
+  ta.__noteBaseH=baseH;
+  ta.dataset.gridCols=String(cols);
+  ta.dataset.gridRows=String(rows);
+  ta.dataset.gridCells=String(rows*cols);
+  fitEssayNoteOverflow(ta);
+}
+var _essayNoteGridTimer=null;
+function layoutAllEssayNoteGrids(){
+  document.querySelectorAll('.essay-note-input').forEach(function(ta){
+    if(essayNoteInClosedDetails(ta)) return;
+    layoutEssayNoteGrid(ta);
+  });
+}
+function bindEssayNoteGridEvents(){
+  if(window.__essayNoteGridBound) return;
+  window.__essayNoteGridBound=true;
+  window.addEventListener('resize', function(){
+    clearTimeout(_essayNoteGridTimer);
+    _essayNoteGridTimer=setTimeout(layoutAllEssayNoteGrids,160);
+  });
+  document.addEventListener('toggle', function(e){
+    var d=e.target;
+    if(d && d.tagName==='DETAILS' && d.open){
+      setTimeout(function(){
+        if(!d.querySelectorAll) return;
+        d.querySelectorAll('.essay-note-input').forEach(function(ta){ layoutEssayNoteGrid(ta); });
+      },30);
+    }
+  }, true);
+}
 function restoreNotes(){
   const notes=loadNotes();
   document.querySelectorAll('.essay-note-input').forEach(function(textarea){
@@ -16515,10 +16627,13 @@ function restoreNotes(){
         this.dataset.userTyped = '1';
         saveNote(this.dataset.key, this.value);
         updateNoteCount(this);
+        fitEssayNoteOverflow(this);
       });
       textarea.dataset.noteBound='1';
     }
   });
+  bindEssayNoteGridEvents();
+  layoutAllEssayNoteGrids();
 
   // 清除按钮
   document.querySelectorAll('.essay-note-clear-btn2').forEach(function(btn){
@@ -16537,6 +16652,7 @@ function restoreNotes(){
         textarea.dataset.userTyped = '1';
         saveNote(textarea.dataset.key, '');
         updateNoteCount(textarea);
+        layoutEssayNoteGrid(textarea);
         if(box){ box.style.boxShadow = '0 0 0 2px rgba(239,68,68,0.5)'; setTimeout(function(){ box.style.boxShadow = ''; }, 600); }
       });
     });
@@ -16550,6 +16666,7 @@ function restoreNotes(){
         textarea.value = allNotes[key];
       }
       updateNoteCount(textarea);
+      layoutEssayNoteGrid(textarea);
     });
   });
 }
@@ -19421,6 +19538,7 @@ async function importBackupFromObject(data){
             const key = textarea.dataset.key;
             if(key && essayNotesCache[key]) textarea.value = essayNotesCache[key];
             if(typeof updateNoteCount === 'function') updateNoteCount(textarea);
+            if(typeof layoutEssayNoteGrid === 'function') layoutEssayNoteGrid(textarea);
           });
         }
       } catch (e) {
