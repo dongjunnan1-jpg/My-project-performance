@@ -2272,6 +2272,55 @@ body.skin-dark .q-options .option img[flag="tex"] {
 .essay-answer summary, .essay-analysis summary { cursor:pointer; color:var(--deep); font-weight:bold; }
 .essay-reference-label { color:var(--deep); font-weight:bold; margin:10px 0 4px; }
 .essay-material-ref { color:var(--secondary); font-size:13px; margin:4px 0 10px; }
+/* ====== [UI 2026-12-21] 申论/综应「列表视图」按年/试卷卡片 + 紧凑题目行（对齐用户参考图一） ======
+   结构：details.essay-paper-group（试卷卡：省份+年份+卷名 / 省份·年份·N题）
+           └ details.essay-row × N（题型彩色徽标 + 省份/话题灰标签 + 单行题干摘要 + 「作答」）
+               └ .essay-row-detail（展开后才是原 renderShenLunPaper 的完整题卡：材料/题目/答案/笔记）
+   说明：完整题卡仍预先渲染在 DOM 里（只在外层 details 关闭时隐藏），笔记绑定、复制、朗读等既有逻辑不变。 */
+.essay-paper-group { padding:14px 16px; border-left-color:#8b5cf6; }
+.essay-paper-group > summary { list-style:none; cursor:pointer; display:block; }
+.essay-paper-group > summary::-webkit-details-marker { display:none; }
+.epg-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+.epg-main { min-width:0; flex:1 1 auto; display:block; }
+.epg-line1 { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; font-size:17px; font-weight:800; color:var(--text); line-height:1.4; }
+.epg-prov, .epg-year { flex:0 0 auto; }
+.epg-name { min-width:0; word-break:break-word; }
+.epg-line2 { display:block; margin-top:4px; color:var(--secondary); font-size:12.5px; line-height:1.4; }
+.epg-caret { flex:0 0 auto; color:var(--secondary); font-size:13px; line-height:1.6; transition:transform .15s; }
+.essay-paper-group:not([open]) .epg-caret { transform:rotate(-90deg); }
+.essay-paper-group-body { display:flex; flex-direction:column; margin-top:8px; }
+.essay-row { border-top:1px dashed rgba(148,163,184,.38); }
+.essay-row:first-child { border-top:0; }
+.essay-row > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:9px 6px; border-radius:8px; transition:background .15s; }
+.essay-row > summary::-webkit-details-marker { display:none; }
+.essay-row > summary:hover { background:rgba(139,92,246,.07); }
+.essay-row[open] > summary { background:rgba(139,92,246,.10); }
+.essay-type-badge { flex:0 0 auto; display:inline-block; min-width:60px; text-align:center; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; line-height:1.5; color:#fff; background:#64748b; white-space:nowrap; }
+.essay-type-badge.t-gh { background:#2563eb; }
+.essay-type-badge.t-zh { background:#7c3aed; }
+.essay-type-badge.t-tc { background:#16a34a; }
+.essay-type-badge.t-gw { background:#f59e0b; }
+.essay-type-badge.t-wz { background:#dc2626; }
+.essay-row-tag { flex:0 0 auto; display:inline-block; padding:1px 7px; border-radius:4px; background:#f1f5f9; border:1px solid #e2e8f0; color:#64748b; font-size:12px; line-height:1.6; white-space:nowrap; }
+.essay-row-stem { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13.5px; color:#334155; }
+.essay-row-go { flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; padding:4px 12px; border-radius:6px; background:linear-gradient(135deg,var(--grad-a),var(--grad-b)); color:var(--on-main); font-size:12.5px; font-weight:700; line-height:1.6; white-space:nowrap; box-shadow:0 2px 6px rgba(99,102,241,.25); }
+.essay-row[open] .essay-row-go { opacity:.82; }
+.essay-row-detail { padding:4px 0 14px; }
+.essay-row-detail > .essay-paper { margin-bottom:0; }
+body.skin-dark .epg-line1 { color:#f1f5f9 !important; }
+body.skin-dark .epg-line2, body.skin-dark .epg-caret { color:#a8b6c8 !important; }
+body.skin-dark .essay-row { border-top-color:rgba(148,163,184,.28) !important; }
+body.skin-dark .essay-row > summary:hover { background:rgba(139,92,246,.20) !important; }
+body.skin-dark .essay-row[open] > summary { background:rgba(139,92,246,.26) !important; }
+body.skin-dark .essay-row-tag { background:#374151 !important; border-color:#4b5563 !important; color:#cbd5e1 !important; }
+body.skin-dark .essay-row-stem { color:#e2e8f0 !important; }
+@media (max-width:640px){
+  .essay-paper-group { padding:12px 12px; }
+  .epg-line1 { font-size:15.5px; gap:4px; }
+  .essay-row > summary { flex-wrap:wrap; row-gap:4px; padding:9px 4px; }
+  .essay-row-stem { flex:1 1 100%; order:5; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; line-height:1.5; }
+  .essay-row-go { margin-left:auto; }
+}
 /* [UI 2026-11-29] 申论/综应左右分栏：左材料、右题目+参考答案+解析+笔记框。
    门槛 740px：手机竖屏（390~430）保持上下堆叠（两栏各 170px 读不了材料），
    iPad 竖屏（mini 744 / 10.2" 768 / Air 820 / Pro 834）与 iPad 横屏、电脑都走分栏。
@@ -2312,7 +2361,28 @@ body.skin-dark .q-options .option img[flag="tex"] {
 .essay-note-label { color:#f59e0b; font-size:12px; font-weight:bold; margin-bottom:6px; }
 .essay-note-head .essay-note-label { margin-bottom:0; }
 .essay-note-count { color:#b45309; font-size:12px; font-weight:bold; white-space:nowrap; }
-.essay-note-input { display:block; width:100%; min-height:58px; padding:8px; border:1px solid #fcd34d; border-radius:6px; background:#fff; color:#374151; font:inherit; resize:vertical; }
+/* [UI 2026-12-21] 我的笔记改为「方格稿纸」样式（对齐用户参考图二）：米色纸面 + 24px 方格线，
+   文本行高 = 方格边长，横线正好落在每行文字底部；--nk/--nk-px/--nk-py 为格子尺寸与对齐偏移，
+   手机端换成 28px 格。只改外观：data-key、字数统计、清除、自动保存等逻辑一律不变。 */
+.essay-note-input {
+  --nk:24px; --nk-px:10px; --nk-py:6px;
+  display:block; width:100%; min-height:144px;
+  padding:var(--nk-py) var(--nk-px);
+  border:1px solid #e6c88f; border-radius:6px;
+  background-color:#fffdf5;
+  background-image:
+    linear-gradient(to right, rgba(196,137,58,.26) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(196,137,58,.26) 1px, transparent 1px);
+  background-size:var(--nk) var(--nk);
+  background-position:var(--nk-px) var(--nk-py);
+  background-attachment:local;
+  color:#374151;
+  font-family:"KaiTi","STKaiti","楷体","Kaiti SC","FangSong","仿宋",serif;
+  font-size:16px; line-height:var(--nk);
+  resize:vertical; caret-color:#b45309;
+}
+.essay-note-input::placeholder { color:#c2a26b; }
+.essay-note-input:focus { outline:none; border-color:#f59e0b; box-shadow:0 0 0 3px rgba(245,158,11,.15); }
 .essay-note-actions {
   display: flex;
   gap: 8px;
@@ -2346,7 +2416,17 @@ body.skin-dark .essay-answer > div, body.skin-dark .essay-analysis > div { backg
 body.skin-dark .essay-answer strong, body.skin-dark .essay-analysis strong,
 body.skin-dark .essay-answer summary, body.skin-dark .essay-analysis summary { color:#fcd34d !important; }
 body.skin-dark .essay-note-box { background:#1e293b !important; border-color:#f59e0b !important; }
-body.skin-dark .essay-note-input { background:#0f172a !important; color:#e2e8f0 !important; border-color:#334155 !important; }
+body.skin-dark .essay-note-input {
+  background-color:#0f172a !important;
+  background-image:
+    linear-gradient(to right, rgba(148,163,184,.24) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148,163,184,.24) 1px, transparent 1px) !important;
+  background-size:var(--nk) var(--nk) !important;
+  background-position:var(--nk-px) var(--nk-py) !important;
+  background-attachment:local !important;
+  color:#e2e8f0 !important; border-color:#334155 !important;
+}
+body.skin-dark .essay-note-input::placeholder { color:#7c8aa0 !important; }
 body.skin-dark .essay-note-count { color:#fcd34d !important; }
 @media (max-width:768px) {
   .zone-tabs { justify-content:flex-start !important; }
@@ -3080,7 +3160,8 @@ html, body {
 /* ====== 申论笔记框 - 手机端优化 ====== */
 @media (max-width:768px) {
   .essay-note-box { padding:14px !important; margin:16px 0 !important; border-radius:12px !important; }
-  .essay-note-input { min-height:120px !important; font-size:17px !important; line-height:2 !important; padding:14px !important; border-radius:10px !important; }
+  /* 手机：格子放大到 28px（与 17px 字 / 28px 行高配套），偏移同步到内边距，保证横线对齐每行底部 */
+  .essay-note-input { --nk:28px; --nk-px:12px; --nk-py:8px; min-height:196px !important; font-size:17px !important; line-height:var(--nk) !important; padding:var(--nk-py) var(--nk-px) !important; border-radius:8px !important; }
   .essay-note-label { font-size:14px !important; }
   .essay-note-count { font-size:14px !important; }
   .essay-note-box .essay-note-clear-btn2 { padding:10px 16px !important; font-size:14px !important; min-height:44px !important; flex:1 !important; text-align:center !important; }
@@ -15313,11 +15394,75 @@ function groupEssayPapers(questions){
     return Number(b.paperYear||0)-Number(a.paperYear||0) || a.paperName.localeCompare(b.paperName,'zh-CN');
   });
 }
+/* ============================================================
+   [UI 2026-12-21] 申论/综应列表视图：每套试卷一张卡（省份 + 年份 + 卷名，副行「省份 · 年份 · N题」），
+   卡内每道题一行紧凑条目（参考用户图一）：
+     [题型彩色徽标] [省份灰标签] [话题灰标签] [一、题干摘要 …] [作答]
+   点「作答」或整行：展开该题的完整题卡（renderShenLunPaper：左材料/右题目+答案+解析+我的笔记），
+   再点收起。完整题卡仍随页面一次性渲染（DOM 与之前一致），只是默认折叠在 .essay-row 里，
+   因此笔记绑定/复制/朗读/统计等既有逻辑全部不变。 */
+function essayRowPlainStem(question){
+  try{
+    var materials=Array.isArray(question&&question._materials)?question._materials:[];
+    var html=replaceMaterialMarkers(String(question&&question.content||''),materials);
+    /* 题干原文常写作「给定材料[materialid]…」：replaceMaterialMarkers 会补成「材料N」，
+       直接拼接会出现「给定材料材料1」；摘要里把重复的「材料」收成一个，只影响预览行。 */
+    return stripHtml(html).replace(/(给定)?(材料|资料)\s*材料(?=\d)/g,'$1$2');
+  }catch(e){ return ''; }
+}
+function essayRowChineseNo(n){
+  var num=Number(n)||0;
+  var cn=['零','一','二','三','四','五','六','七','八','九','十'];
+  if(num>=1 && num<=10) return cn[num];
+  if(num>10 && num<20) return '十'+cn[num-10];
+  return String(num||'');
+}
+function essayRowTypeClass(coarse){
+  if(coarse==='归纳概括') return 't-gh';
+  if(coarse==='综合分析') return 't-zh';
+  if(coarse==='提出对策') return 't-tc';
+  if(coarse==='公文写作'||coarse==='贯彻执行') return 't-gw';
+  if(coarse==='文章写作'||coarse==='材料作文'||coarse==='大作文') return 't-wz';
+  return 't-qt';
+}
 function renderEssayPaperGroup(group,index){
+  var province=String(group.paperProvince||'');
+  var year=String(group.paperYear||'');
+  var showProv=(province && province!=='其他' && province!=='未知');
   var body=group.questions.map(function(question,questionIndex){
-    return renderShenLunPaper(question,questionIndex,'paper-'+index+'-q-'+questionIndex);
+    var key='paper-'+index+'-q-'+questionIndex;
+    var no=question._paperQuestionNo||(questionIndex+1);
+    var coarse=essayCoarseTypeOf(activeZone,question.leafCategory||'其他');
+    var cnNo=essayRowChineseNo(no);
+    var stem=(cnNo?cnNo+'、':'')+essayRowPlainStem(question);
+    var tags='';
+    /* 综应模考卷的「省份」和「话题」都抽成「线上模考」，重复标签只留一个 */
+    var topic=String(group.paperTopic||'');
+    if(showProv) tags+='<span class="essay-row-tag">'+escapeHtml(province)+'</span>';
+    if(topic && topic!=='其他' && topic!=='未知' && !(showProv && topic===province)) tags+='<span class="essay-row-tag">'+escapeHtml(topic)+'</span>';
+    return '<details class="essay-row" data-key="'+escapeHtml(key)+'">'
+      + '<summary class="essay-row-head" title="展开查看材料、题目、参考答案与我的笔记">'
+      +   '<span class="essay-type-badge '+essayRowTypeClass(coarse)+'">'+escapeHtml(coarse)+'</span>'
+      +   tags
+      +   '<span class="essay-row-stem">'+escapeHtml(stem||'（题干内容为空）')+'</span>'
+      +   '<span class="essay-row-go" aria-hidden="true">作答</span>'
+      + '</summary>'
+      + '<div class="essay-row-detail">'+renderShenLunPaper(question,questionIndex,key)+'</div>'
+      + '</details>';
   }).join('');
-  return '<details class="question visible essay-paper-group" id="paper-group-'+index+'"><summary><strong>📄 '+escapeHtml(group.paperName)+'</strong><span class="q-source">'+escapeHtml(group.paperYear)+'年 · '+escapeHtml(group.paperProvince)+' · '+escapeHtml(group.paperTopic)+' · 共'+group.questions.length+'题</span></summary><div class="essay-paper-group-body">'+body+'</div></details>';
+  var meta=[];
+  if(showProv) meta.push(province);
+  if(year && year!=='未知') meta.push(year+'年');
+  meta.push(group.questions.length+'题');
+  return '<details class="question visible essay-paper-group" id="paper-group-'+index+'" open>'
+    + '<summary><span class="epg-head"><span class="epg-main">'
+    +   '<span class="epg-line1">'
+    +     (showProv?'<span class="epg-prov">'+escapeHtml(province)+'</span>':'')
+    +     (showProv&&year&&year!=='未知'?'<span class="epg-year">'+escapeHtml(year)+'</span>':'')
+    +     '<span class="epg-name">'+escapeHtml(group.paperName)+'</span></span>'
+    +   '<span class="epg-line2">'+escapeHtml(meta.join(' · '))+'</span>'
+    + '</span><span class="epg-caret" aria-hidden="true">▾</span></span></summary>'
+    + '<div class="essay-paper-group-body">'+body+'</div></details>';
 }
 var speakingButton = null;
 var speakingKey = null;
@@ -16109,7 +16254,7 @@ function renderQuestion(question, materialIndex, globalIndex){
   result+='<div class="q-content">'+fixProtocols(question&&question.content||'')+'</div>';
   result+='<div class="essay-note-box" style="margin:12px 0; padding:10px; border:1px solid #f59e0b; border-radius:8px; background:#fffbeb;">';
   result+='<div class="essay-note-head"><div class="essay-note-label" style="color:#f59e0b;font-size:12px;font-weight:bold;margin-bottom:6px;">✏️ 我的笔记</div><span class="essay-note-count" data-count-key="'+escapeHtml(question&&question._noteKey||'')+'">0 字</span></div>';
-  result+='<textarea class="essay-note-input" data-key="'+escapeHtml(question&&question._noteKey||'')+'" style="display:block; width:100%; min-height:58px; padding:8px; border:1px solid #fcd34d; border-radius:6px; background:#fff; color:#374151; font:inherit; resize:vertical; box-sizing:border-box;" placeholder="记录你的答题思路、要点..."></textarea>';
+  result+='<textarea class="essay-note-input" data-key="'+escapeHtml(question&&question._noteKey||'')+'" placeholder="在此书写你的答案…"></textarea>';
   result+='<div class="essay-note-actions">';
   result+='<button type="button" class="essay-note-clear-btn2" data-key="'+escapeHtml(question&&question._noteKey||'')+'">🗑️ 清除</button>';
   result+='</div>';
@@ -16161,7 +16306,7 @@ function renderShenLunPaper(question, index, key){
   question._noteKey=(activeZone==='zy'?'zy_note_':'sl_note_')+String(question._paperId||question._paperName||key)+'_'+String(question.id||question._qi||index);
   rightHtml+='<div class="essay-note-box">'
       + '<div class="essay-note-head"><div class="essay-note-label">✏️ 我的笔记</div><span class="essay-note-count" data-count-key="'+escapeHtml(getEssayNoteKey(question))+'">0 字</span></div>'
-      + '<textarea class="essay-note-input" data-key="'+escapeHtml(getEssayNoteKey(question))+'" placeholder="记录你的答题思路..."></textarea>'
+      + '<textarea class="essay-note-input" data-key="'+escapeHtml(getEssayNoteKey(question))+'" placeholder="在此书写你的答案…"></textarea>'
       + '<div class="essay-note-actions">'
       +   '<button type="button" class="essay-note-clear-btn2" data-key="'+escapeHtml(getEssayNoteKey(question))+'">🗑️ 清除</button>'
       + '</div>'

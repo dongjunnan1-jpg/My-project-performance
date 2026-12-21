@@ -133,7 +133,7 @@ const clickCopy = async (p, loc) => { await loc.scrollIntoViewIfNeeded().catch((
     await p.goto(APP, { waitUntil: 'load', timeout: 120000 }); await sleep(1200);
     await importFile(p, fxImg.file, 'sl', () => typeof getZoneQuestions === 'function' && getZoneQuestions('sl', '__all__').length > 0);
     await p.evaluate(() => { try { essaySetView('list'); } catch (e) {} }); await sleep(1600);
-    await p.evaluate(() => { document.querySelectorAll('details.essay-paper-group').forEach(d => { d.open = true; }); }); await sleep(400);
+    await p.evaluate(() => { document.querySelectorAll('details.essay-paper-group').forEach(d => { d.open = true; }); document.querySelectorAll('details.essay-row').forEach(r => { r.open = true; }); }); await sleep(400);
     const info = await p.evaluate(() => ({
       articles: document.querySelectorAll('#content .essay-paper').length,
       buttons: document.querySelectorAll('#content .essay-paper .q-copy-btn').length,
@@ -168,7 +168,7 @@ const clickCopy = async (p, loc) => { await loc.scrollIntoViewIfNeeded().catch((
     await p.goto(APP, { waitUntil: 'load', timeout: 120000 }); await sleep(1200);
     await importFile(p, fxTxt.file, 'sl', () => typeof getZoneQuestions === 'function' && getZoneQuestions('sl', '__all__').length > 0);
     await p.evaluate(() => { try { essaySetView('list'); } catch (e) {} }); await sleep(1600);
-    await p.evaluate(() => { document.querySelectorAll('details.essay-paper-group').forEach(d => { d.open = true; }); }); await sleep(400);
+    await p.evaluate(() => { document.querySelectorAll('details.essay-paper-group').forEach(d => { d.open = true; }); document.querySelectorAll('details.essay-row').forEach(r => { r.open = true; }); }); await sleep(400);
     await clearClip(p);
     await clickCopy(p, p.locator('#content .essay-paper .q-copy-btn').first());
     await sleep(1800);

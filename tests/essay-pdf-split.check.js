@@ -72,7 +72,8 @@ function buildFixture() {
   await sleep(1500);
   await p.evaluate(() => essaySetView('list'));
   await sleep(1200);
-  await p.evaluate(() => { const d = document.querySelector('.essay-paper-group'); if (d) d.open = true; });
+  /* [UI 2026-12-21] 列表视图改为「试卷卡 + 紧凑题目行」，展开第一道题的 .essay-row 才能看到完整分栏题卡 */
+  await p.evaluate(() => { const d = document.querySelector('.essay-paper-group'); if (d) d.open = true; const r = document.querySelector('.essay-row'); if (r) r.open = true; });
   await sleep(600);
 
   const onPage = await p.evaluate(() => {
