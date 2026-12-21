@@ -24170,6 +24170,9 @@ if (window.renderQuestions) window.renderQuestions();
     const attempts=readAttempts();
     const show=attemptCountVisible();
     document.querySelectorAll('#content .question').forEach(function(question){
+      /* [COPY 2026-12-21] 申论试卷视图的外层 .essay-paper-group 也是 .question，但里面装着多道题；
+         跳过外壳，按钮才能挂到每道题自己的 q-title 上（否则外壳会把按钮塞进第一题） */
+      if(question.querySelector('.question')) return;
       const title=question.querySelector('.q-title');
       if(!title) return;
       const key=question.id.replace(/^q-/,'');
@@ -24214,7 +24217,8 @@ if (window.renderQuestions) window.renderQuestions();
   // 取文本：优先数据层（content / getOptions / getCorrectLetter / solution），
   //         正文按需释放（C2-B 轻量壳）时退回页面已渲染的 DOM，两条路都能拿到内容。
   // ============================================================
-  const COPY_ZONES={ gk:1, mk:1, sy:1, gj:1 };
+  /* [COPY 2026-12-21] 申论加入一键复制（复制材料+题目；含图时同时生成长图 PNG） */
+  const COPY_ZONES={ gk:1, mk:1, sy:1, gj:1, sl:1 };
   const ICON_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="4" rx="1.2"/><path d="M15 5h2.2A1.8 1.8 0 0 1 19 6.8v13.4A1.8 1.8 0 0 1 17.2 22H6.8A1.8 1.8 0 0 1 5 20.2V6.8A1.8 1.8 0 0 1 6.8 5H9"/><path d="M8.6 12.4h6.8M8.6 16.2h4.4"/></svg>';
   const ICON_OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.8l4.6 4.4L19 7"/></svg>';
   const ICON_BAD='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -24232,8 +24236,11 @@ if (window.renderQuestions) window.renderQuestions();
     return s.replace(/[ \t\u00a0]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
   }
   function optionPlain(opt){
-    if(opt&&typeof opt==='object') return String(opt.text||opt.content||opt.value||opt.label||opt.name||'').trim();
-    return String(opt==null?'':opt).trim();
+    let raw='';
+    if(opt&&typeof opt==='object') raw=String(opt.text||opt.content||opt.value||opt.label||opt.name||'');
+    else raw=String(opt==null?'':opt);
+    /* [COPY 2026-12-21] 选项原始值常为富文本（如 <p>3.7%</p>），先转纯文本再去空白，图片转［图片］，避免把 HTML 标签原样写进剪贴板 */
+    return plainText(raw).trim();
   }
   function answerLetters(item){
     try{
@@ -24297,7 +24304,227 @@ if (window.renderQuestions) window.renderQuestions();
     }
     return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  /* ============================================================
+     [COPY 2026-12-21] 申论一键复制 + 含图题目「整题长图」写入剪贴板
+     - 申论：复制该题引用的全部材料 + 题目要求（不含参考答案/解析），与用户 2026-12-21 选定口径一致。
+     - 含图片（非公式图）的申论/行测题：把材料、题干、选项、答案解析（申论仅材料+题目）渲染成
+       一张 800px 宽的 PNG 长图，与纯文本一起写入剪贴板（image/png + text/plain）。
+       AI 应用优先取图时能看到图形；只取文本时退化为纯文本（图片位置仍是［图片］）。
+     - 渲染走 SVG foreignObject → canvas；图片先 fetch 成 dataURL 内联，避免跨域污染画布。
+     ============================================================ */
+  function escCard(s){
+    return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); });
+  }
+  function isEssayQuestionEl(el){
+    return !!(el && el.classList && (el.classList.contains('essay-paper') || el.querySelector('.essay-split, .essay-material, .essay-note-box')));
+  }
+  function essayMaterialParts(sec){
+    let label='', body=sec;
+    const kids=sec && sec.children ? sec.children : [];
+    for(let i=0;i<kids.length;i++){
+      const k=kids[i];
+      if(k.tagName==='STRONG' && !label) label=String(k.textContent||'').trim();
+      if(k.tagName==='DIV' && body===sec) body=k;
+    }
+    return { label:label||'材料', body:body };
+  }
+  /* 申论纯文本：材料1..N + 题目（用户选定：不带参考答案与解析） */
+  function buildEssayCopyText(questionEl){
+    const lines=[];
+    if(!questionEl) return '';
+    questionEl.querySelectorAll('.essay-material').forEach(function(sec){
+      const p=essayMaterialParts(sec);
+      const t=plainText(p.body?p.body.innerHTML:'');
+      if(t) lines.push('【'+p.label+'】', t, '');
+    });
+    const contentEl=questionEl.querySelector('.q-content');
+    const qt=contentEl?plainText(contentEl.innerHTML):'';
+    if(qt) lines.push('【题目】', qt);
+    return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  }
+  const COPY_CARD_CSS='.cpy-card{width:800px;box-sizing:border-box;padding:30px 34px 34px;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:16px;line-height:1.8;word-break:break-word}'
+    + '.cpy-card p{margin:6px 0}'
+    + '.cpy-card img{max-width:100%;height:auto}'
+    + '.cpy-card .cpy-body img{display:block;margin:8px auto;border-radius:4px}'
+    + '.cpy-card .cpy-body img[flag="tex"]{display:inline-block;vertical-align:middle;margin:0 2px;max-height:1.8em;width:auto}'
+    + '.cpy-card .cpy-sec{margin:0 0 16px}'
+    + '.cpy-card .cpy-label{font-size:15px;font-weight:700;color:#111827;margin:0 0 6px}'
+    + '.cpy-card .cpy-opt{margin:5px 0}'
+    + '.cpy-card .cpy-opt p{display:inline;margin:0}'
+    + '.cpy-card .cpy-opt p img{display:block;margin:6px 0}'
+    + '.cpy-card .cpy-ans{font-weight:700;color:#047857;margin-top:12px}'
+    + '.cpy-card .cpy-imgph{color:#9ca3af}'
+    + '.cpy-card table{border-collapse:collapse;width:100%;margin:8px 0}'
+    + '.cpy-card td,.cpy-card th{border:1px solid #d1d5db;padding:6px 8px;font-size:14px}'
+    + '.cpy-card h1,.cpy-card h2,.cpy-card h3{font-size:17px;margin:10px 0 6px}';
+  function buildEssayCardHtml(questionEl){
+    let html='<div class="cpy-card">';
+    questionEl.querySelectorAll('.essay-material').forEach(function(sec){
+      const p=essayMaterialParts(sec);
+      html+='<div class="cpy-sec"><div class="cpy-label">'+escCard(p.label)+'</div><div class="cpy-body">'+(p.body?p.body.innerHTML:'')+'</div></div>';
+    });
+    const c=questionEl.querySelector('.q-content');
+    if(c) html+='<div class="cpy-sec"><div class="cpy-label">题目</div><div class="cpy-body">'+c.innerHTML+'</div></div>';
+    return html+'</div>';
+  }
+  function buildObjectiveCardHtml(questionEl, item){
+    let html='<div class="cpy-card">';
+    const mat=questionEl.querySelector('.q-material');
+    if(mat) html+='<div class="cpy-sec"><div class="cpy-label">材料</div><div class="cpy-body">'+mat.innerHTML+'</div></div>';
+    const content=questionEl.querySelector('.q-content');
+    if(content) html+='<div class="cpy-sec"><div class="cpy-body">'+content.innerHTML+'</div></div>';
+    const opts=questionEl.querySelectorAll('.q-options .option');
+    if(opts.length){
+      html+='<div class="cpy-sec">';
+      opts.forEach(function(el,idx){
+        const letter=el.getAttribute('data-letter')||String.fromCharCode(65+idx);
+        const inner=String(el.innerHTML||'').replace(/^\s*(?:☑\s*)?[A-F][.．、]\s*/,'');
+        html+='<div class="cpy-opt"><b>'+escCard(letter)+'.</b> '+inner+'</div>';
+      });
+      html+='</div>';
+    }
+    let ans='';
+    try{ ans=answerLetters(item); }catch(e){ ans=''; }
+    if(!ans){
+      const ael=questionEl.querySelector('.q-answer');
+      if(ael){
+        const m=/([A-F]{1,6})/.exec(String(ael.textContent||'').replace(/正确答案|回答正确|[：:\s]/g,''));
+        if(m) ans=m[1];
+      }
+    }
+    if(ans) html+='<div class="cpy-ans">【答案】'+escCard(ans)+'</div>';
+    const solEl=questionEl.querySelector('.q-solution');
+    if(solEl && solEl.innerHTML){
+      /* 解析节点首元素是 <strong><svg class="ui-ico">…</svg>解析</strong>；直接 clone 后去掉首个 strong，
+         避免把依赖页面 CSS 尺寸的内联图标带进长图（图标脱离页面样式后会变成巨大黑块） */
+      const solClone=solEl.cloneNode(true);
+      if(solClone.firstElementChild && solClone.firstElementChild.tagName==='STRONG') solClone.firstElementChild.remove();
+      const s=String(solClone.innerHTML||'').replace(/^\s*(?:<br\s*\/?>\s*)+/i,'');
+      if(s) html+='<div class="cpy-sec"><div class="cpy-label">解析</div><div class="cpy-body">'+s+'</div></div>';
+    }
+    return html+'</div>';
+  }
+  function readBlobAsDataUrl(blob){
+    return new Promise(function(res, rej){
+      const fr=new FileReader();
+      fr.onload=function(){ res(String(fr.result||'')); };
+      fr.onerror=function(){ rej(new Error('read blob failed')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  async function fetchAsDataUrl(url){
+    if(!url) return '';
+    if(/^data:/i.test(url)) return url;
+    try{
+      const r=await fetch(url,{ mode:'cors', credentials:'omit' });
+      if(!r.ok) return '';
+      const b=await r.blob();
+      if(!b || !b.type || b.type.indexOf('image/')!==0) return '';
+      return await readBlobAsDataUrl(b);
+    }catch(e){ return ''; }
+  }
+  async function copyImgToDataUrl(img){
+    const tries=[];
+    const cur=String(img.currentSrc||img.getAttribute('src')||'').trim();
+    if(cur) tries.push(cur);
+    const raw=String(img.getAttribute('data-orig-src')||img.getAttribute('data-src')||img.getAttribute('src')||'').trim();
+    let norm=raw;
+    try{ if(typeof normalizeImgUrl==='function') norm=normalizeImgUrl(raw); }catch(e){}
+    if(norm && tries.indexOf(norm)<0) tries.push(norm);
+    if(norm && /^https?:\/\//i.test(norm)){
+      const prox='https://images.weserv.nl/?url='+encodeURIComponent('ssl:'+norm.replace(/^https?:\/\//,''))+'&output=png';
+      if(tries.indexOf(prox)<0) tries.push(prox);
+    }
+    for(let i=0;i<tries.length;i++){
+      const d=await fetchAsDataUrl(tries[i]);
+      if(d) return d;
+    }
+    return '';
+  }
+  async function renderCopyCardPng(questionEl, essay, item){
+    if(!questionEl) return null;
+    const inner=essay ? buildEssayCardHtml(questionEl) : buildObjectiveCardHtml(questionEl, item);
+    if(!inner) return null;
+    /* 只在含「非公式图」时生成长图；只有小公式图(flag=tex)的题仍走纯文本，不改变原有复制体积 */
+    if(!/<img\b(?![^>]*flag=["']tex["'])/i.test(inner)) return null;
+    const host=document.createElement('div');
+    host.style.cssText='position:fixed;left:-10000px;top:0;width:800px;pointer-events:none;z-index:-1;background:#ffffff;';
+    host.innerHTML='<style>'+COPY_CARD_CSS+'</style>'+inner;
+    document.body.appendChild(host);
+    try{
+      /* 清掉依赖页面样式的内联图标（如解析标题里的 ui-ico），长图内没有页面 CSS，留着会按默认尺寸撑大 */
+      host.querySelectorAll('svg.ui-ico').forEach(function(svg){ if(svg.parentNode) svg.parentNode.removeChild(svg); });
+      const imgs=Array.from(host.querySelectorAll('img'));
+      let ok=0;
+      await Promise.all(imgs.map(async function(im){
+        const data=await copyImgToDataUrl(im);
+        if(data){
+          im.setAttribute('src', data);
+          im.removeAttribute('srcset');
+          try{ await im.decode(); }catch(e){}
+          ok++;
+        }else if(!(im.getAttribute('flag')==='tex')){
+          const span=document.createElement('span');
+          span.className='cpy-imgph';
+          span.textContent='［图片］';
+          if(im.parentNode) im.parentNode.replaceChild(span, im);
+        }else{
+          if(im.parentNode) im.parentNode.removeChild(im);
+        }
+      }));
+      if(!ok) return null;
+      const W=800;
+      const card=host.querySelector('.cpy-card')||host;
+      const H=Math.max(1, Math.ceil(card.getBoundingClientRect().height));
+      const ser=new XMLSerializer();
+      const xhtml=Array.from(host.childNodes).map(function(n){ return ser.serializeToString(n); }).join('');
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+xhtml+'</foreignObject></svg>';
+      const svgImg=new Image();
+      await new Promise(function(res, rej){
+        svgImg.onload=function(){ res(); };
+        svgImg.onerror=function(){ rej(new Error('长图渲染失败')); };
+        svgImg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      });
+      const MAX_H=16000;
+      let scale=2;
+      if(H*scale>MAX_H) scale=Math.max(1, MAX_H/H);
+      if(H*scale>MAX_H) scale=MAX_H/H;
+      const cv=document.createElement('canvas');
+      cv.width=Math.max(1, Math.round(W*scale));
+      cv.height=Math.max(1, Math.round(H*scale));
+      const g=cv.getContext('2d');
+      g.fillStyle='#ffffff';
+      g.fillRect(0,0,cv.width,cv.height);
+      g.drawImage(svgImg,0,0,cv.width,cv.height);
+      const png=await new Promise(function(res){ try{ cv.toBlob(function(b){ res(b); },'image/png'); }catch(e){ res(null); } });
+      return png||null;
+    }finally{
+      host.remove();
+    }
+  }
+  async function copyTextWithImage(text, pngBlob){
+    if(pngBlob && navigator.clipboard && typeof navigator.clipboard.write==='function' && typeof ClipboardItem==='function'){
+      try{
+        const data={};
+        data['image/png']=pngBlob;
+        data['text/plain']=new Blob([text],{ type:'text/plain' });
+        await navigator.clipboard.write([new ClipboardItem(data)]);
+        return true;
+      }catch(e){}
+    }
+    await copyText(text);
+    return false;
+  }
   async function copyQuestionText(key, questionEl){
+    if(isEssayQuestionEl(questionEl)){
+      const essayText=buildEssayCopyText(questionEl);
+      if(!essayText) throw new Error('没有可复制的内容');
+      let essayPng=null;
+      try{ essayPng=await renderCopyCardPng(questionEl, true, null); }
+      catch(e){ console.warn('[COPY] 申论长图生成失败：', e && (e.message||e)); }
+      await copyTextWithImage(essayText, essayPng);
+      return essayText;
+    }
     let item=null;
     try{ item=(filteredQuestions||[]).find(function(q){ return q._key===key; })||null; }catch(e){}
     if(!item || !item.content){
@@ -24323,7 +24550,10 @@ if (window.renderQuestions) window.renderQuestions();
     if(hasModel) text=buildQuestionCopyText(item);
     if(!text) text=buildDomCopyText(questionEl);
     if(!text) throw new Error('没有可复制的内容');
-    await copyText(text);
+    let cardPng=null;
+    try{ cardPng=await renderCopyCardPng(questionEl, false, item); }
+    catch(e){ console.warn('[COPY] 长图生成失败：', e && (e.message||e)); }
+    await copyTextWithImage(text, cardPng);
     return text;
   }
   function flashCopyBtn(button, cls){
@@ -24337,14 +24567,15 @@ if (window.renderQuestions) window.renderQuestions();
     },1200);
   }
   function ensureQuestionCopyButton(questionEl, titleEl, key){
-    if(!COPY_ZONES[activeZone]) return;             // 申论 / 综应 / 面试不提供
+    if(!COPY_ZONES[activeZone]) return;             // 综应 / 面试不提供（申论 2026-12-21 起支持复制材料与题目）
     if(titleEl.querySelector('.'+newClasses.questionCopy)) return;
     const button=document.createElement('button');
     button.type='button';
     button.className=newClasses.questionCopy;
     button.innerHTML=ICON_CLIP;
-    button.title='复制题干、选项、答案与解析';
-    button.setAttribute('aria-label','复制题干、选项、答案与解析');
+    const copyLabel=isEssayQuestionEl(questionEl) ? '复制材料与题目' : '复制题干、选项、答案与解析';
+    button.title=copyLabel;
+    button.setAttribute('aria-label',copyLabel);
     button.addEventListener('click',function(ev){
       ev.stopPropagation();
       if(button.dataset.busy==='1') return;
