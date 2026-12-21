@@ -24476,27 +24476,75 @@ if (window.renderQuestions) window.renderQuestions();
       const W=800;
       const card=host.querySelector('.cpy-card')||host;
       const H=Math.max(1, Math.ceil(card.getBoundingClientRect().height));
-      const ser=new XMLSerializer();
-      const xhtml=Array.from(host.childNodes).map(function(n){ return ser.serializeToString(n); }).join('');
-      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+xhtml+'</foreignObject></svg>';
-      const svgImg=new Image();
-      await new Promise(function(res, rej){
-        svgImg.onload=function(){ res(); };
-        svgImg.onerror=function(){ rej(new Error('长图渲染失败')); };
-        svgImg.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      /* [COPY 2026-12-21b] 记录每张非公式图在题卡里的位置：出图后要校验它到底有没有被画进画布。
+         Safari/WKWebView 首次用 SVG foreignObject 出图时，内嵌的大图（如资料分析统计表）常因
+         解码来不及而整块留白（文字正常）；同一 svgUrl 重新实例化 Image 再画一次即恢复。 */
+      const hostRect=host.getBoundingClientRect();
+      const imgChecks=[];
+      host.querySelectorAll('img').forEach(function(im){
+        if(im.getAttribute('flag')==='tex') return;
+        const r=im.getBoundingClientRect();
+        if(r.width>=8 && r.height>=8) imgChecks.push({ el:im, x:r.left-hostRect.left, y:r.top-hostRect.top, w:r.width, h:r.height });
       });
       const MAX_H=16000;
       let scale=2;
       if(H*scale>MAX_H) scale=Math.max(1, MAX_H/H);
       if(H*scale>MAX_H) scale=MAX_H/H;
-      const cv=document.createElement('canvas');
-      cv.width=Math.max(1, Math.round(W*scale));
-      cv.height=Math.max(1, Math.round(H*scale));
-      const g=cv.getContext('2d');
-      g.fillStyle='#ffffff';
-      g.fillRect(0,0,cv.width,cv.height);
-      g.drawImage(svgImg,0,0,cv.width,cv.height);
-      const png=await new Promise(function(res){ try{ cv.toBlob(function(b){ res(b); },'image/png'); }catch(e){ res(null); } });
+      const cw=Math.max(1, Math.round(W*scale));
+      const ch=Math.max(1, Math.round(H*scale));
+      function buildSvgUrl(){
+        const ser=new XMLSerializer();
+        const xhtml=Array.from(host.childNodes).map(function(n){ return ser.serializeToString(n); }).join('');
+        const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'+xhtml+'</foreignObject></svg>';
+        return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      }
+      async function paintOnce(){
+        const svgImg=new Image();
+        await new Promise(function(res, rej){
+          svgImg.onload=function(){ res(); };
+          svgImg.onerror=function(){ rej(new Error('长图渲染失败')); };
+          svgImg.src=buildSvgUrl();
+        });
+        const cv=document.createElement('canvas');
+        cv.width=cw; cv.height=ch;
+        const g=cv.getContext('2d');
+        g.fillStyle='#ffffff';
+        g.fillRect(0,0,cw,ch);
+        g.drawImage(svgImg,0,0,cw,ch);
+        return { cv:cv, g:g };
+      }
+      function rectHasInk(g, r){
+        const x0=Math.max(0, Math.floor(r.x*scale)+1), y0=Math.max(0, Math.floor(r.y*scale)+1);
+        const x1=Math.min(cw-1, Math.ceil((r.x+r.w)*scale)-1), y1=Math.min(ch-1, Math.ceil((r.y+r.h)*scale)-1);
+        if(x1-x0<4 || y1-y0<4) return true;
+        const nx=12, ny=12;
+        for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){
+          const px=Math.round(x0+(x1-x0)*(i+0.5)/nx), py=Math.round(y0+(y1-y0)*(j+0.5)/ny);
+          let d;
+          try{ d=g.getImageData(px,py,1,1).data; }catch(e){ return true; }
+          if(d[0]<250 || d[1]<250 || d[2]<250) return true;
+        }
+        return false;
+      }
+      function checkInked(g){ return imgChecks.every(function(c){ return rectHasInk(g, c); }); }
+      let painted=null;
+      for(let attempt=0; attempt<3; attempt++){
+        painted=await paintOnce();
+        if(checkInked(painted.g)) break;
+        /* 第 1 次没画上图：重新实例化 Image 再画（WebKit 实测第 2 次即可显示） */
+      }
+      if(!checkInked(painted.g)){
+        /* 3 次仍空白：把没画出来的图换成「［图片］」占位再出一次，不让用户拿到一整块空白 */
+        let changed=false;
+        imgChecks.forEach(function(c){
+          if(!rectHasInk(painted.g, c)){
+            const span=document.createElement('span'); span.className='cpy-imgph'; span.textContent='［图片］';
+            if(c.el && c.el.parentNode){ c.el.parentNode.replaceChild(span, c.el); changed=true; c.el=null; }
+          }
+        });
+        if(changed){ try{ painted=await paintOnce(); }catch(e){} }
+      }
+      const png=await new Promise(function(res){ try{ painted.cv.toBlob(function(b){ res(b); },'image/png'); }catch(e){ res(null); } });
       return png||null;
     }finally{
       host.remove();
