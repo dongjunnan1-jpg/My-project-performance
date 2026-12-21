@@ -1609,14 +1609,17 @@ body.skin-dark .sf-multi-foot {
 .etype-mastery { flex:0 0 auto; font-size:13px; color:var(--secondary); }
 .etype-sub { margin-top:4px; font-size:13px; color:var(--secondary); }
 .etype-foot { margin-top:10px; display:flex; justify-content:space-between; align-items:center; }
-.etype-detail { background:none; border:none; padding:2px 0; color:#3b82f6; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:3px; font-family:inherit; }
+/* [UI 2026-12-21] 题型卡片按钮跟随当前主题/分区色（原先写死蓝 #3b82f6 / 红 #e0455a，
+   申论紫 #8b5cf6、综应青 #06b6d4 等主题下明显不搭）。改用 --deep / --light 变量：
+   分区默认色与皮肤主题都会更新这两个变量，暗夜另由下方覆盖保持浅色可读。 */
+.etype-detail { background:none; border:none; padding:2px 0; color:var(--deep); font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:3px; font-family:inherit; }
 .etype-detail .etype-arrow { display:inline-block; transition:transform .15s; font-size:11px; }
 .etype-card.open .etype-detail .etype-arrow { transform:rotate(180deg); }
 .etype-detail-static { font-size:13px; color:transparent; }
-.etype-go { background:none; border:none; padding:2px 0; color:#e0455a; font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
+.etype-go { background:none; border:none; padding:2px 0; color:var(--deep); font-size:14px; font-weight:600; cursor:pointer; font-family:inherit; }
 .etype-leaves { display:none; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border); flex-wrap:wrap; gap:6px; }
 .etype-card.open .etype-leaves { display:flex; }
-.etype-leaf-btn { background:rgba(59,130,246,.08); color:#2563eb; border:none; border-radius:12px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:inherit; }
+.etype-leaf-btn { background:var(--light); color:var(--deep); border:none; border-radius:12px; padding:4px 10px; font-size:12px; cursor:pointer; font-family:inherit; }
 /* [FIX 2026-12-06] 暗夜模式下申论/综应「题型卡片」白底白字。
    原规则只写了 `background:var(--card)`，但 --card 在暗夜主题里从未重新定义，
    仍是 :root 的 #ffffff；而 .etype-name 用 var(--text)（暗夜=#e6edf5）⇒ 白底浅字，
@@ -1641,7 +1644,7 @@ body.skin-dark .zone-tab { background:#2d3748 !important; color:#e2e8f0 !importa
 body.skin-dark .zone-tab .z-count { color:#a8b6c8 !important; opacity:1 !important; }
 body.skin-dark .zone-tab.active { background:linear-gradient(135deg,var(--grad-a),var(--grad-b)) !important; color:var(--on-main) !important; }
 body.skin-dark .zone-tab.active .z-count { color:var(--on-main) !important; opacity:1 !important; }
-.skin-dark .etype-leaf-btn { background:rgba(96,165,250,.15); color:#93c5fd; }
+.skin-dark .etype-leaf-btn { background:rgba(255,255,255,.08) !important; color:#cbd5e1 !important; }
 
 /* ===== 申论筛选栏修复：仅手机端（≤768px）生效，电脑端 >768px 完全不命中 ===== */
 @media (max-width: 768px) {
