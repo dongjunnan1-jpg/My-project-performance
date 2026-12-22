@@ -81,7 +81,7 @@ async function newPage(browser, voices, seededPref) {
   check('A1 ⚙️ 面板出现「朗读题目（🔊）的声音」下拉与试听按钮', A.panelShown && A.opts.length > 0 && A.previewBtn && /朗读题目/.test(A.label), JSON.stringify(A));
   check('A2 下拉只列中文声音（3 个）+「自动」，不含英文 Samantha', A.opts.length === 4 && A.opts[0].v === 'auto' && A.opts.every(o => !/Samantha/.test(o.t)), JSON.stringify(A.opts));
   check('A3 默认选中「自动（系统推荐）」', A.value === 'auto', A.value);
-  check('A4 提示文字给出当前生效声音与 iPhone 下载增强语音路径', /当前生效：/.test(A.hint) && /辅助功能/.test(A.hint) && /朗读内容/.test(A.hint), A.hint);
+  check('A4 提示文字给出当前生效声音与 iPhone 语音限制说明', /当前生效：/.test(A.hint) && /辅助功能/.test(A.hint) && /朗读内容/.test(A.hint) && /只开放系统预装声音/.test(A.hint), A.hint);
 
   // ---------- B 选 Enhanced 后生效 ----------
   await p.selectOption('#speakVoiceSelect', 'com.apple.voice.enhanced.zh-CN.Tingting'); await sleep(200);
@@ -142,7 +142,7 @@ async function newPage(browser, voices, seededPref) {
     hint: document.getElementById('speakVoiceHint').textContent,
     opts: Array.from(document.getElementById('speakVoiceSelect').options).map(o => o.textContent)
   }));
-  check('G1 只有 1 个中文声音时提示去 iPhone 下载「增强 / 优质」语音', /只看到 1 个中文声音/.test(G.hint) && /增强 \/ 优质/.test(G.hint) && G.opts.length === 2, JSON.stringify(G));
+  check('G1 只有 1 个中文声音时说明 iOS 只开放预装声音', /只看到 1 个中文声音/.test(G.hint) && /增强 \/ 优质/.test(G.hint) && /iOS 的限制/.test(G.hint) && G.opts.length === 2, JSON.stringify(G));
   await r5.ctx.close();
 
   check('H 全程无页面 JS 报错', errs.length === 0, JSON.stringify(errs.slice(0, 4)));

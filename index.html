@@ -15547,11 +15547,15 @@ function getBestChineseVoice(){
   }).sort(function(a,b){ return b.score-a.score; })[0].voice;
 }
 
-/* [SPEAK-VOICE 2026-12-22] 朗读（🔊）可选系统声音。
-   背景：iPhone 的 speechSynthesis 会列出系统里已安装的中文声音（如婷婷/增强/优质等），
-   原来只能靠 getBestChineseVoice() 打分自动挑一个，用户无法指定。
+/* [SPEAK-VOICE 2026-12-22 修正 2026-12-22b] 朗读（🔊）可选系统声音。
+   背景：原来只能靠 getBestChineseVoice() 打分自动挑一个，用户无法指定。
    这里新增：读取/保存用户选中的声音（localStorage），并在 ⚙️ 面板提供下拉与试听。
-   选中的声音如果当前设备不见了（换设备/删了语音包），静默回落到原来的自动挑选。 */
+   选中的声音如果当前设备不见了（换设备/删了语音包），静默回落到原来的自动挑选。
+   ⚠ 重要边界：iOS/iPhone 的 Web Speech API 只暴露系统预装声音，用户在
+   设置→辅助功能→朗读内容→声音 里下载的「增强/优质」语音不会被 getVoices() 列出
+   （Apple 框架工程师在开发者论坛明确答复「Optionally downloadable voices are not
+   available」；WebKit Bug 290497 同结论）。所以 iPhone 上下拉通常只有 1 个中文声音，
+   不是本程序筛选漏了；要用更好的声音需走云端引擎或原生 App。 */
 var SPEAK_VOICE_PREF_KEY='sl_speak_voice_pref_v1';
 function isChineseSpeechVoice(voice){
   var name=String(voice&&voice.name||''), lang=String(voice&&voice.lang||''), uri=String(voice&&voice.voiceURI||'');
@@ -15693,11 +15697,13 @@ function refreshSpeakVoiceSelect(){
   var best=null;
   try{ best=getBestChineseVoice(); }catch(e){}
   var lines=[];
+  var allCount=0;
+  try{ allCount=(window.speechSynthesis.getVoices()||[]).length; }catch(e){}
   lines.push('当前生效：' + (chosen ? (String(chosen.name||'') + (chosen.lang?' · '+chosen.lang:'')) : (best ? (String(best.name||'') + '（自动挑选）') : '系统尚未返回可用声音')));
   if(list.length<=1){
-    lines.push('只看到 ' + list.length + ' 个中文声音。iPhone 想用更好的声音：设置 → 辅助功能 → 朗读内容 → 声音 → 中文（普通话）→ 下载「增强 / 优质」语音，回到本页刷新后再打开 ⚙️。');
+    lines.push('只看到 ' + list.length + ' 个中文声音（本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 的网页朗读只开放系统预装声音，你在 设置 → 辅助功能 → 朗读内容 → 声音 里下载的「增强 / 优质」语音不会被网页读到，这是 iOS 的限制，不是本程序漏筛。');
   }else{
-    lines.push('列表来自本机系统 TTS（共 ' + list.length + ' 个中文声音）。iPhone 可先在 设置 → 辅助功能 → 朗读内容 → 声音 → 中文 里下载更多「增强 / 优质」语音。');
+    lines.push('列表来自本机系统 TTS（共 ' + list.length + ' 个中文声音，本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 上网页只开放系统预装声音，下载的「增强 / 优质」语音不会出现在这里。');
   }
   hint.innerHTML=lines.map(function(x){ return escapeHtml(x); }).join('<br>');
 }
