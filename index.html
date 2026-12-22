@@ -25390,6 +25390,10 @@ if (window.renderQuestions) window.renderQuestions();
   const COPY_CARD_CSS='.cpy-card{width:800px;box-sizing:border-box;padding:30px 34px 34px;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:16px;line-height:1.8;word-break:break-word}'
     + '.cpy-card p{margin:6px 0}'
     + '.cpy-card img{max-width:100%;height:auto}'
+    /* [COPY 2026-12-23] 评论区 ★ 等字符若被全局图标脚本改成无 width/height 的 <svg class="ui-ico">，
+       长图没有页面 CSS 的 1em 尺寸约束，SVG 会按 viewBox 撑满卡片整宽（用户截图里的巨型橙色五角星）。
+       两道保险：① .cpy-card 加入 _UI_IcoBlockedSel 不再被图标化；② 万一残留 ui-ico 也按 1em 固定尺寸。 */
+    + '.cpy-card svg.ui-ico{display:inline-block;width:1.06em;height:1.06em;vertical-align:-.16em;overflow:visible}'
     + '.cpy-card .cpy-body img{display:block;margin:8px auto;border-radius:4px}'
     + '.cpy-card .cpy-body img[flag="tex"]{display:inline-block;vertical-align:middle;margin:0 2px;max-height:1.8em;width:auto}'
     + '.cpy-card .cpy-sec{margin:0 0 16px}'
@@ -35534,6 +35538,8 @@ function uiIcoHtml(name, extraCls){
   return '<svg class="ui-ico' + (extraCls ? ' ' + extraCls : '') + '" data-ico="' + name + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + inner + '</svg>';
 }
 var _UI_IcoBlockedSel = [
+  '.cpy-card',   /* [COPY 2026-12-23] 复制长图题卡整体是内容区：克隆进隐藏 host 后会被全局图标观察器二次处理，
+                    评论区 ★ 变成无尺寸 SVG → 长图里撑成巨型五角星；禁止图标化，保留原字符 */
   '.q-content', '.q-material', '.q-options',
   '.q-note-list', '.q-note-item', '.q-chat-msg',
   '.essay-answer > div', '.essay-analysis > div', '.mian-shi-answer > div',
