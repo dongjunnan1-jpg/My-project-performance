@@ -15514,15 +15514,22 @@ function cancelSpeechIfBusy(){
   if(!busy) return;
   try{ ss.cancel(); }catch(e){}
 }
-function stopSpeaking(){
-  if(speakingKey){ try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){} }
-  else cancelSpeechIfBusy();
+function clearSpeakingUi(){
   document.querySelectorAll('.q-speak-btn.speaking').forEach(function(button){
     button.classList.remove('speaking');
     button.setAttribute('aria-pressed','false');
   });
   speakingButton=null;
   speakingKey=null;
+}
+function stopSpeaking(){
+  var edgeWasActive=false;
+  try{ if(typeof stopEdgeSpeakPlayback==='function') edgeWasActive=stopEdgeSpeakPlayback(); }catch(e){}
+  if(!edgeWasActive){
+    if(speakingKey){ try{ if(window.speechSynthesis) window.speechSynthesis.cancel(); }catch(e){} }
+    else cancelSpeechIfBusy();
+  }
+  clearSpeakingUi();
 }
 
 function getBestChineseVoice(){
@@ -15609,116 +15616,404 @@ function getChosenSpeechVoice(){
   if(chosen) return chosen;
   try{ return getBestChineseVoice(); }catch(e){ return null; }
 }
+/* ===== [SPEAK-EDGE 2026-12-22] 朗读（🔊）改用微软 Edge TTS 在线音色 =====
+   背景：iPhone 的 Web Speech API 只开放系统预装声音（设置里下载的增强/优质声音
+   不会被 getVoices() 列出），网页里想换音色只能走云端合成。
+   链路：点击 🔊 → 同步解锁 <audio>（iOS 手势要求）→ POST 自家 CloudBase 代理 /edgetts
+         → 代理带 Origin/Referer 请求 tts.wangwangit.com/v1/audio/speech（该公开服务
+         有防盗链，浏览器直连会被 403）→ 返回 MP3 → 按 ≤480 字分块顺序播放。
+   文本分块：首块更快出声，也避免单次合成超过云函数 30 秒超时。
+   失败回落：任何一块失败都自动切回系统 speechSynthesis（用已选系统声音/自动），
+   不会出现「点了没声音」；试听按钮同一套逻辑。 */
+var SPEAK_EDGE_URL = 'https://helium-d3gmru2j0ff7b83c3-1487211746.ap-shanghai.app.tcloudbase.com/edgetts';
+var SPEAK_ENGINE_PREF_KEY = 'sl_speak_engine_v1';
+var SPEAK_EDGE_VOICE_KEY = 'sl_speak_edge_voice_v1';
+var SPEAK_PREVIEW_TEXT = '这是朗读试听。申论材料第一段，请根据给定资料作答。';
+var SPEAK_EDGE_CHUNK = 480;
+var SPEAK_EDGE_VOICES = [
+  { id: 'zh-CN-XiaoxiaoNeural', name: '晓晓', desc: '女声 · 温柔' },
+  { id: 'zh-CN-YunxiNeural',    name: '云希', desc: '男声 · 清朗' },
+  { id: 'zh-CN-YunyangNeural',  name: '云扬', desc: '男声 · 阳光' },
+  { id: 'zh-CN-XiaoyiNeural',   name: '晓伊', desc: '女声 · 甜美' },
+  { id: 'zh-CN-YunjianNeural',  name: '云健', desc: '男声 · 稳重' },
+  { id: 'zh-CN-XiaochenNeural', name: '晓辰', desc: '女声 · 知性' },
+  { id: 'zh-CN-XiaohanNeural',  name: '晓涵', desc: '女声 · 优雅' },
+  { id: 'zh-CN-XiaomengNeural', name: '晓梦', desc: '女声 · 梦幻' },
+  { id: 'zh-CN-XiaomoNeural',   name: '晓墨', desc: '女声 · 文艺' },
+  { id: 'zh-CN-XiaoqiuNeural',  name: '晓秋', desc: '女声 · 成熟' },
+  { id: 'zh-CN-XiaoruiNeural',  name: '晓睿', desc: '女声 · 智慧' },
+  { id: 'zh-CN-XiaoshuangNeural', name: '晓双', desc: '女声 · 活泼' },
+  { id: 'zh-CN-XiaoxuanNeural', name: '晓萱', desc: '女声 · 清新' },
+  { id: 'zh-CN-XiaoyanNeural',  name: '晓颜', desc: '女声 · 柔美' },
+  { id: 'zh-CN-XiaoyouNeural',  name: '晓悠', desc: '女声 · 悠扬' },
+  { id: 'zh-CN-XiaozhenNeural', name: '晓甄', desc: '女声 · 端庄' },
+  { id: 'zh-CN-YunfengNeural',  name: '云枫', desc: '男声 · 磁性' },
+  { id: 'zh-CN-YunhaoNeural',   name: '云皓', desc: '男声 · 豪迈' },
+  { id: 'zh-CN-YunxiaNeural',   name: '云夏', desc: '男声 · 热情' },
+  { id: 'zh-CN-YunyeNeural',    name: '云野', desc: '男声 · 野性' },
+  { id: 'zh-CN-YunzeNeural',    name: '云泽', desc: '男声 · 深沉' }
+];
+var EDGE_SILENT_WAV = 'data:audio/wav;base64,UklGRhQLAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YfAKAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+
+function readSpeakEnginePref(){
+  try{ return localStorage.getItem(SPEAK_ENGINE_PREF_KEY) === 'system' ? 'system' : 'edge'; }catch(e){ return 'edge'; }
+}
+function writeSpeakEnginePref(engine){
+  try{ localStorage.setItem(SPEAK_ENGINE_PREF_KEY, engine === 'system' ? 'system' : 'edge'); }catch(e){}
+}
+function findSpeakEdgeVoice(id){
+  for(var i=0;i<SPEAK_EDGE_VOICES.length;i++){ if(SPEAK_EDGE_VOICES[i].id === id) return SPEAK_EDGE_VOICES[i]; }
+  return null;
+}
+function readSpeakEdgeVoice(){
+  try{
+    var v = String(localStorage.getItem(SPEAK_EDGE_VOICE_KEY) || '');
+    return findSpeakEdgeVoice(v) ? v : 'zh-CN-XiaoxiaoNeural';
+  }catch(e){ return 'zh-CN-XiaoxiaoNeural'; }
+}
+function writeSpeakEdgeVoice(id){
+  if(!findSpeakEdgeVoice(id)) id = 'zh-CN-XiaoxiaoNeural';
+  try{ localStorage.setItem(SPEAK_EDGE_VOICE_KEY, id); }catch(e){}
+}
+
+/* 播放器状态（只服务 🔊 朗读，与 🎧 讲解的 voiceState 分开，互不抢状态） */
+var _edgeSpeak = { token: 0, audio: null, unlocked: false, urls: [], aborts: [], cancelPlay: null };
+function ensureEdgeSpeakAudio(){
+  if(_edgeSpeak.audio) return _edgeSpeak.audio;
+  var a = new Audio();
+  a.preload = 'auto';
+  try{ a.setAttribute('playsinline', ''); }catch(e){}
+  try{ a.setAttribute('webkit-playsinline', ''); }catch(e){}
+  try{ a.style.display = 'none'; document.body.appendChild(a); }catch(e){}
+  _edgeSpeak.audio = a;
+  return a;
+}
+/* 必须在点击的同步栈里调用：先用 0.35s 静音 WAV 把 <audio> 解锁，
+   这样等 1~3 秒后真实 MP3 回来再 play() 才不会被 iOS 的自动播放策略拦掉。 */
+function unlockEdgeSpeakAudio(){
+  var a = ensureEdgeSpeakAudio();
+  try{ if(typeof ensurePlaybackAudioSession === 'function') ensurePlaybackAudioSession(); }catch(e){}
+  _edgeSpeak.unlocked = true;
+  /* 每次点击都重放一次 0.35s 静音：调用前已停掉上一段，不会打断朗读；
+     iOS 对「相隔较久的下一次点击」不一定沿用旧激活态，每次在同步栈里重播最稳。 */
+  try{
+    a.src = EDGE_SILENT_WAV;
+    var p = a.play();
+    if(p && typeof p.catch === 'function') p.catch(function(){});
+  }catch(e){}
+}
+function revokeEdgeUrls(){
+  for(var i=0;i<_edgeSpeak.urls.length;i++){ try{ URL.revokeObjectURL(_edgeSpeak.urls[i]); }catch(e){} }
+  _edgeSpeak.urls = [];
+}
+function abortEdgeRequests(){
+  for(var i=0;i<_edgeSpeak.aborts.length;i++){
+    try{ _edgeSpeak.aborts[i].abort(); }catch(e){}
+  }
+  _edgeSpeak.aborts = [];
+}
+/* 返回 true 表示确实有 Edge 朗读在播/在等（调用方据此避免误调 speechSynthesis.cancel） */
+function stopEdgeSpeakPlayback(){
+  var wasActive = !!(_edgeSpeak.cancelPlay || _edgeSpeak.aborts.length || (_edgeSpeak.audio && !_edgeSpeak.audio.paused));
+  _edgeSpeak.token += 1;
+  abortEdgeRequests();
+  if(_edgeSpeak.cancelPlay){ try{ _edgeSpeak.cancelPlay(); }catch(e){} _edgeSpeak.cancelPlay = null; }
+  if(_edgeSpeak.audio){ try{ _edgeSpeak.audio.pause(); }catch(e){} }
+  revokeEdgeUrls();
+  return wasActive;
+}
+/* 按句末标点切块（≤ SPEAK_EDGE_CHUNK 字），单句过长时硬切 */
+function splitEdgeSpeakText(text){
+  var s = String(text || '').replace(/\s+/g, ' ').trim();
+  if(!s) return [];
+  var parts = s.match(/[^。！？!?；;…\n]+[。！？!?；;…]*|[。！？!?；;…]+/g) || [s];
+  var chunks = [], buf = '';
+  for(var i=0;i<parts.length;i++){
+    var part = parts[i];
+    while(part.length > SPEAK_EDGE_CHUNK){
+      if(buf){ chunks.push(buf); buf = ''; }
+      chunks.push(part.slice(0, SPEAK_EDGE_CHUNK));
+      part = part.slice(SPEAK_EDGE_CHUNK);
+    }
+    if(!part) continue;
+    if((buf + part).length <= SPEAK_EDGE_CHUNK) buf += part;
+    else { if(buf) chunks.push(buf); buf = part; }
+  }
+  if(buf) chunks.push(buf);
+  return chunks;
+}
+function fetchEdgeSpeakBlob(text, voice, ctrl){
+  var timer = null;
+  if(ctrl) timer = setTimeout(function(){ try{ ctrl.abort(); }catch(e){} }, 30000);
+  function clear(){ if(timer){ clearTimeout(timer); timer = null; } }
+  return fetch(SPEAK_EDGE_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input: text, voice: voice || readSpeakEdgeVoice() }),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(function(r){
+    if(!r || !r.ok){
+      var code = (r && r.status) || '?';
+      return (r && typeof r.text === 'function' ? r.text().catch(function(){ return ''; }) : Promise.resolve('')).then(function(t){
+        throw new Error('在线朗读服务 HTTP ' + code + (t ? '：' + String(t).slice(0, 120) : ''));
+      });
+    }
+    var ct = '';
+    try{ ct = String(r.headers.get('content-type') || '').toLowerCase(); }catch(e){}
+    if(ct.indexOf('audio') === -1 && ct.indexOf('octet-stream') === -1) throw new Error('返回内容不是音频（content-type: ' + (ct || '空') + '）');
+    return r.blob();
+  }).then(function(b){
+    clear();
+    if(!b || b.size < 512) throw new Error('在线朗读音频为空');
+    return b;
+  }, function(err){ clear(); throw err; });
+}
+function playEdgeBlob(blob, token){
+  return new Promise(function(resolve, reject){
+    if(token !== _edgeSpeak.token){ resolve('canceled'); return; }
+    var a = ensureEdgeSpeakAudio();
+    var url = '';
+    try{ url = URL.createObjectURL(blob); }catch(e){ reject(e); return; }
+    _edgeSpeak.urls.push(url);
+    var done = false;
+    function cleanup(){
+      a.onended = null; a.onerror = null; a.onplaying = null;
+      _edgeSpeak.cancelPlay = null;
+      try{ URL.revokeObjectURL(url); }catch(e){}
+      var idx = _edgeSpeak.urls.indexOf(url);
+      if(idx >= 0) _edgeSpeak.urls.splice(idx, 1);
+    }
+    _edgeSpeak.cancelPlay = function(){
+      if(done) return; done = true;
+      try{ a.pause(); }catch(e){}
+      cleanup(); resolve('canceled');
+    };
+    a.onended = function(){ if(done) return; done = true; cleanup(); resolve('ended'); };
+    a.onerror = function(){ if(done) return; done = true; cleanup(); reject(new Error('音频播放失败')); };
+    try{ a.src = url; }catch(e){ done = true; cleanup(); reject(e); return; }
+    var p = null;
+    try{ p = a.play(); }catch(e){ done = true; cleanup(); reject(e); return; }
+    if(p && typeof p.then === 'function'){
+      p.then(null, function(err){
+        if(done) return; done = true;
+        var name = (err && err.name) || 'Error';
+        if(name === 'AbortError'){ cleanup(); resolve('canceled'); return; }
+        cleanup();
+        var e = new Error(name === 'NotAllowedError' ? '系统拦截了音频播放' : '播放失败：' + name);
+        e.name = name; reject(e);
+      });
+    }
+  });
+}
+function startEdgeSpeaking(questionKey, text){
+  stopEdgeSpeakPlayback();                 /* 先停上一段，再解锁（顺序反了会把静音解锁一起暂停掉） */
+  unlockEdgeSpeakAudio();                  /* 同步栈内解锁 iOS 播放权限 */
+  var token = ++_edgeSpeak.token;
+  var button = speakingButton;
+  speakingKey = questionKey;
+  if(button){ button.classList.add('speaking'); button.setAttribute('aria-pressed', 'true'); }
+  var chunks = splitEdgeSpeakText(text);
+  if(!chunks.length){ clearSpeakingUi(); return; }
+  var voice = readSpeakEdgeVoice();
+  var cache = [];
+  function load(i){
+    if(cache[i]) return cache[i];
+    var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+    if(ctrl) _edgeSpeak.aborts.push(ctrl);
+    var p = fetchEdgeSpeakBlob(chunks[i], voice, ctrl);
+    p.catch(function(){});                  /* 预取失败也不能变成未处理拒绝 */
+    cache[i] = p;
+    return p;
+  }
+  function step(i){
+    if(token !== _edgeSpeak.token) return Promise.resolve('canceled');
+    return load(i).then(function(blob){
+      if(token !== _edgeSpeak.token) return 'canceled';
+      if(i + 1 < chunks.length) load(i + 1);       /* 播放当前块时顺手预取下一块 */
+      return playEdgeBlob(blob, token).then(function(res){
+        if(res === 'canceled' || token !== _edgeSpeak.token) return 'canceled';
+        if(i + 1 < chunks.length) return step(i + 1);
+        return 'ended';
+      });
+    });
+  }
+  step(0).then(function(res){
+    if(token !== _edgeSpeak.token) return;
+    if(res === 'ended') clearSpeakingUi();
+  }, function(err){
+    if(token !== _edgeSpeak.token) return;
+    console.warn('[SPEAK-EDGE] 在线朗读失败，回落系统声音：', err && (err.message || err));
+    var btn = speakingButton;
+    stopEdgeSpeakPlayback();
+    clearSpeakingUi();
+    try{ if(typeof mlToast === 'function') mlToast('在线朗读不可用，已切回系统声音'); }catch(e){}
+    if(btn && document.body.contains(btn)){
+      speakingButton = btn;
+      speakingKey = null;
+      startSystemSpeaking(questionKey, text);
+    }
+  });
+}
+function previewSystemSpeak(text){
+  try{
+    if(!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
+    if(typeof warmUpSpeechVoices === 'function') warmUpSpeechVoices();
+    if(typeof ensurePlaybackAudioSession === 'function') ensurePlaybackAudioSession();
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    var v = getChosenSpeechVoice();
+    u.lang = (v && v.lang) ? v.lang : 'zh-CN';
+    u.rate = 1.0; u.pitch = 1.02; u.volume = 1;
+    if(v) u.voice = v;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+function previewEdgeSpeak(text){
+  stopEdgeSpeakPlayback();
+  unlockEdgeSpeakAudio();
+  var token = ++_edgeSpeak.token;
+  var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+  if(ctrl) _edgeSpeak.aborts.push(ctrl);
+  fetchEdgeSpeakBlob(text, readSpeakEdgeVoice(), ctrl).then(function(blob){
+    if(token !== _edgeSpeak.token) return 'canceled';
+    return playEdgeBlob(blob, token);
+  }).catch(function(err){
+    if(token !== _edgeSpeak.token) return;
+    console.warn('[SPEAK-EDGE] 在线试听失败，回落系统声音：', err && (err.message || err));
+    try{ if(typeof mlToast === 'function') mlToast('在线试听不可用，已切回系统声音'); }catch(e){}
+    previewSystemSpeak(text);
+  });
+}
 /* ⚙️ 面板里的「朗读声音」下拉 + 试听（只在面板首次安装时建一次） */
 function installSpeakVoiceSetting(container){
   if(!container || container.querySelector('#speakVoiceSelect')) return;
-  var wrap=document.createElement('div');
-  wrap.className='qz-speak-voice-setting';
-  wrap.innerHTML=
+  var wrap = document.createElement('div');
+  wrap.className = 'qz-speak-voice-setting';
+  wrap.innerHTML =
       '<label for="speakVoiceSelect">朗读题目（🔊）的声音</label>'
-    + '<select id="speakVoiceSelect"><option value="auto">自动（系统推荐）</option></select>'
+    + '<select id="speakVoiceSelect"><option value="edge:zh-CN-XiaoxiaoNeural">晓晓 · 女声 · 温柔（Edge）</option></select>'
     + '<button type="button" id="speakVoicePreview" class="btn btn-outline" style="padding:6px 10px;font-size:12px;">🔊 试听当前声音</button>'
     + '<div id="speakVoiceHint" style="font-size:11px;color:#64748b;line-height:1.5;"></div>';
   container.appendChild(wrap);
-  var sel=wrap.querySelector('#speakVoiceSelect');
-  var btn=wrap.querySelector('#speakVoicePreview');
-  var hint=wrap.querySelector('#speakVoiceHint');
+  var sel = wrap.querySelector('#speakVoiceSelect');
+  var btn = wrap.querySelector('#speakVoicePreview');
+  // same
   sel.addEventListener('change', function(){
-    if(sel.value==='auto'){ writeSpeakVoicePref(null); }
-    else{
-      var list=listSpeakChineseVoices();
+    var v = String(sel.value || '');
+    if(v.indexOf('edge:') === 0){
+      writeSpeakEnginePref('edge');
+      writeSpeakEdgeVoice(v.slice(5));
+    }else if(v === 'auto'){
+      writeSpeakEnginePref('system');
+      writeSpeakVoicePref(null);
+    }else if(v.indexOf('sys:') === 0){
+      writeSpeakEnginePref('system');
+      var key = v.slice(4), list = listSpeakChineseVoices();
       for(var i=0;i<list.length;i++){
-        if(speakVoiceKeyOf(list[i])===sel.value){ writeSpeakVoicePref(list[i]); break; }
+        if(speakVoiceKeyOf(list[i]) === key){ writeSpeakVoicePref(list[i]); break; }
       }
+    }else if(v === '__pref__'){
+      writeSpeakEnginePref('system');
     }
-    if(typeof mlToast==='function') mlToast('✅ 朗读声音已保存');
+    refreshSpeakVoiceSelect();
+    if(typeof mlToast === 'function') mlToast('✅ 朗读声音已保存');
   });
   btn.addEventListener('click', function(){
-    try{
-      if(!window.speechSynthesis || typeof window.SpeechSynthesisUtterance!=='function') return;
-      if(typeof warmUpSpeechVoices==='function') warmUpSpeechVoices();
-      if(typeof ensurePlaybackAudioSession==='function') ensurePlaybackAudioSession();
-      window.speechSynthesis.cancel();
-      var u=new SpeechSynthesisUtterance('这是朗读试听。申论材料第一段，请根据给定资料作答。');
-      var v=getChosenSpeechVoice();
-      u.lang=(v && v.lang) ? v.lang : 'zh-CN';
-      u.rate=1.0; u.pitch=1.02; u.volume=1;
-      if(v) u.voice=v;
-      window.speechSynthesis.speak(u);
-    }catch(e){}
+    if(readSpeakEnginePref() === 'edge'){ previewEdgeSpeak(SPEAK_PREVIEW_TEXT); return; }
+    previewSystemSpeak(SPEAK_PREVIEW_TEXT);
   });
   refreshSpeakVoiceSelect();
 }
-var _speakVoiceRetryTimer=null;
+var _speakVoiceRetryTimer = null;
 function refreshSpeakVoiceSelect(){
-  var sel=document.getElementById('speakVoiceSelect');
+  var sel = document.getElementById('speakVoiceSelect');
   if(!sel) return;
-  if(typeof warmUpSpeechVoices==='function') warmUpSpeechVoices();
-  var list=listSpeakChineseVoices();
-  /* iOS 上 getVoices() 常异步返回，voiceschanged 也可能不触发：
-     列表为空时在面板打开期间每 400ms 重试一次，最多 12 次（约 5 秒）。 */
+  if(typeof warmUpSpeechVoices === 'function') warmUpSpeechVoices();
+  var list = listSpeakChineseVoices();
+  /* iOS 上 getVoices() 常异步返回：系统声音区为空时在面板打开期间重试。
+     Edge 音色是静态列表，永远都在，不会因为系统没返回声音而变空。 */
   if(!list.length){
     if(_speakVoiceRetryTimer) clearTimeout(_speakVoiceRetryTimer);
-    var tries=(refreshSpeakVoiceSelect__tries||0)+1;
-    refreshSpeakVoiceSelect__tries=tries;
-    if(tries<=12){
-      _speakVoiceRetryTimer=setTimeout(function(){
-        var panel=document.getElementById('aiPanel');
+    var tries = (refreshSpeakVoiceSelect__tries || 0) + 1;
+    refreshSpeakVoiceSelect__tries = tries;
+    if(tries <= 12){
+      _speakVoiceRetryTimer = setTimeout(function(){
+        var panel = document.getElementById('aiPanel');
         if(panel && panel.classList.contains('show')) refreshSpeakVoiceSelect();
-      },400);
+      }, 400);
     }
-    return;
-  }
-  refreshSpeakVoiceSelect__tries=0;
-  var pref=readSpeakVoicePref();
-  var chosen=findSpeakVoiceByPref(pref);
-  var hint=document.getElementById('speakVoiceHint');
-  var html='<option value="auto">自动（系统推荐）</option>';
-  for(var i=0;i<list.length;i++){
-    var v=list[i];
-    var key=speakVoiceKeyOf(v);
-    var label=String(v.name||'')+(v.lang?' · '+v.lang:'')+(v.localService===false?'（需联网）':'');
-    html+='<option value="'+escapeHtml(key)+'">'+escapeHtml(label)+'</option>';
-  }
-  sel.innerHTML=html;
-  var curVal='auto';
-  if(pref){
-    if(chosen) curVal=speakVoiceKeyOf(chosen);
-    else {
-      /* 记住的声音当前不在列表里：仍显示一项，提示会回落 */
-      var stale=String(pref.name||'')+(pref.lang?' · '+pref.lang:'');
-      html+='<option value="__pref__">'+escapeHtml(stale)+'（当前设备不可用）</option>';
-      sel.innerHTML=html;
-      curVal='__pref__';
-    }
-  }
-  sel.value=curVal;
-  if(!hint) return;
-  var best=null;
-  try{ best=getBestChineseVoice(); }catch(e){}
-  var lines=[];
-  var allCount=0;
-  try{ allCount=(window.speechSynthesis.getVoices()||[]).length; }catch(e){}
-  lines.push('当前生效：' + (chosen ? (String(chosen.name||'') + (chosen.lang?' · '+chosen.lang:'')) : (best ? (String(best.name||'') + '（自动挑选）') : '系统尚未返回可用声音')));
-  if(list.length<=1){
-    lines.push('只看到 ' + list.length + ' 个中文声音（本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 的网页朗读只开放系统预装声音，你在 设置 → 辅助功能 → 朗读内容 → 声音 里下载的「增强 / 优质」语音不会被网页读到，这是 iOS 的限制，不是本程序漏筛。');
   }else{
-    lines.push('列表来自本机系统 TTS（共 ' + list.length + ' 个中文声音，本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 上网页只开放系统预装声音，下载的「增强 / 优质」语音不会出现在这里。');
+    refreshSpeakVoiceSelect__tries = 0;
   }
-  hint.innerHTML=lines.map(function(x){ return escapeHtml(x); }).join('<br>');
+  var engine = readSpeakEnginePref();
+  var edgeId = readSpeakEdgeVoice();
+  var pref = readSpeakVoicePref();
+  var chosen = findSpeakVoiceByPref(pref);
+  var html = '<optgroup label="微软 Edge TTS（在线，推荐）">';
+  for(var e=0;e<SPEAK_EDGE_VOICES.length;e++){
+    var ev = SPEAK_EDGE_VOICES[e];
+    html += '<option value="edge:' + escapeHtml(ev.id) + '">' + escapeHtml(ev.name + ' · ' + ev.desc) + '（Edge）</option>';
+  }
+  html += '</optgroup><optgroup label="本机系统声音（免费 · 离线）">';
+  html += '<option value="auto">自动（系统推荐）</option>';
+  for(var i=0;i<list.length;i++){
+    var v = list[i];
+    var label = String(v.name || '') + (v.lang ? ' · ' + v.lang : '') + (v.localService === false ? '（需联网）' : '');
+    html += '<option value="sys:' + escapeHtml(speakVoiceKeyOf(v)) + '">' + escapeHtml(label) + '</option>';
+  }
+  if(pref && !chosen){
+    var stale = String(pref.name || '') + (pref.lang ? ' · ' + pref.lang : '');
+    html += '<option value="__pref__">' + escapeHtml(stale) + '（当前设备不可用）</option>';
+  }
+  html += '</optgroup>';
+  sel.innerHTML = html;
+  var curVal = 'edge:' + edgeId;
+  if(engine !== 'edge'){
+    if(pref && chosen) curVal = 'sys:' + speakVoiceKeyOf(chosen);
+    else if(pref && !chosen) curVal = '__pref__';
+    else curVal = 'auto';
+  }
+  sel.value = curVal;
+  var hint = document.getElementById('speakVoiceHint');
+  if(!hint) return;
+  var lines = [];
+  var curEdge = findSpeakEdgeVoice(edgeId) || SPEAK_EDGE_VOICES[0];
+  if(engine === 'edge'){
+    lines.push('当前生效：Edge TTS · ' + curEdge.name + '（' + curEdge.desc + '）');
+    lines.push('由微软 Edge TTS 在线合成（经本程序云函数代理，需联网）。点 🔊 后按句分块播放；若网络或服务异常会自动切回系统声音。iPhone 网页只开放系统预装语音，想换音色请直接用上面这组 Edge 音色（共 ' + SPEAK_EDGE_VOICES.length + ' 个）。');
+  }else{
+    var best = null;
+    try{ best = getBestChineseVoice(); }catch(e){}
+    var allCount = 0;
+    try{ allCount = (window.speechSynthesis.getVoices() || []).length; }catch(e){}
+    lines.push('当前生效：' + (chosen ? (String(chosen.name || '') + (chosen.lang ? ' · ' + chosen.lang : '')) : (best ? (String(best.name || '') + '（自动挑选）') : '系统尚未返回可用声音')));
+    if(list.length <= 1){
+      lines.push('只看到 ' + list.length + ' 个中文声音（本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 的网页朗读只开放系统预装声音，你在 设置 → 辅助功能 → 朗读内容 → 声音 里下载的「增强 / 优质」语音不会被网页读到，这是 iOS 的限制；要更多音色请在上面选 Edge 音色。');
+    }else{
+      lines.push('列表来自本机系统 TTS（共 ' + list.length + ' 个中文声音，本机 speechSynthesis 共返回 ' + allCount + ' 个声音）。iPhone 上网页只开放系统预装声音，下载的「增强 / 优质」语音不会出现在这里；要更多音色请选 Edge 音色。');
+    }
+  }
+  hint.innerHTML = lines.map(function(x){ return escapeHtml(x); }).join('<br>');
 }
 function bindSpeakVoiceEvents(){
-  var ss=window.speechSynthesis;
+  var ss = window.speechSynthesis;
   if(!ss) return;
   try{
     if(ss.addEventListener && !ss.__speakVoiceBound){
-      ss.__speakVoiceBound=true;
+      ss.__speakVoiceBound = true;
       ss.addEventListener('voiceschanged', function(){ refreshSpeakVoiceSelect(); });
     }
   }catch(e){}
 }
 
 function startSpeaking(questionKey, text){
+  if(readSpeakEnginePref() === 'edge' && typeof fetch === 'function'){
+    startEdgeSpeaking(questionKey, text);
+    return;
+  }
+  startSystemSpeaking(questionKey, text);
+}
+function startSystemSpeaking(questionKey, text){
   try{
     if(!window.speechSynthesis || typeof window.SpeechSynthesisUtterance!=='function') return;
     warmUpSpeechVoices();   /* [FIX 2026-11-07] 真正要朗读时才预热语音引擎 */
