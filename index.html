@@ -23689,7 +23689,10 @@ window.updateSubTypeFilter = function() {
     var specialQs=getZoneQuestions(activeZone,'__all__');
     var makeOptions=function(label,stats,order){
       var keys=Object.keys(stats);
-      if(order){ keys.sort(function(a,b){ var ia=order.indexOf(a), ib=order.indexOf(b); if(ia===-1&&ib===-1) return a.localeCompare(b,'zh-CN'); if(ia===-1) return 1; if(ib===-1) return -1; return ia-ib; }); }
+      /* [SORT 2026-12-22] order==='count' ⇒ 按题数从多到少（题数相同再按中文名升序兜底）。
+         面试「全部题型」下拉用这一口径：题数最多的题型排最前、最少的排最后（用户 2026-12-22 要求）。 */
+      if(order==='count'){ keys.sort(function(a,b){ return (stats[b]-stats[a]) || a.localeCompare(b,'zh-CN'); }); }
+      else if(order){ keys.sort(function(a,b){ var ia=order.indexOf(a), ib=order.indexOf(b); if(ia===-1&&ib===-1) return a.localeCompare(b,'zh-CN'); if(ia===-1) return 1; if(ib===-1) return -1; return ia-ib; }); }
       else { keys.sort(function(a,b){ return a.localeCompare(b,'zh-CN'); }); }
       return '<option value="all">'+label+'</option>'+keys.map(function(value){ return '<option value="'+escapeHtml(value)+'">'+escapeHtml(value)+' ('+stats[value]+'题)</option>'; }).join('');
     };
@@ -23759,9 +23762,9 @@ window.updateSubTypeFilter = function() {
     // 地区选项：按「年份 + 题型」联动统计（0 题的组合不会出现）
     var regionStats=collectMsStats('province').regions;
     provinceFilter.innerHTML=makeOptions('全部地区',regionStats);
-    // 题型选项：按「年份 + 地区」联动统计
+    // 题型选项：按「年份 + 地区」联动统计；排序按题数从多到少（2026-12-22）
     var typeStats=collectMsStats('type').types;
-    moduleFilter.innerHTML=makeOptions('全部题型',typeStats);
+    moduleFilter.innerHTML=makeOptions('全部题型',typeStats,'count');
     setSelectValue(yearFilter,filterState.year);
     setSelectValue(provinceFilter,filterState.province);
     setSelectValue(moduleFilter,filterState.module);
@@ -24493,7 +24496,8 @@ if (window.renderQuestions) window.renderQuestions();
   //         正文按需释放（C2-B 轻量壳）时退回页面已渲染的 DOM，两条路都能拿到内容。
   // ============================================================
   /* [COPY 2026-12-21] 申论加入一键复制（复制材料+题目；含图时同时生成长图 PNG） */
-  const COPY_ZONES={ gk:1, mk:1, sy:1, gj:1, sl:1 };
+  /* [COPY 2026-12-22] 面试加入一键复制（题目+审题指导+示范答题；含图时同时生成长图 PNG） */
+  const COPY_ZONES={ gk:1, mk:1, sy:1, gj:1, sl:1, ms:1 };
   const ICON_CLIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="4" rx="1.2"/><path d="M15 5h2.2A1.8 1.8 0 0 1 19 6.8v13.4A1.8 1.8 0 0 1 17.2 22H6.8A1.8 1.8 0 0 1 5 20.2V6.8A1.8 1.8 0 0 1 6.8 5H9"/><path d="M8.6 12.4h6.8M8.6 16.2h4.4"/></svg>';
   const ICON_OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.8l4.6 4.4L19 7"/></svg>';
   const ICON_BAD='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
@@ -24617,6 +24621,47 @@ if (window.renderQuestions) window.renderQuestions();
     if(qt) lines.push('【题目】', qt);
     return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
   }
+  /* [COPY 2026-12-22] 面试一键复制：题目 + 审题指导（解析）+ 示范答题（参考答案）+ 思维导图（如有）。
+     页面结构（renderMianShiQuestion）：article.mian-shi-question 内 .q-content 是题目；
+     details.mian-shi-answer 依次挂「📝 审题指导（解析）」「✅ 示范答题（参考答案）」「🧠 思维导图（图片）」。
+     summary 带 emoji，这里按关键词映射成统一标题；正文走 plainText（图片转［图片］）。 */
+  function msCopySectionLabel(summaryText){
+    const s=String(summaryText||'');
+    if(s.indexOf('审题指导')>=0) return '审题指导（解析）';
+    if(s.indexOf('示范答题')>=0) return '示范答题（参考答案）';
+    if(s.indexOf('思维导图')>=0) return '思维导图';
+    return s.replace(/[^\u4e00-\u9fa5A-Za-z0-9（）()]/g,'').trim() || '解析';
+  }
+  function buildMianShiCopyText(questionEl){
+    if(!questionEl) return '';
+    const lines=[];
+    const contentEl=questionEl.querySelector('.q-content');
+    const qt=contentEl?plainText(contentEl.innerHTML):'';
+    if(qt) lines.push('【题目】', qt, '');
+    questionEl.querySelectorAll('details.mian-shi-answer').forEach(function(det){
+      const sum=det.querySelector('summary');
+      const label=msCopySectionLabel(sum?sum.textContent:'');
+      const body=det.querySelector('div');
+      const t=body?plainText(body.innerHTML):'';
+      if(t) lines.push('【'+label+'】', t, '');
+    });
+    return lines.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  }
+  /* [COPY 2026-12-22] 面试整题长图卡片：题目 + 审题指导 + 示范答题 + 思维导图（含图时进长图） */
+  function buildMianShiCardHtml(questionEl){
+    let html='<div class="cpy-card">';
+    const c=questionEl.querySelector('.q-content');
+    if(c) html+='<div class="cpy-sec"><div class="cpy-label">题目</div><div class="cpy-body">'+c.innerHTML+'</div></div>';
+    questionEl.querySelectorAll('details.mian-shi-answer').forEach(function(det){
+      const sum=det.querySelector('summary');
+      const label=msCopySectionLabel(sum?sum.textContent:'');
+      const body=det.querySelector('div');
+      if(body && String(body.innerHTML||'').trim()){
+        html+='<div class="cpy-sec"><div class="cpy-label">'+escCard(label)+'</div><div class="cpy-body">'+body.innerHTML+'</div></div>';
+      }
+    });
+    return html+'</div>';
+  }
   const COPY_CARD_CSS='.cpy-card{width:800px;box-sizing:border-box;padding:30px 34px 34px;background:#ffffff;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;font-size:16px;line-height:1.8;word-break:break-word}'
     + '.cpy-card p{margin:6px 0}'
     + '.cpy-card img{max-width:100%;height:auto}'
@@ -24643,6 +24688,8 @@ if (window.renderQuestions) window.renderQuestions();
     return html+'</div>';
   }
   function buildObjectiveCardHtml(questionEl, item){
+    /* [COPY 2026-12-22] 面试题走专用卡片：题目 + 审题指导 + 示范答题 + 思维导图 */
+    if(questionEl && questionEl.classList && questionEl.classList.contains('mian-shi-question')) return buildMianShiCardHtml(questionEl);
     let html='<div class="cpy-card">';
     const mat=questionEl.querySelector('.q-material');
     if(mat) html+='<div class="cpy-sec"><div class="cpy-label">材料</div><div class="cpy-body">'+mat.innerHTML+'</div></div>';
@@ -24839,6 +24886,17 @@ if (window.renderQuestions) window.renderQuestions();
     return false;
   }
   async function copyQuestionText(key, questionEl){
+    /* [COPY 2026-12-22] 面试：复制题目 + 审题指导（解析）+ 示范答题（参考答案）+ 思维导图；
+       含非公式图（思维导图等）时同时生成长图 PNG，与行测/申论含图题口径一致 */
+    if(questionEl && questionEl.classList && questionEl.classList.contains('mian-shi-question')){
+      const msText=buildMianShiCopyText(questionEl);
+      if(!msText) throw new Error('没有可复制的内容');
+      let msPng=null;
+      try{ msPng=await renderCopyCardPng(questionEl, false, null); }
+      catch(e){ console.warn('[COPY] 面试长图生成失败：', e && (e.message||e)); }
+      await copyTextWithImage(msText, msPng);
+      return msText;
+    }
     if(isEssayQuestionEl(questionEl)){
       const essayText=buildEssayCopyText(questionEl);
       if(!essayText) throw new Error('没有可复制的内容');
@@ -24890,13 +24948,14 @@ if (window.renderQuestions) window.renderQuestions();
     },1200);
   }
   function ensureQuestionCopyButton(questionEl, titleEl, key){
-    if(!COPY_ZONES[activeZone]) return;             // 综应 / 面试不提供（申论 2026-12-21 起支持复制材料与题目）
+    if(!COPY_ZONES[activeZone]) return;             // 综应暂不提供（申论 2026-12-21、面试 2026-12-22 起支持）
     if(titleEl.querySelector('.'+newClasses.questionCopy)) return;
     const button=document.createElement('button');
     button.type='button';
     button.className=newClasses.questionCopy;
     button.innerHTML=ICON_CLIP;
-    const copyLabel=isEssayQuestionEl(questionEl) ? '复制材料与题目' : '复制题干、选项、答案与解析';
+    const isMsQ=!!(questionEl && questionEl.classList && questionEl.classList.contains('mian-shi-question'));
+    const copyLabel=isMsQ ? '复制题目、审题指导与示范答题' : (isEssayQuestionEl(questionEl) ? '复制材料与题目' : '复制题干、选项、答案与解析');
     button.title=copyLabel;
     button.setAttribute('aria-label',copyLabel);
     button.addEventListener('click',function(ev){
@@ -24919,6 +24978,12 @@ if (window.renderQuestions) window.renderQuestions();
     const cmtEl=statsEl?statsEl.querySelector('.q-cmt'):null;
     if(cmtEl) cmtEl.insertAdjacentElement('afterend', button);
     else if(statsEl) statsEl.appendChild(button);
+    else if(isMsQ){
+      /* [COPY 2026-12-22] 面试题头只有「第 N 题 + 🔊 朗读 + 来源」，没有 .q-title-stats；
+         复制按钮紧跟 🔊 之后，不跑到长来源文字末尾 */
+      const spk=titleEl.querySelector('.q-speak-btn');
+      if(spk) spk.insertAdjacentElement('afterend', button); else titleEl.appendChild(button);
+    }
     else titleEl.appendChild(button);
     // [ANSUPD 2026-12-01] 「✏️ 答案已改」徽标：插在一键复制按钮左侧，紧挨显示。
     //   题对象上的 _ansUpd 在导入去重刷新时打上（答案与库中原记录不同）。
