@@ -9736,6 +9736,7 @@ function getZoneSearchText(q){
 //     它随视图记录一起释放：releasePreparedZone(zone) / 切分区 / bumpDbEpoch 都会整份丢弃
 //     _prepFiles[zone]（实测分区级常驻 = gk 10.83M / mk 14.51M / sy 14.88M 字符）。
 function releaseSearchTextCache(zone){
+  if(zone==='ms'){ try{ clearMsSearchHits(); }catch(e){} }
   var cache=_prepFiles[zone];
   if(!cache) return;
   for(var fid in cache){
@@ -9751,6 +9752,93 @@ function releaseSearchTextCache(zone){
 // 兼容旧调用：申论/面试/普通题库统一走 getQuestionSearchText
 function getSpecialSearchText(question){
   return getQuestionSearchText(question);
+}
+
+// ============================================================
+// [MS-LAZY-BODY 2026-12-23] 面试分区：正文按需 + 全文搜索流式扫描
+// ------------------------------------------------------------
+// 背景/实测：
+//   · 面试库 43 个文件 / 14,554 题 / 113.5MB，solutionAccessories（审题指导+示范答题）
+//     占 48MB；旧实现 filtersNeedBody() 对 ms 返回 true ⇒ 每次进入/刷新面试分区都把
+//     43 个文件正文一次性读进 db.ms，CDP 实测 JS 堆常驻 ~97–103MB。iOS 后台回收后
+//     重载页面时这一步叠加其他内存峰值，是 Safari「A problem repeated occurred」崩溃页的高风险源。
+//   · 同时旧的面试全文搜索本身是坏的：视图记录只保留标量，正文只有当前页 20 条被
+//     materialize，其余 14,534 题的 _searchText 只由标量拼成且被永久缓存 ⇒ 搜题干/解析
+//     只命中当前页。
+// 做法（与 gk/mk/sy 的按需正文同构）：
+//   1) filtersNeedBody() 不再包含 ms ⇒ 建完视图只释放正文，渲染只为「当前页涉及的文件」
+//      loadQuestionFile，并把本页记录 materializeViewRange 挂回正文；
+//   2) 搜索改为「逐文件流式扫描」：按 index.ms 顺序一次只读一个文件 → 用 buildSearchText
+//      在原始题对象上算出与旧版逐字一致的全文 → 命中即记 key → 扫完立刻 releaseQuestionFile
+//      归还正文（峰值 = 单文件正文；不把 14,554 份全文常驻内存）；
+//   3) 命中 key 集合缓存在 _msSearchState.keys，getFiltered / getFilterBaseQuestions 只查它；
+//      扫描未就绪时过滤结果为空，renderQuestions 的闸门会等扫描完成后自动 refreshFilterCounters + 重渲染。
+//   · 状态变更（_dbEpoch / 新关键词）由 epoch + kw 双校验；签名级记忆化通过
+//     filterBaseSignature() 里的 version 失效，避免「扫描前缓存了空结果」。
+// ============================================================
+var _msSearchState = { kw:'', epoch:-1, keys:null, gen:0, inflight:null, version:0 };
+function msSearchHitsReady(kwRaw){
+  var kw = normalizeSearchText(kwRaw || '');
+  return !!(kw && _msSearchState.kw === kw && _msSearchState.epoch === _dbEpoch && _msSearchState.keys);
+}
+function msSearchHitsFor(kwRaw){
+  return msSearchHitsReady(kwRaw) ? _msSearchState.keys : null;
+}
+function clearMsSearchHits(){
+  var st = _msSearchState;
+  st.gen++;
+  st.kw = ''; st.epoch = -1; st.keys = null; st.inflight = null;
+  st.version++;
+}
+function ensureMsSearchHits(kwRaw){
+  var kw = normalizeSearchText(kwRaw || '');
+  if(!kw) return Promise.resolve(null);
+  if(msSearchHitsReady(kw)) return Promise.resolve(_msSearchState.keys);
+  var st = _msSearchState;
+  if(st.inflight && st.inflight.kw === kw && st.inflight.epoch === _dbEpoch) return st.inflight.promise;
+  var gen = ++st.gen;
+  var epoch = _dbEpoch;
+  var promise = (async function(){
+    var keys = Object.create(null);
+    var idx = (index.ms || []).map(function(m){ return String(m.id); });
+    for(var fi = 0; fi < idx.length; fi++){
+      if(gen !== st.gen || epoch !== _dbEpoch) return null;       // 被新搜索 / 数据变更取代
+      var fid = idx[fi];
+      var f = db.ms && db.ms[fid];
+      if(!f) continue;
+      var ownLoad = false;
+      if(f[BODY_SHELL_MARK] === true){
+        try{ f = await loadQuestionFile('ms', fid); ownLoad = true; }
+        catch(e){ continue; }
+      }
+      if(gen !== st.gen || epoch !== _dbEpoch){
+        if(ownLoad) releaseQuestionFile('ms', fid);
+        return null;
+      }
+      var raw = f && f.questions;
+      if(Array.isArray(raw)){
+        for(var qi = 0; qi < raw.length; qi++){
+          var q = raw[qi];
+          if(!q || typeof q !== 'object') continue;
+          var txt = '';
+          try{ txt = buildSearchText(q); }catch(e){ txt = ''; }
+          if(txt && txt.indexOf(kw) >= 0) keys['f' + fid + '_q' + qi] = true;
+        }
+      }
+      if(ownLoad) releaseQuestionFile('ms', fid);                    // 只为扫描而加载的正文，用完即还
+      if((fi & 1) === 1) await new Promise(function(r){ setTimeout(r, 0); });   // 让出主线程
+    }
+    if(gen !== st.gen || epoch !== _dbEpoch) return null;
+    st.kw = kw; st.epoch = epoch; st.keys = keys;
+    st.version++;
+    try{ _gfbMemo.sig = null; _gfbMemo.arr = null; }catch(e){}
+    return keys;
+  })();
+  var box = { kw:kw, epoch:epoch, promise:promise };
+  st.inflight = box;
+  promise.then(function(){ if(st.inflight === box) st.inflight = null; },
+               function(){ if(st.inflight === box) st.inflight = null; });
+  return promise;
 }
 
 // 控制台测试函数：window.testQuestionSearch('鲁师傅')
@@ -11292,17 +11380,19 @@ function ensureFilesLoaded(zone, fileIds){
 }
 
 // —— 筛选中「必须读正文」的维度 ——
-//   · sl / zy / ms：展开结构（论文壳 + 材料 + 真实题号）、材料正文、题型推断直接依赖正文，
-//     本阶段明确保留为 residual（真实库这三区文件数为 0，无回归数据，不在此阶段动）。
+//   · sl / zy：展开结构（论文壳 + 材料 + 真实题号）、材料正文、题型推断直接依赖正文，
+//     本阶段明确保留为 residual（真实库这两区文件数为 0，无回归数据，不在此阶段动）。
 //   · gk / mk / sy：**不再有任何维度需要正文**（C2-C2 起）：
 //       - 关键词搜索：受限搜索文本是视图记录在构建期由完整题对象算出的派生标量
 //         （见 prepareQuestion），与「正文是否挂载」无关 ⇒ 无需正文（P-1）；
 //       - 来源筛选：`source` 本身就是视图记录保留的标量（C2-B 为 qzYear/qzYears/qzProv/
 //         默认排序保留），getFiltered() 的来源谓词只读它 ⇒ 无需正文（P-3）；
 //       - 年份 / 省份 / 模块 / 题型 / 状态 / 正确率区间 / 全部排序：只读 source 与标量字段。
-//     因此 renderQuestions() 不必再为「搜索 / 来源」把整分区正文读回内存。
+//   · ms（[MS-LAZY-BODY 2026-12-23]）：筛选维度全部只读标量（paperName/source/region/
+//     leafCategory/_hasComment 都在 prepareQuestion 时算好）；关键词搜索走逐文件流式扫描
+//     （ensureMsSearchHits），渲染只为当前页文件加载正文 ⇒ 不再需要常驻全部正文。
 function filtersNeedBody(){
-  if(activeZone==='sl' || activeZone==='zy' || activeZone==='ms') return true;
+  if(activeZone==='sl' || activeZone==='zy') return true;
   return false;
 }
 
@@ -11384,6 +11474,65 @@ function releaseZoneBodies(zone){
   const ids = Object.keys(db[zone]||{});
   let n = 0;
   for(let i=0;i<ids.length;i++){ if(releaseQuestionFile(zone, ids[i])) n++; }
+  return n;
+}
+
+// [MS-LAZY-BODY 2026-12-23] 只保留「当前页涉及文件」的正文，其余文件的正文释放回壳。
+//   · 起因：按需正文最初只在「进分区建视图」时释放，翻页/改筛选后加载的正文一直常驻，
+//     用户从第 1 页翻到后面（跨文件）时，面试 43 个文件 / 113MB、公基 7 文件 / 208MB
+//     会重新被逐个读回内存 —— 与当初要修的常驻峰值是同一个结果；
+//   · 释放只动内存（releaseQuestionFile 幂等、不碰 IDB/state），视图记录保留标量 ⇒
+//     筛选/计数/分页/已做统计不受影响；当前页记录已 materialize 且所属文件被保留；
+//   · sl/zy 排除：申论/综应的视图记录自带正文/材料（residual 架构），不在此列。
+function releaseBodiesNotInRange(zone, items, start, end){
+  if(!zone || zone==='sl' || zone==='zy') return 0;
+  const keep = Object.create(null);
+  if(Array.isArray(items)){
+    const s = Math.max(0, start|0), e = Math.min(items.length, end|0);
+    for(let i=s;i<e;i++){
+      const it = items[i];
+      if(it && it._fileId!==undefined && it._fileId!==null) keep[String(it._fileId)] = true;
+    }
+  }
+  const zdb = db[zone];
+  if(!zdb) return 0;
+  const ids = Object.keys(zdb);
+  let n = 0;
+  for(let j=0;j<ids.length;j++){
+    const fid = ids[j];
+    if(keep[fid]) continue;
+    if(releaseQuestionFile(zone, fid)) n++;
+  }
+  return n;
+}
+
+// [MS-LAZY-BODY 2026-12-23] 同文件内翻页时，上几页的视图记录仍停留在 materialize 状态
+// （记录持有 content / solution / solutionAccessories 正文），若一直不卸载，翻完一个大文件
+// 会把该文件全部题的正文重新攒回内存。这里只保留当前页记录挂载，其余一律降回纯标量。
+function detachViewRecordsNotInRange(zone, items, start, end){
+  if(!zone || zone==='sl' || zone==='zy') return 0;
+  const keep = Object.create(null);
+  if(Array.isArray(items)){
+    const s = Math.max(0, start|0), e = Math.min(items.length, end|0);
+    for(let i=s;i<e;i++){
+      const it = items[i];
+      if(it && it._key) keep[it._key] = true;
+    }
+  }
+  const cache = _prepFiles[zone];
+  if(!cache) return 0;
+  let n = 0;
+  const fids = Object.keys(cache);
+  for(let fi=0; fi<fids.length; fi++){
+    const list = cache[fids[fi]];
+    if(!Array.isArray(list)) continue;
+    for(let i=0;i<list.length;i++){
+      const r = list[i];
+      if(r && r._view===1 && r._viewBound===1 && !keep[r._key]){
+        if(viewRecordDetach(r)) n++;
+      }
+    }
+  }
   return n;
 }
 
@@ -11990,8 +12139,17 @@ function scheduleFilterCountersRefresh(){
 }
 function filterBaseSignature(){
   // getFilterBaseQuestions 的全部输入 = 分区 + 题库版本 + 搜索词 + 年份 + 省份 + 来源
+  // [MS-LAZY-BODY 2026-12-23] ms 的搜索命中集合是异步扫描出来的：把「未就绪/就绪版本」
+  // 并入签名，扫描完成（version++）或清空搜索后旧缓存自动失效，不会沿用扫描前的空结果。
+  var msSig = '';
+  if(activeZone === 'ms'){
+    msSig = normalizeSearchText(filterState.search || '')
+      ? (msSearchHitsReady(filterState.search) ? ('h' + _msSearchState.version) : 'p')
+      : 'n';
+  }
   return activeZone + '\u0001' + _dbEpoch + '\u0001' + (filterState.search||'') + '\u0001'
-       + (filterState.year||'all') + '\u0001' + (filterState.province||'all') + '\u0001' + (filterState.source||'all');
+       + (filterState.year||'all') + '\u0001' + (filterState.province||'all') + '\u0001' + (filterState.source||'all')
+       + (msSig ? ('\u0001' + msSig) : '');
 }
 // 一级模块统计（模块下拉框的「(N题)」计数）缓存。
 //   · mk 分支的模块名取 q.bigCategory，gk/sy/gj 取 qzModuleOfBar；
@@ -12223,7 +12381,15 @@ function getFilterBaseQuestions(){
   if(_gfbMemo.sig === sig && _gfbMemo.arr) return _gfbMemo.arr.slice();
   let qs=getZoneQuestions(activeZone, '__all__');
   const kw=normalizeSearchText(filterState.search);
-  if(kw) qs=qs.filter(function(q){ return getZoneSearchText(q).indexOf(kw)>=0; });
+  if(kw){
+    if(activeZone==='ms'){
+      /* [MS-LAZY-BODY 2026-12-23] 面试全文搜索只查流式扫描得到的命中 key（正文不常驻） */
+      var _msHits = msSearchHitsFor(kw);
+      qs = _msHits ? qs.filter(function(q){ return _msHits[q._key] === true; }) : [];
+    }else{
+      qs=qs.filter(function(q){ return getZoneSearchText(q).indexOf(kw)>=0; });
+    }
+  }
   var _yl = yearSelList();
   if(_yl){
     qs=qs.filter(function(q){
@@ -13606,7 +13772,12 @@ function getFiltered(skipSort, opts){
 
   if(activeZone==='ms'){
     // 面试：保持全文搜索（题目 / 参考答案 / 解析）
-    if(kw) qs=qs.filter(function(q){ return getZoneSearchText(q).indexOf(kw)>=0; });
+    // [MS-LAZY-BODY 2026-12-23] 正文按需后不再常驻全部题对象：全文搜索走流式扫描的命中 key
+    // （扫描就绪由 renderQuestions 闸门保证；此处未就绪时返回空集，避免用只含标量的记录误判/误缓存）
+    if(kw){
+      var _msHits = msSearchHitsFor(kw);
+      qs = _msHits ? qs.filter(function(q){ return _msHits[q._key] === true; }) : [];
+    }
     // [UI 2026-10-21d] 年份筛选：与年份下拉的生成口径一致（试卷名优先，其次来源）
     if(_fyl){
       qs=qs.filter(function(q){
@@ -16507,6 +16678,20 @@ function renderQuestions(){
     ensureZoneView(activeZone).then(function(){ return renderQuestions(); });
     return;
   }
+  // [MS-LAZY-BODY 2026-12-23] 面试全文搜索：先逐文件流式扫描出命中 key（峰值单文件正文），
+  // 扫描完成后刷新分面计数并重入渲染；未就绪期间 getFiltered 返回空集，不会污染缓存。
+  if(activeZone==='ms'){
+    const _msKw = normalizeSearchText(filterState.search||'');
+    if(_msKw && !msSearchHitsReady(_msKw)){
+      ensureMsSearchHits(_msKw).then(function(){
+        if(activeZone!=='ms') return;
+        if(normalizeSearchText(filterState.search||'') !== _msKw) return;
+        try{ refreshFilterCounters(); }catch(e){}
+        try{ renderQuestions(); }catch(e){ console.warn('[MS-LAZY-BODY] 搜索后渲染失败', e); }
+      });
+      return;
+    }
+  }
   /* [FEATURE 2026-12-09b] 复盘模式与上方筛选联动：任何筛选 / 搜索 / 模块 / 题型 / 状态变化
      最终都会走到 renderQuestions()，这里把复盘池按新条件重建后重画，并保持复盘模式不退出。
      （放在视图闸门之后：池是从「分区题目全集」里选的，视图没建好时不能选。） */
@@ -16725,6 +16910,12 @@ function renderQuestionsAfterFilter(){
   if(shouldFreeze) unfreezeAndRestore(frozenScrollY);
   saveStudyPosition();
   restoreAIHistoryForVisibleQuestions();
+  // [MS-LAZY-BODY 2026-12-23] 当前页渲染完（DOM 已落地）后，释放非本页文件的正文，
+  // 避免翻页跨文件浏览时把整分区大文件重新逐渐读回内存。
+  try{
+    releaseBodiesNotInRange(activeZone, renderItems, start, end);
+    detachViewRecordsNotInRange(activeZone, renderItems, start, end);
+  }catch(e){}
   // 图片注入：normalize 协议（file://→https://）+ forceJpegUrl + 代理兜底。
   // MutationObserver 也会处理后续动态插入的 img（见 setupImgObserver）。
   pageMeta.style.display='block';
