@@ -15453,12 +15453,69 @@ function essayRowTypeClass(coarse){
   if(coarse==='文章写作'||coarse==='材料作文'||coarse==='大作文') return 't-wz';
   return 't-qt';
 }
+/* [LAZY-ESSAY-DETAIL 2026-12-23] 试卷卡列表的「行内完整题卡」改为按需渲染：
+   旧实现把每页 20 套试卷里的 100+ 道题的完整题卡（材料/答案/解析/笔记框/图片）全部预渲染进 DOM，
+   实测申论 2025 首屏 26,614 个 DOM 节点、166 张图、81 个 textarea；iOS 从后台恢复重载时
+   内存峰值过高直接触发 Safari「A problem repeatedly occurred」崩溃页。
+   现在列表页只渲染紧凑题行，首次展开某行时才把完整题卡插进 .essay-row-detail 并补挂绑定。 */
+var __essayRowSource = {};
+function ensureEssayRowDetail(row){
+  if(!row || row.dataset.detailReady==='1') return false;
+  var detail=null;
+  for(var ci=0;ci<row.children.length;ci++){
+    if(row.children[ci].classList && row.children[ci].classList.contains('essay-row-detail')){ detail=row.children[ci]; break; }
+  }
+  if(!detail) return false;
+  var key=row.dataset.key||'';
+  var src=window.__essayRowSource && window.__essayRowSource[key];
+  if(!src) return false;
+  row.dataset.detailReady='1';
+  try{
+    detail.innerHTML=renderShenLunPaper(src.question, src.questionIndex, key);
+  }catch(e){
+    row.dataset.detailReady='';
+    detail.innerHTML='';
+    return false;
+  }
+  try{ detail.querySelectorAll('img').forEach(function(img){ if(typeof fixImg==='function') fixImg(img); }); }catch(e){}
+  try{ if(typeof restoreNotes==='function') restoreNotes(); }catch(e){}
+  try{ if(typeof restoreAIHistoryForVisibleQuestions==='function') restoreAIHistoryForVisibleQuestions(); }catch(e){}
+  if(row.open){
+    try{ detail.querySelectorAll('.essay-note-input').forEach(function(ta){ if(typeof layoutEssayNoteGrid==='function') layoutEssayNoteGrid(ta); }); }catch(e){}
+  }
+  return true;
+}
+(function installEssayRowLazyDetail(){
+  if(window.__essayRowLazyDetailBound) return;
+  window.__essayRowLazyDetailBound = true;
+  document.addEventListener('click', function(e){
+    var t=e.target;
+    if(!t || !t.closest) return;
+    var sum=t.closest('#content .essay-row > summary');
+    if(!sum || !sum.parentElement) return;
+    ensureEssayRowDetail(sum.parentElement);
+  }, true);
+  document.addEventListener('toggle', function(e){
+    var d=e.target;
+    if(d && d.tagName==='DETAILS' && d.classList && d.classList.contains('essay-row') && d.open){
+      if(ensureEssayRowDetail(d)){
+        setTimeout(function(){
+          d.querySelectorAll('.essay-note-input').forEach(function(ta){ try{ if(typeof layoutEssayNoteGrid==='function') layoutEssayNoteGrid(ta); }catch(e){} });
+        }, 0);
+      }
+    }
+  }, true);
+})();
 function renderEssayPaperGroup(group,index){
   var province=String(group.paperProvince||'');
   var year=String(group.paperYear||'');
   var showProv=(province && province!=='其他' && province!=='未知');
+  window.__essayRowSource = window.__essayRowSource || {};
   var body=group.questions.map(function(question,questionIndex){
     var key='paper-'+index+'-q-'+questionIndex;
+    /* 提前算好与 renderShenLunPaper 相同的 _noteKey，避免未展开的题在导出/统计里拿到不同 key */
+    question._noteKey=(activeZone==='zy'?'zy_note_':'sl_note_')+String(question._paperId||question._paperName||key)+'_'+String(question.id||question._qi||questionIndex);
+    window.__essayRowSource[key]={ question:question, questionIndex:questionIndex };
     var no=question._paperQuestionNo||(questionIndex+1);
     var coarse=essayCoarseTypeOf(activeZone,question.leafCategory||'其他');
     var cnNo=essayRowChineseNo(no);
@@ -15475,7 +15532,7 @@ function renderEssayPaperGroup(group,index){
       +   '<span class="essay-row-stem">'+escapeHtml(stem||'（题干内容为空）')+'</span>'
       +   '<span class="essay-row-go" aria-hidden="true">作答</span>'
       + '</summary>'
-      + '<div class="essay-row-detail">'+renderShenLunPaper(question,questionIndex,key)+'</div>'
+      + '<div class="essay-row-detail"></div>'
       + '</details>';
   }).join('');
   var meta=[];
@@ -16540,6 +16597,7 @@ function renderQuestionsAfterFilter(){
   }
   controls.style.display='flex';
   const essayPaperMode=(activeZone==='sl'||activeZone==='zy') && !hasEssayFilter();
+  if(essayPaperMode) window.__essayRowSource = {};
   const renderItems=essayPaperMode ? groupEssayPapers(filteredQuestions) : filteredQuestions;
   const displayTotal=renderItems.length;
   const totalPages=Math.ceil(displayTotal/PAGE_SIZE);

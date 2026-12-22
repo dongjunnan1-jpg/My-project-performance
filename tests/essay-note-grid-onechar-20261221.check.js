@@ -107,13 +107,19 @@ const check = (name, ok, extra) => {
   const c = await p.evaluate(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms));
     const out = {};
-    for (const want of [200, 1200]) {
-      const ta = Array.from(document.querySelectorAll('.essay-note-input')).find(t => +t.dataset.limit === want && !t.closest('.essay-row[open]'));
-      if (!ta) { out[want] = null; continue; }
-      const row = ta.closest('.essay-row');
-      row.open = true; await wait(120);
-      const cs = getComputedStyle(ta);
-      out[want] = { limit: +ta.dataset.limit, cols: +ta.dataset.gridCols, rows: +ta.dataset.gridRows, cells: +ta.dataset.gridCells, h: ta.getBoundingClientRect().height, cell: parseFloat(cs.getPropertyValue('--nk')), rowOpen: row.open };
+    const wanted = new Set([200, 1200]);
+    const rows = Array.from(document.querySelectorAll('.essay-row'));
+    for (const row of rows) {
+      if (!wanted.size) break;
+      if (row.open) continue; // 保留 B 已展开的第一题
+      row.open = true; await wait(90);
+      const ta = row.querySelector('.essay-note-input');
+      const lim = ta ? +ta.dataset.limit : -1;
+      if (wanted.has(lim)) {
+        const cs = getComputedStyle(ta);
+        out[lim] = { limit: lim, cols: +ta.dataset.gridCols, rows: +ta.dataset.gridRows, cells: +ta.dataset.gridCells, h: ta.getBoundingClientRect().height, cell: parseFloat(cs.getPropertyValue('--nk')), rowOpen: row.open };
+        wanted.delete(lim);
+      }
       row.open = false;
     }
     return out;
