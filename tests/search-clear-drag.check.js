@@ -87,6 +87,7 @@ function buildFixture() {
 
   await p.click('#searchBox');
   await p.keyboard.type('年', { delay: 40 });
+  await p.click('#searchBtn');
   const gotMatch = await waitFor(() => p.evaluate(() => (typeof searchMatches !== 'undefined') && searchMatches.length > 0));
   check('A4 搜索生效（有匹配项）', gotMatch);
 
@@ -231,6 +232,7 @@ function buildFixture() {
 
   await p.click('#searchBox');
   await p.keyboard.type('年', { delay: 40 });
+  await p.click('#searchBtn');
   const navBack = await waitFor(() => p.evaluate(() => getComputedStyle(document.getElementById('searchFloatNav')).display === 'flex'));
   const restored = await p.evaluate(() => {
     const nav = document.getElementById('searchFloatNav');

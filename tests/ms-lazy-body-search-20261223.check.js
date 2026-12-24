@@ -81,7 +81,7 @@ function check(name, cond, info) { if (cond) { pass++; console.log('✅ ' + name
 
   // ---------- C 全文搜索：流式扫描命中非当前页题干 / 解析 ----------
   const doSearch = async (kw) => {
-    await p.evaluate(k => { const sb = document.getElementById('searchBox'); sb.value = k; sb.dispatchEvent(new Event('input', { bubbles: true })); }, kw);
+    await p.evaluate(k => { const sb = document.getElementById('searchBox'); sb.value = k; sb.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('searchBtn').click(); }, kw);
     for (let t = 0; t < 100; t++) {
       await sleep(200);
       const r = await p.evaluate(() => ({

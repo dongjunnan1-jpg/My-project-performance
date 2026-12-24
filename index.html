@@ -1885,6 +1885,20 @@ input, textarea, [contenteditable="true"] {
 /* 搜索框 + 匹配导航（计数 / 上一个 / 下一个） */
 .search-row { display:flex; align-items:center; gap:8px; flex:1; min-width:220px; }
 .search-row .search-box { flex:1; }
+/* [UX 2026-12-24] 主动「搜索」按钮：输入过程中不自动搜索，点它（或回车）才执行 */
+.search-btn {
+  flex: 0 0 auto;
+  -webkit-appearance: none; appearance: none;
+  height: 46px; min-height: 46px; padding: 0 16px; margin: 0;
+  border: 1px solid var(--main); border-radius: 8px;
+  background: var(--main); color: var(--on-main);
+  font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: filter .15s, transform .05s;
+}
+.search-btn:hover { filter: brightness(1.06); }
+.search-btn:active { transform: scale(0.96); }
+body.skin-dark .search-btn { color: var(--on-main); }
 
 /* [UI 2026-11-26f] 搜索框外层：只为给「清除」按钮做定位基准 */
 .search-input-wrap { position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
@@ -4606,14 +4620,16 @@ body.skin-dark .new-chat-detail-note-title { color:#fbbf24; }
         font-size: 15px;
         box-sizing: border-box;
     }
-    /* 手机端：搜索框占满一行，匹配导航换行居中显示，不遮挡题目 */
+    /* 手机端：输入框 + 搜索按钮占一行（按钮在右），匹配导航换行居中显示，不遮挡题目 */
     .search-row {
-        flex-direction: column;
-        align-items: stretch;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
         gap: 8px;
         width: 100%;
     }
     .search-nav {
+        grid-column: 1 / -1;
         justify-content: center;
         gap: 10px;
     }
@@ -5557,6 +5573,7 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
   /* 控制栏与筛选栏：圆角/间距/高度口径统一 */
   #controls { padding: 12px 14px !important; border-radius: 12px !important; margin-bottom: 12px !important; }
   #controls .search-row .search-box { height: 48px !important; min-height: 48px !important; font-size: 13px !important; border-radius: 10px !important; }
+  #controls .search-row .search-btn { height: 48px !important; min-height: 48px !important; font-size: 13px !important; border-radius: 10px !important; }
   #controls .controls-grid .btn { height: 48px !important; min-height: 48px !important; font-size: 13px !important; border-radius: 10px !important; }
   .filter-bar { border-radius: 12px !important; margin-bottom: 14px !important; }
   body:not(.essay-zone) .filter-bar select,
@@ -5735,6 +5752,7 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
                 <input type="text" class="search-box" id="searchBox" placeholder="搜索题目...">
                 <button type="button" class="search-clear" id="searchClearBtn" aria-label="清除搜索内容" title="清除搜索内容">✕</button>
             </div>
+            <button type="button" class="search-btn" id="searchBtn" aria-label="搜索题目">搜索</button>
             <span class="search-nav" id="searchNav" style="display:none;">
                 <span class="search-nav-counter" id="searchNavCounter">搜索结果：0 / 0</span>
             </span>
@@ -20860,12 +20878,25 @@ function refreshFilterCounters(){
     try{ refreshStatusOptions(); }catch(e){}
   }
 }
-// 搜索输入：debounce 合并连续输入，避免每敲一个字符就完整渲染
-var _searchDebounceTimer = null;
-// 中文输入法（IME）组合状态：拼音候选阶段不触发搜索，避免「输入还没完成就开始搜索」
+// [UX 2026-12-24] 搜索题目：输入过程中不再自动搜索（原 300ms 防抖已移除），
+// 只有点「搜索」按钮或按回车才真正执行；输入框清空时仍立即恢复全部题目。
+// 中文输入法（IME）组合状态：拼音候选阶段不触发搜索，选字回车交给输入法
 var _searchComposing = false;
+function clearSearchNow(){
+  filterState.search = '';
+  currentPage = 1;
+  saveView();
+  releaseSearchTextCache(activeZone);   // 搜索结束：释放搜索文本缓存
+  refreshFilterCounters();
+  renderQuestions();
+  clearSearchHighlights();
+  updateSearchNavUI();
+}
 function runSearchNow(){
-  if(_searchDebounceTimer){ clearTimeout(_searchDebounceTimer); _searchDebounceTimer = null; }
+  if(!searchBox.value){
+    clearSearchNow();
+    return;
+  }
   filterState.search = searchBox.value;
   currentPage = 1;
   saveView();
@@ -20875,72 +20906,39 @@ function runSearchNow(){
   renderQuestions();
 }
 searchBox.addEventListener('input', function(){
-  var value = searchBox.value;
-  // 中文输入法组合中（拼音候选阶段）：不触发搜索，等 compositionend 再处理
+  // 中文输入法组合中（拼音候选阶段）：等 compositionend 再判断
   if(_searchComposing) return;
-  // 清空搜索：立即渲染 + 立即清除高亮，不滚动、隐藏导航
-  if(!value){
-    if(_searchDebounceTimer){ clearTimeout(_searchDebounceTimer); _searchDebounceTimer = null; }
-    filterState.search = '';
-    currentPage = 1;
-    saveView();
-    releaseSearchTextCache(activeZone);   // 搜索结束：释放搜索文本缓存
-    refreshFilterCounters();
-    renderQuestions();
-    clearSearchHighlights();
-    updateSearchNavUI();
-    return;
-  }
-  // 普通输入：debounce 300ms，用户短暂停止输入后再执行最终搜索
-  if(_searchDebounceTimer) clearTimeout(_searchDebounceTimer);
-  _searchDebounceTimer = setTimeout(function(){
-    _searchDebounceTimer = null;
-    filterState.search = searchBox.value;
-    currentPage = 1;
-    saveView();
-    refreshFilterCounters();
-    // 新关键词：匹配位置重置为第 1 个（renderQuestions 内部会自动重新高亮+定位）
-    resetSearchNav();
-    renderQuestions();
-  }, 300);
+  // 输入阶段不搜索；只有清空时立即恢复全部题目（不用再点搜索）
+  if(!searchBox.value) clearSearchNow();
 });
-// 中文输入法组合开始：暂停搜索
+// 中文输入法组合开始 / 结束：只维护组合态，不自动触发搜索
 searchBox.addEventListener('compositionstart', function(){
   _searchComposing = true;
-  if(_searchDebounceTimer){ clearTimeout(_searchDebounceTimer); _searchDebounceTimer = null; }
 });
-// 中文输入法组合结束：此时才是「输入完成」，执行一次搜索
 searchBox.addEventListener('compositionend', function(){
   _searchComposing = false;
-  var value = searchBox.value;
-  if(!value){
-    filterState.search = '';
-    currentPage = 1;
-    saveView();
-    releaseSearchTextCache(activeZone);   // 搜索结束：释放搜索文本缓存
-    refreshFilterCounters();
-    renderQuestions();
-    clearSearchHighlights();
-    updateSearchNavUI();
-    return;
-  }
-  if(_searchDebounceTimer) clearTimeout(_searchDebounceTimer);
-  _searchDebounceTimer = setTimeout(function(){
-    _searchDebounceTimer = null;
-    filterState.search = searchBox.value;
-    currentPage = 1;
-    saveView();
-    refreshFilterCounters();
-    resetSearchNav();
-    renderQuestions();
-  }, 300);
+  if(!searchBox.value) clearSearchNow();
 });
+// 搜索按钮：主动触发搜索；鼠标按下不让输入框失焦（桌面端点完可直接继续按回车切下一个）
+var searchBtn = document.getElementById('searchBtn');
+if(searchBtn){
+  searchBtn.addEventListener('mousedown', function(e){ e.preventDefault(); });
+  searchBtn.addEventListener('click', function(){
+    if(_searchComposing) return;
+    runSearchNow();
+  });
+}
 // 键盘快捷键（仅在搜索框聚焦时生效，不劫持其他输入框）：
-//   Enter        → 下一个匹配项（无匹配时执行搜索）
+//   Enter        → 输入框内容还没搜索过：先执行搜索；已搜过：下一个匹配项
 //   Shift+Enter  → 上一个匹配项
 searchBox.addEventListener('keydown', function(e){
   if(e.key !== 'Enter') return;
+  if(e.isComposing || _searchComposing) return;   // 拼音选词回车不触发搜索
   e.preventDefault();
+  if(searchBox.value !== (filterState.search || '')){
+    runSearchNow();
+    return;
+  }
   if(searchMatches.length > 0){
     if(e.shiftKey) prevSearchMatch();
     else nextSearchMatch();

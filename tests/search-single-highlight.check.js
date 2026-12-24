@@ -84,6 +84,7 @@ function mkQuestion(i, hits) {
 
   console.log('\n【1】搜索「老年人」');
   await page.fill('#searchBox', '老年人');
+  await page.click('#searchBtn');
   await sleep(1500);
 
   const r1 = await page.evaluate(() => {
@@ -137,6 +138,7 @@ function mkQuestion(i, hits) {
 
   console.log('\n【3】改搜索词后旧高亮不残留');
   await page.fill('#searchBox', '照顾');
+  await page.click('#searchBtn');
   await sleep(1500);
   const r3 = await page.evaluate(() => ({
     marks: document.querySelectorAll('#content mark.search-highlight').length,

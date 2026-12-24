@@ -128,6 +128,7 @@ const docState = popup => popup.evaluate(() => {
 
   // ② 先做一次筛选：搜索「正确」之类的关键词（走真实搜索框）
   await p.fill('#searchBox', '正确');
+  await p.click('#searchBtn');
   await sleep(1200);
   let filtered = await p.evaluate(() => filteredQuestions.length);
   if (filtered === 0 || filtered === 16) {   // 关键词不合适就退回「不筛选」场景，保证断言仍有意义

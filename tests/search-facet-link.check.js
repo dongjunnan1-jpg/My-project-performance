@@ -120,6 +120,7 @@ function buildFixture() {
 
   /* ---------------- B 搜索后 ---------------- */
   await p.fill('#searchBox', '行政');
+  await p.click('#searchBtn');
   await sleep(1600);
   const s1 = await snap();
   console.log('  搜「行政」：列表 ' + s1.listTotal + ' / 模块 ' + s1.module.n +
@@ -144,6 +145,7 @@ function buildFixture() {
 
   /* ---------------- D 换关键词 ---------------- */
   await p.fill('#searchBox', '逻辑');
+  await p.click('#searchBtn');
   await sleep(1600);
   const s2 = await snap();
   console.log('  搜「逻辑」：列表 ' + s2.listTotal + ' / 模块 ' + s2.module.n +

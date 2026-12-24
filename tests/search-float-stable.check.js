@@ -93,6 +93,7 @@ function buildFixture() {
   await p.evaluate(() => { try { localStorage.removeItem('qz_search_float_pos_v1'); } catch (e) {} });
 
   await p.fill('#searchBox', '年');
+  await p.click('#searchBtn');
   await sleep(1200);
   await waitFor(async () => (await p.evaluate(() => {
     const n = document.getElementById('searchFloatNav');
