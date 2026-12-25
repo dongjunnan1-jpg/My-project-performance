@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 一键同步：本地 index.html + sounds/ 资产 → GitHub main → 腾讯云 tiku-9k4m2，并核对各方哈希
+# 一键同步：本地 index.html + sounds/ 资产 → GitHub main → 腾讯云 tiku-9k4m2 → WorkBuddy tiku-helium，并核对各方哈希
 #
-#   ./scripts/sync-all.sh          推送 + 上传 + 核对
+#   ./scripts/sync-all.sh          推送 + 上传腾讯云 + 铺 WorkBuddy 部署目录 + 核对（WorkBuddy 覆盖发布由 Agent 调 workbuddy_sites_deploy 完成）
 #   ./scripts/sync-all.sh --check  只读核对，不改任何东西
 #
 # 退出码：0 全部一致；1 核对不一致；2 前置条件不满足
@@ -227,9 +227,23 @@ for f in "${EXTRA_FILES[@]}"; do
   [ "$fbad" = 0 ] && ok "资产一致：${f}（GitHub + 线上入口）"
 done
 
+# ---------- WorkBuddy 轻量发布（第二上线入口，2026-12-25 起必发）----------
+say "WorkBuddy 站（tiku-helium）"
+if [ "$CHECK_ONLY" = 0 ]; then
+  bash scripts/deploy-wb-site.sh
+  wbrc=$?
+  if [ "$wbrc" = 3 ]; then
+    printf '  \033[33m目录已就绪，待 workbuddy_sites_deploy 覆盖发布；发布后重跑 --check\033[0m\n'
+  elif [ "$wbrc" != 0 ]; then
+    bad "WorkBuddy 部署目录同步失败（rc=$wbrc）"; FAIL=1
+  fi
+else
+  bash scripts/deploy-wb-site.sh --check || FAIL=1
+fi
+
 say "结论"
 if [ "$FAIL" = 0 ]; then
-  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云线上入口同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
+  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云线上入口 / WorkBuddy 同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
 else
   printf '  \033[31m存在不一致\033[0m，见上面标 ✗ 的项\n'
 fi
