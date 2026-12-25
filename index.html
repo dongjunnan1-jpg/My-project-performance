@@ -5867,14 +5867,6 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
                 <div class="sf-multi-foot"><button type="button" class="sf-multi-done" id="sfMultiDone">完成</button></div>
             </div>
         </div> <select id="moduleFilter"><option value="all">全部模块</option></select> <select id="subTypeFilter"><option value="all">全部话题</option></select> <select id="leafTypeFilter"><option value="all">全部细分</option></select> <button class="btn btn-outline" onclick="clearFilters()"><svg class="sf-clear-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.8"/><path d="M9.4 9.4l5.2 5.2M14.6 9.4l-5.2 5.2"/></svg><span>清除筛选</span></button>
-        <!-- [FIX 20261021] 原为 <label>：label 的隐式激活会把整行（「正确率」文字、~、% 及两侧空白）都变成点击热区，
-             点空白也会聚焦到 #minRatioInput。改为 <div> 后只有精确点击 input 本身才进入输入，空白不响应。 -->
-        <div class="ratio-label"><span class="ratio-label-text">正确率</span>
-            <input type="number" id="minRatioInput" min="0" max="100" placeholder="0" class="ratio-input" aria-label="正确率下限">
-            <span class="ratio-sep">~</span>
-            <input type="number" id="maxRatioInput" min="0" max="100" placeholder="100" class="ratio-input" aria-label="正确率上限">
-            <span class="ratio-unit">%</span>
-        </div>
     </div>
 
     <div id="fbSpacer" aria-hidden="true"></div>
@@ -17977,7 +17969,6 @@ function clearFilters(){
   if(moduleFilter) moduleFilter.value='all';
   if(document.getElementById('subTypeFilter')) document.getElementById('subTypeFilter').value='all';
   if(leafTypeFilter) leafTypeFilter.value='all';
-  minRatioInput.value=''; maxRatioInput.value='';
   currentPage=1; saveView(); renderAll();
 }
 function switchFile(id){
@@ -22458,8 +22449,7 @@ sortFilter.addEventListener('change', ()=>{
     // 用户选的是正确率区间 → 只动 ratioRange，排序字段保持用户之前的选择
     filterState.ratioRange = v;
     // 区间与「手动输入正确率范围」互斥
-    minRatioInput.value=''; maxRatioInput.value='';
-    filterState.minRatio=''; filterState.maxRatio='';
+      filterState.minRatio=''; filterState.maxRatio='';
   }else{
     // 用户选的是排序 → 只动 sortBy，区间字段保持
     filterState.sortBy = v;
@@ -22469,19 +22459,6 @@ sortFilter.addEventListener('change', ()=>{
   refreshFilterCounters();
   renderQuestions();
 });
-function onRatioInput(){
-  let mn=minRatioInput.value.trim(), mx=maxRatioInput.value.trim();
-  if(mn!==''&&!isNaN(parseFloat(mn))) mn=Math.max(0,Math.min(100,parseFloat(mn)));
-  if(mx!==''&&!isNaN(parseFloat(mx))) mx=Math.max(0,Math.min(100,parseFloat(mx)));
-  filterState.minRatio=(mn===''||isNaN(mn))?'':String(mn);
-  filterState.maxRatio=(mx===''||isNaN(mx))?'':String(mx);
-  currentPage=1; saveView();
-  // [FIX 2026-11-07] 正确率范围同样会改变题数，下拉的 (N题) 要一起刷新
-  refreshFilterCounters();
-  renderQuestions();
-}
-minRatioInput.addEventListener('input', onRatioInput);
-maxRatioInput.addEventListener('input', onRatioInput);
 
 // ============================================================
 // PC / 手机 模式切换
