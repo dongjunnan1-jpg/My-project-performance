@@ -19879,6 +19879,15 @@ async function importBackupFromObject(data){
     //   qidMap/keyMap 只有 qid→{zone,fileId,qi,key}，体积极小，跨区共用；
     //   匹配阶段只读写壳上的 answered（bodyShellFor 保留），无需正文。
     const qidMap = {};  // qid → {zone, fileId, qi, key}
+    // [FIX 2026-12-25] 同指纹多题：_qid 只取「题干前100字+前4选项+答案」，不含官方 id/图片/材料。
+    //   图形题（图片在 100 字外）、同一道题被两份文件重复收录（不同官方 id）都会算出相同 _qid。
+    //   旧版 qidMap 一个 qid 只留最后一道题 ⇒ 备份里同 qid 的多条记录全写到最后一道，
+    //   被覆盖的那几道题永远恢复不了（用户实测 1576 条备份只剩 1571 道已做）。
+    //   改为同 qid 建队列，备份记录按题库遍历顺序逐条分配给队列里尚未用过的题；
+    //   其余标记（错题/收藏/次数/对话）跟随该 qid 最近一次分配到的题。
+    const qidQueue = {};    // qid → [entry, ...]（按题库遍历顺序）
+    const qidUsed = {};     // qid → [entry, ...]（已被备份记录用掉的）
+    const qidLastUsed = {}; // qid → entry（最近一次分配到的题）
     const keyMap = {};  // key → {zone, fileId, qi, qid}（用于导入时更新答案）
     for(let _iz=0; _iz<ZONE_IDS.length; _iz++){
       const z = ZONE_IDS[_iz];
@@ -19898,6 +19907,8 @@ async function importBackupFromObject(data){
           const key = 'f' + fileId + '_q' + qi;
           const entry = { zone: z, fileId, qi, key };
           qidMap[q._qid] = entry;
+          if(!qidQueue[q._qid]) qidQueue[q._qid] = [];
+          qidQueue[q._qid].push(entry);
           // [FIX 2026-12-11] 库里的 _qid 可能是**历史版本**算出来的：旧版导入、或题目正文/选项/答案
           //   被订正过而 _qid 没跟着重算。此前的匹配只认存量 _qid，于是「同一道题、正文完全一致」
           //   也会判不中（用户实测：159 条备份里 35 条报未找到，而按当前字段重算有 158 条对得上）。
@@ -19906,7 +19917,7 @@ async function importBackupFromObject(data){
           const freshQid = generateQuestionId(q);
           //   只在没被占用时登记：题干雷同造成的指纹撞车（实测 5 万题里有数百处）不得覆盖已有映射，
           //   否则会把用户答案恢复到另一道题上。
-          if (freshQid !== q._qid && !qidMap[freshQid]) qidMap[freshQid] = entry;
+          if (freshQid !== q._qid && !qidMap[freshQid]) { qidMap[freshQid] = entry; qidQueue[freshQid] = [entry]; }
           keyMap[key] = { zone: z, fileId, qi, qid: q._qid };
         });
       });
@@ -19928,7 +19939,29 @@ async function importBackupFromObject(data){
     // [FIX 2026-12-11] 备份内旧 qid → 当前算法重算的 qid；错题/收藏/次数/对话只有 qid 没有正文，
     //   统一走 resolveQidMatch 才能享受同一层兜底。
     const bkAlias = {};
-    const resolveQidMatch = (k) => qidMap[k] || (bkAlias[k] ? qidMap[bkAlias[k]] : null);
+    // [FIX 2026-12-25] 同 qid 多题时按队列逐条分配：每次取「尚未被用过」的第一道；
+    //   队列用尽（或该 qid 只有一道题被多条记录命中）则回落到最近一次分配的题，保持旧行为。
+    const pickQidEntry = (k1, k2) => {
+      const keys = (k2 && k2 !== k1) ? [k1, k2] : [k1];
+      for(const k of keys){
+        const q = qidQueue[k];
+        if(!q || !q.length) continue;
+        if(!qidUsed[k]) qidUsed[k] = [];
+        for(const e of q){
+          if(qidUsed[k].indexOf(e) === -1){
+            qidUsed[k].push(e);
+            qidLastUsed[k] = e;
+            return e;
+          }
+        }
+        // 该 qid 的题已全部分配过：回落到最近一次分配的题（同题被多条记录命中时保持旧行为）
+        if(qidLastUsed[k]) return qidLastUsed[k];
+        if(qidMap[k]) return qidMap[k];
+      }
+      return qidMap[k1] || (k2 && k2 !== k1 ? qidMap[k2] : null) || null;
+    };
+    const resolveQidMatch = (k) => qidLastUsed[k] || qidMap[k] ||
+      (bkAlias[k] ? (qidLastUsed[bkAlias[k]] || qidMap[bkAlias[k]]) : null);
     let answerTimeRestoreFailed=false;
     if(data.answerTimeMap&&typeof data.answerTimeMap==='object'){
       for(const qid of Object.keys(data.answerTimeMap)){
@@ -19962,7 +19995,7 @@ async function importBackupFromObject(data){
             }
           }catch(e){ freshBk = qid; }
           if(freshBk !== qid) bkAlias[qid] = freshBk;
-          const match = qidMap[qid] || (freshBk !== qid ? qidMap[freshBk] : null);
+          const match = pickQidEntry(qid, freshBk);
           if (match) {
             // 匹配成功：恢复答案
             const currentFileData = db[match.zone][match.fileId];
