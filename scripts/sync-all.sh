@@ -62,7 +62,11 @@ CANON_BY_DIR=(
 )
 
 CHECK_ONLY=0
-[ "${1:-}" = "--check" ] && CHECK_ONLY=1
+VERIFY_ASSETS=0
+for a in "${@}"; do
+  [ "$a" = "--check" ] && CHECK_ONLY=1
+  [ "$a" = "--verify-assets" ] && VERIFY_ASSETS=1
+done
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -207,7 +211,8 @@ for u in "${URLS[@]}"; do
   if [ "$h" = "$LOCAL_SHA" ]; then ok "线上$i == 本地"; else bad "线上$i != 本地"; FAIL=1; fi
 done
 
-# 资产（sounds/*）：GitHub 与各线上入口逐一核对
+# 资产（sounds/*）：默认只核对 本地 == GitHub（不下载线上大文件，避免每次校验烧掉几十 MB 网关流量/资源点）。
+# 需要逐字节核对线上音效时显式加 --verify-assets（会从两个腾讯云入口各下载一遍全部音效，≈90MB，约 70 资源点）。
 say "资产核对"
 for f in "${EXTRA_FILES[@]}"; do
   ls="$(sha_file "$f")"
@@ -218,14 +223,18 @@ for f in "${EXTRA_FILES[@]}"; do
   fi
   fbad=0
   [ "$ghs" = "$ls" ] || { bad "GitHub 资产不一致：${f}（${ghs:-读不到}）"; fbad=1; FAIL=1; }
-  for base in "${ASSET_BASE_URLS[@]}"; do
-    h="$(sha_url "${base}${f}")"
-    if [ "$h" != "$ls" ]; then
-      bad "线上资产不一致：${base}${f}（${h:-读取失败}）"; fbad=1; FAIL=1
-    fi
-  done
-  [ "$fbad" = 0 ] && ok "资产一致：${f}（GitHub + 线上入口）"
+  if [ "$VERIFY_ASSETS" = 1 ]; then
+    for base in "${ASSET_BASE_URLS[@]}"; do
+      h="$(sha_url "${base}${f}")"
+      if [ "$h" != "$ls" ]; then
+        bad "线上资产不一致：${base}${f}（${h:-读取失败}）"; fbad=1; FAIL=1
+      fi
+    done
+  fi
+  [ "$fbad" = 0 ] && ok "资产一致：${f}（本地 == GitHub${VERIFY_ASSETS:+}）"
 done
+[ "$VERIFY_ASSETS" = 1 ] || printf '  \033[33m注\033[0m 未加 --verify-assets，跳过下载线上音效核对（省网关流量）\n'
+
 
 # ---------- WorkBuddy 轻量发布（第二上线入口，2026-12-25 起必发）----------
 say "WorkBuddy 站（tiku-helium）"
@@ -243,7 +252,7 @@ fi
 
 say "结论"
 if [ "$FAIL" = 0 ]; then
-  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云线上入口 / WorkBuddy 同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
+  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云线上入口 / WorkBuddy 同哈希 %s（sounds/ 本地==GitHub）\n' "${LOCAL_SHA:0:12}"
 else
   printf '  \033[31m存在不一致\033[0m，见上面标 ✗ 的项\n'
 fi
