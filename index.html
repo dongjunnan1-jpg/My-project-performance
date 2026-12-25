@@ -19368,15 +19368,17 @@ function openPdfOptionsDialog(conf){
   box.style.width='min(340px,100%)';
   const cb='width:16px;height:16px;accent-color:var(--accent-text);';
   box.innerHTML=
-    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">导出 PDF</div>'
+    '<div style="font-weight:700;font-size:16px;margin-bottom:4px;">导出 PDF / TXT</div>'
     +'<div style="font-size:12.5px;opacity:.78;margin-bottom:12px;">'
     +(conf.isReview?'复盘池':'当前筛选')+' · 共 '+conf.count+' 题 · A4 排版</div>'
     +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
     +'<input type="checkbox" id="pdfWithAns" checked style="'+cb+'">附带答案</label>'
     +'<label style="display:flex;align-items:center;gap:9px;padding:7px 0;font-size:14px;cursor:pointer;">'
     +'<input type="checkbox" id="pdfWithSol" checked style="'+cb+'">附带解析</label>'
-    +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;">'
+    +'<div style="font-size:11.5px;opacity:.62;margin:4px 0 0;line-height:1.5;">TXT 固定包含题干、选项、答案、解析和评论，可直接交给 AI 归纳。</div>'
+    +'<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">'
     +'<button class="btn btn-outline" id="pdfOptCancel" type="button">取消</button>'
+    +'<button class="btn btn-outline" id="pdfOptTxt" type="button">导出 TXT</button>'
     +'<button class="btn btn-primary" id="pdfOptGo" type="button">生成 PDF</button></div>';
   ov.appendChild(box);
   document.body.appendChild(ov);
@@ -19385,6 +19387,10 @@ function openPdfOptionsDialog(conf){
   document.addEventListener('keydown',onKey);
   ov.addEventListener('click',function(e){ if(e.target===ov) close(); });
   box.querySelector('#pdfOptCancel').onclick=close;
+  box.querySelector('#pdfOptTxt').onclick=function(){
+    close();
+    if(conf.onTxt) conf.onTxt();
+  };
   box.querySelector('#pdfOptGo').onclick=function(){
     const opt={ withAnswer: !!box.querySelector('#pdfWithAns').checked,
                 withSolution: !!box.querySelector('#pdfWithSol').checked };
@@ -19411,11 +19417,14 @@ async function exportPdf(){
     items=filteredQuestions.slice();
   }
   if(!items.length){ alert('当前'+(isReview?'复盘池':'筛选结果')+'里没有题目，无需导出'); return; }
-  openPdfOptionsDialog({ count:items.length, isReview:isReview, onGo:function(opt){
-    // 必须在这次 click 的同步阶段拿窗口（否则 await 之后 window.open 脱离手势，会被弹窗拦截）
-    const win=acquirePrintWindow();
-    exportPdfRun(zone, items, isReview, opt, win);
-  }});
+  openPdfOptionsDialog({ count:items.length, isReview:isReview,
+    onGo:function(opt){
+      // 必须在这次 click 的同步阶段拿窗口（否则 await 之后 window.open 脱离手势，会被弹窗拦截）
+      const win=acquirePrintWindow();
+      exportPdfRun(zone, items, isReview, opt, win);
+    },
+    onTxt:function(){ exportTxtRun(zone, items, isReview); }
+  });
 }
 async function exportPdfRun(zone, items, isReview, opt, presetWin){
   const win=presetWin || null;
@@ -19429,6 +19438,161 @@ async function exportPdfRun(zone, items, isReview, opt, presetWin){
   const suffix=(opt && opt.withAnswer===false ? '_无答案' : '')
     +(opt && opt.withSolution===false ? '_无解析' : '');
   openPrintDoc(html, zoneName(zone)+'_'+items.length+'题'+suffix, win);
+}
+// ============================================================
+// [TXT 2026-12-25] 「导出 TXT」：把当前筛选结果（复盘模式下 = 复盘池）排成一份纯文本，
+//   供 AI 归纳考点 / 生成播客用。固定包含：材料、题干、选项、答案、解析、评论（考生讨论）。
+//   评论与解析在题库里同存于 solution 尾部，用 commentSectionOf 切出；无评论时写「（无）」。
+//   图片转成「[图片: URL]」占位，其余 HTML 转成带换行的纯文本。
+// ============================================================
+function txtDecodeEntities(s){
+  try{
+    const ta=document.createElement('textarea');
+    ta.innerHTML=String(s==null?'':s);
+    return ta.value;
+  }catch(e){ return String(s==null?'':s); }
+}
+function htmlToTxt(html){
+  let s=String(html==null?'':html);
+  s=s.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+  s=s.replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'');
+  s=s.replace(/<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi,function(m,u){ return '\n[图片: '+u+']\n'; });
+  s=s.replace(/<br\s*\/?>/gi,'\n');
+  s=s.replace(/<\/(p|div|li|tr|h[1-6]|section|blockquote)\s*>/gi,'\n');
+  s=s.replace(/<li\b[^>]*>/gi,'\n- ');
+  s=s.replace(/<(td|th)\b[^>]*>/gi,'\t');
+  s=s.replace(/<[^>]+>/g,'');
+  s=txtDecodeEntities(s);
+  s=s.replace(/\u00a0/g,' ').replace(/\r\n?/g,'\n');
+  s=s.replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+  return s;
+}
+function buildTxtItem(item, idx, isReview, zone){
+  const iz=(item && item._zone) || zone;
+  const isEssay=(iz==='sl' || iz==='zy' || (item && item._isEssayQuestion));
+  const mats=(item && Array.isArray(item._materials)) ? item._materials : [];
+  const out=[];
+  let head='第 '+(idx+1)+' 题';
+  if(isEssay && item && item._paperQuestionNo!==undefined && item._paperQuestionNo!==null && item._paperQuestionNo!=='') head='第 '+item._paperQuestionNo+' 题';
+  const src=(item && (isEssay ? (item._paperName||'') : (item.source||'')))||'';
+  if(src) head+=' · '+src;
+  out.push('────────────────────────────────────────');
+  out.push(head);
+  if(isEssay){
+    let indices=[];
+    try{ indices=(iz==='zy') ? getZyQuestionMaterialIndices(item, mats) : getEssayQuestionMaterialIndices(item, mats); }catch(e){ indices=[]; }
+    if(!indices.length) indices=mats.map(function(_,i){ return i; });
+    indices.forEach(function(mi){
+      const m=mats[mi];
+      if(m && m.content){
+        const t=htmlToTxt(replaceMaterialMarkers(m.content, mats));
+        if(t) out.push('【材料'+(mi+1)+'】\n'+t+'\n');
+      }
+    });
+  }else{
+    let material='';
+    try{ material=materialHtmlOf(item)||''; }catch(e){ material=''; }
+    if(material){
+      const t=htmlToTxt(material);
+      if(t) out.push('【材料】\n'+t+'\n');
+    }
+  }
+  let stem='';
+  try{
+    stem=htmlToTxt(isEssay ? replaceMaterialMarkers((item&&item.content)||'', mats) : ((item&&(item.content||item.question))||''));
+  }catch(e){ stem=''; }
+  if(stem) out.push('【题干】\n'+stem+'\n');
+  if(isEssay){
+    let ansTxt='';
+    try{ ansTxt=htmlToTxt(replaceMaterialMarkers(getAnswer(item)||'', mats)); }catch(e){ ansTxt=''; }
+    if(ansTxt) out.push('【参考答案】\n'+ansTxt+'\n');
+  }else{
+    const opts=getOptions(item)||[];
+    if(opts.length){
+      const lines=opts.map(function(o,i){
+        const txt=htmlToTxt(typeof o==='string' ? o : ((o&&(o.content||o.text||o.label))||o));
+        return String.fromCharCode(65+i)+'. '+txt;
+      });
+      out.push('【选项】\n'+lines.join('\n')+'\n');
+    }
+    const letters=normalizeAnswerLetters(getCorrectLetter(item));
+    let ansStr=letters.length ? letters.join(',')
+      : (typeof extractJudgeCorrect==='function' ? (extractJudgeCorrect(item)||'') : '');
+    if(ansStr) out.push('【答案】'+ansStr+'\n');
+  }
+  if(isReview && reviewSession && reviewSession.results && reviewSession.results[item._key]){
+    const r=reviewSession.results[item._key];
+    out.push('【我的作答】'+(r.selected||[]).join(',')+'（'+(r.correct?'正确':'错误')+'）\n');
+  }
+  // 解析 + 评论（考生讨论）
+  const fullSol=(typeof item.solution==='string') ? item.solution : '';
+  let solAll=fullSol;
+  if(!solAll && isEssay){ try{ solAll=getAnalysis(item)||''; }catch(e){ solAll=''; } }
+  const cmtHtml=commentSectionOf(solAll);
+  let solHtml=solAll;
+  if(cmtHtml){ const ci=solAll.lastIndexOf(cmtHtml); if(ci>=0) solHtml=solAll.slice(0,ci); }
+  let solTxt='';
+  if(isEssay){
+    let ana='';
+    try{ ana=getAnalysis(item)||''; }catch(e){ ana=''; }
+    if(ana){
+      const ac=commentSectionOf(ana);
+      const aOnly=ac ? ana.slice(0, ana.lastIndexOf(ac)) : ana;
+      solTxt=htmlToTxt(replaceMaterialMarkers(aOnly, mats));
+    }
+    if(!solTxt) solTxt=htmlToTxt(replaceMaterialMarkers(solHtml, mats));
+  }else{
+    solTxt=htmlToTxt(solHtml);
+    if(!solTxt){
+      try{
+        const ga=getAnalysis(item)||'';
+        const gc=commentSectionOf(ga);
+        solTxt=htmlToTxt(gc ? ga.slice(0, ga.lastIndexOf(gc)) : ga);
+      }catch(e){}
+    }
+  }
+  out.push('【解析】\n'+(solTxt||'（无）')+'\n');
+  const cmtTxt=htmlToTxt(cmtHtml);
+  out.push('【评论】\n'+(cmtTxt||'（无）')+'\n');
+  return out.join('\n');
+}
+function buildTxtDoc(zone, items, isReview){
+  const now=new Date();
+  const pad=function(n){ return (n<10?'0':'')+n; };
+  const stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  const lines=[];
+  lines.push(zoneName(zone));
+  lines.push('共 '+items.length+' 题 · '+stamp);
+  lines.push('（含题干、选项、答案、解析、评论）');
+  lines.push('');
+  items.forEach(function(item,i){
+    const iz=(item && item._zone) || zone;
+    lines.push(buildTxtItem(item, i, isReview, iz));
+  });
+  lines.push('────────────────────────────────────────');
+  lines.push('— 共 '+items.length+' 题 —');
+  return lines.join('\n');
+}
+async function exportTxtRun(zone, items, isReview){
+  const need=filesNeededForPage(zone, items, 0, items.length);
+  if(need.length) await ensureFilesLoaded(zone, need);
+  materializeViewRange(items, 0, items.length);
+  const text=buildTxtDoc(zone, items, isReview);
+  try{ releaseZoneBodies(zone); }catch(e){}
+  const now=new Date();
+  const pad=function(n){ return (n<10?'0':'')+n; };
+  const stamp=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  const fileName=(zoneName(zone)||zone).replace(/[\\/:*?"<>|]/g,'_')+'_'+items.length+'题_'+stamp+'.txt';
+  try{
+    const blob=new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=fileName; a.rel='noopener'; a.style.display='none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); },15000);
+  }catch(e){
+    alert('导出 TXT 失败：'+(e && (e.message||e) || e));
+  }
 }
 async function exportWrong(){
   // C2-B：错题本同样要正文。先保证视图就绪（记录完整），再读回本分区全部正文。
