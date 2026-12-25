@@ -832,6 +832,37 @@ html, body { width:100%; max-width:100%; margin:0; padding:0; box-sizing:border-
 .header-pp .pp-date-input { background: rgba(255,255,255,0.22); border: 1px solid rgba(255,255,255,0.40); border-radius: 8px; padding: 4px 8px; font-size: 13px; color: #fff; color-scheme: dark; outline: none; }
 .header-pp .pp-mini-btn { background: rgba(255,255,255,0.22); border: 1px solid rgba(255,255,255,0.30); border-radius: 8px; padding: 4px 10px; font-size: 12px; color: #fff; cursor: pointer; transition: .15s; }
 .header-pp .pp-mini-btn:hover { background: rgba(255,255,255,0.38); }
+/* ===== [MODPROG 2026-12-26] 今日模块进度：紧凑竖向单行列表（与顶栏玻璃卡同风格） ===== */
+.mp-card { width:100%; box-sizing:border-box; margin-top:10px; padding:10px 14px; border-radius:14px; background:rgba(255,255,255,0.16); border:1px solid rgba(255,255,255,0.30); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); box-shadow:0 2px 8px rgba(0,0,0,0.12); color:#fff; text-align:left; }
+.mp-card .mp-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.mp-card .mp-title { font-family:"LXGW WenKai","霞鹜文楷","LXGW WenKai Screen",serif !important; font-size:14px !important; font-weight:bold !important; color:#fff; letter-spacing:.5px; line-height:1.3; }
+.mp-card .mp-total { font-size:12px !important; font-weight:400 !important; color:rgba(255,255,255,0.80); white-space:nowrap; line-height:1.3; }
+.mp-card .mp-total b { font-weight:700 !important; color:#fff; font-variant-numeric:tabular-nums; }
+.mp-card .mp-row { display:flex; align-items:center; gap:9px; margin:0 0 6px; }
+.mp-card .mp-row:last-child { margin-bottom:0; }
+.mp-card .mp-name { width:52px; flex:none; font-size:13px !important; font-weight:400 !important; line-height:1.25 !important; color:#fff; white-space:nowrap; }
+.mp-card .mp-track { flex:1; min-width:0; height:3px; border-radius:2px; background:rgba(255,255,255,0.24); overflow:hidden; }
+.mp-card .mp-fill { height:100%; width:0; border-radius:2px; background:#fff; transition:width .25s ease; }
+.mp-card .mp-num { width:56px; flex:none; text-align:right; font-size:12px !important; font-weight:400 !important; line-height:1.25 !important; color:rgba(255,255,255,0.80); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.mp-card .mp-row.mp-done .mp-name,
+.mp-card .mp-row.mp-done .mp-num { color:#9be9a8; }
+.mp-card .mp-row.mp-done .mp-fill { background:#9be9a8; }
+body.skin-dark .mp-card { background:var(--surface) !important; border-color:var(--border) !important; color:var(--text) !important; }
+body.skin-dark .mp-card .mp-title,
+body.skin-dark .mp-card .mp-total b,
+body.skin-dark .mp-card .mp-name { color:var(--text) !important; }
+body.skin-dark .mp-card .mp-total,
+body.skin-dark .mp-card .mp-num { color:#a8b6c8 !important; }
+body.skin-dark .mp-card .mp-track { background:#4a5568 !important; }
+body.skin-dark .mp-card .mp-fill { background:#e2e8f0 !important; }
+body.skin-dark .mp-card .mp-row.mp-done .mp-name,
+body.skin-dark .mp-card .mp-row.mp-done .mp-num { color:#86efac !important; }
+body.skin-dark .mp-card .mp-row.mp-done .mp-fill { background:#86efac !important; }
+@media (min-width: 700px) {
+  .mp-card { margin-top:12px; padding:10px 18px; }
+  .mp-card .mp-name { width:64px; font-size:13px !important; }
+  .mp-card .mp-num { width:64px; font-size:12px !important; }
+}
 
 .pp-card:last-child {
     display: flex !important;
@@ -5672,6 +5703,14 @@ body.fb-docked.fb-open #sidebarToggle { opacity: 0 !important; pointer-events: n
                 <button type="button" class="pp-mini-btn" onclick="clearExamDate()">清除</button>
             </div>
         </div>
+        <!-- [MODPROG 2026-12-26] 今日模块进度：七个模块竖向单行（今日已做 / 目标），合计放标题右侧 -->
+        <div class="mp-card" id="moduleProgress">
+            <div class="mp-head">
+                <span class="mp-title">模块进度</span>
+                <span class="mp-total">今日合计 <b id="mpTotalDone">0</b> / <span id="mpTotalGoal">300</span></span>
+            </div>
+            <div class="mp-rows" id="mpRows"></div>
+        </div>
     </div>
 
     <!-- 分区标签 -->
@@ -9152,17 +9191,62 @@ window.updateWrongCount = function() {
 // —— 每日刷题任务 ——
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 var DAILY_BASELINE = 5; // [GOAL5 2026-12-15] 原计划基准（轻量目标默认 5 题）；倍数一律按它算
+// [MODPROG 2026-12-26] 今日模块进度：7 个模块的目标题数与归属口径（今日已做，0 点清零）
+var DAILY_MOD_DEFS = [
+  { key:'politics', name:'政治理论', goal:100 },
+  { key:'tuxing',   name:'图推',     goal:40 },
+  { key:'panduan',  name:'判断',     goal:40 },
+  { key:'shuliang', name:'数量',     goal:20 },
+  { key:'dingyi',   name:'定义',     goal:30 },
+  { key:'ziliao',   name:'资料',     goal:40 },
+  { key:'yanyu',    name:'言语',     goal:30 }
+];
+function dailyModsEnsure(){
+  if(!daily||typeof daily!=='object') daily={date:todayStr(),count:0,goal:DAILY_BASELINE,_g5:1};
+  if(!daily.mods||typeof daily.mods!=='object') daily.mods={};
+  for(var i=0;i<DAILY_MOD_DEFS.length;i++){
+    var k=DAILY_MOD_DEFS[i].key;
+    if(typeof daily.mods[k]!=='number'||!isFinite(daily.mods[k])) daily.mods[k]=0;
+  }
+  return daily.mods;
+}
+// 题目 → 模块 key：一级模块取 bigCategory/category/module；
+// 判断推理再按 subCategory 拆成 图推 / 定义 / 判断（其余子类归「判断」）；其余分区（常识、公基等）不计入这 7 项
+function dailyModuleOfQuestion(q){
+  if(!q) return '';
+  var big=String(q.bigCategory||q.category||q.module||'').trim();
+  if(!big){ try{ big=String(getQuestionBigCategory(q)||'').trim(); }catch(e){} }
+  big=big.replace(/与表达$/,'');
+  if(big==='政治理论') return 'politics';
+  if(big==='数量关系') return 'shuliang';
+  if(big==='资料分析') return 'ziliao';
+  if(big==='言语理解') return 'yanyu';
+  if(big==='判断推理'){
+    var sub=String(q.subCategory||q.subType||'');
+    if(/图形推理/.test(sub)) return 'tuxing';
+    if(/定义判断/.test(sub)) return 'dingyi';
+    return 'panduan';
+  }
+  return '';
+}
 async function loadDaily(){
   const r=await idbGet('daily'); if(r) daily=r;
   if(!daily||typeof daily!=='object') daily={date:'',count:0,goal:DAILY_BASELINE,_g5:1};
-  if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; saveDaily(); }
+  if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; daily.mods={}; saveDaily(); }
   if(!daily.goal||daily.goal<1) daily.goal=DAILY_BASELINE;
   // 旧版默认目标迁移：50 → 240 → 现在的轻量 5（仅一次；之后用户手动设置的值不再覆盖）
   if(!daily._g240 && daily.goal===50){ daily.goal=240; daily._g240=1; saveDaily(); }
   if(!daily._g5){ if(daily.goal===240) daily.goal=DAILY_BASELINE; daily._g5=1; saveDaily(); }
+  dailyModsEnsure();
 }
 function saveDaily(){ return idbSet('daily', daily); }
-function incDaily(){ if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; } daily.count++; saveDaily(); renderProgressPanel(); }
+function incDaily(q){
+  if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; daily.mods={}; }
+  daily.count++;
+  var mk=dailyModuleOfQuestion(q);
+  if(mk){ var m=dailyModsEnsure(); m[mk]=(Number(m[mk])||0)+1; }
+  saveDaily(); renderProgressPanel();
+}
 function setDailyGoal(v){ v=parseInt(v); if(isNaN(v)||v<1) v=DAILY_BASELINE; if(v>9999) v=9999; daily.goal=v; daily._g5=1; saveDaily(); renderProgressPanel(); }
 // —— 考试倒计时 ——
 async function loadExam(){ examDate=(await idbGet('exam'))||''; }
@@ -9271,7 +9355,28 @@ function dailyBoostMessage(completed){
 }
 function daysUntilExam(){ if(!examDate) return null; const t=new Date(examDate+'T00:00:00'); if(isNaN(t.getTime())) return null; const now=new Date(); now.setHours(0,0,0,0); return Math.round((t.getTime()-now.getTime())/86400000); }
 // —— 渲染进度面板（每日 + 倒计时 + 错题数） ——
+// [MODPROG 2026-12-26] 今日模块进度（7 行紧凑竖排 + 标题右侧今日合计）
+function renderDailyModuleProgress(){
+  const rows=document.getElementById('mpRows'); if(!rows) return;
+  if(!daily||typeof daily!=='object') return;
+  if(daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; daily.mods={}; saveDaily(); }
+  const mods=dailyModsEnsure();
+  let html='', td=0, tg=0;
+  DAILY_MOD_DEFS.forEach(function(d){
+    const n=Math.max(0, Number(mods[d.key])||0);
+    const pct=d.goal>0 ? Math.max(0, Math.min(100, n/d.goal*100)) : 0;
+    td+=n; tg+=d.goal;
+    html+='<div class="mp-row'+(n>=d.goal?' mp-done':'')+'">'
+      +'<span class="mp-name">'+d.name+'</span>'
+      +'<div class="mp-track"><div class="mp-fill" style="width:'+pct.toFixed(1)+'%"></div></div>'
+      +'<span class="mp-num">'+n+' / '+d.goal+'</span></div>';
+  });
+  rows.innerHTML=html;
+  const tdEl=document.getElementById('mpTotalDone'); if(tdEl) tdEl.textContent=String(td);
+  const tgEl=document.getElementById('mpTotalGoal'); if(tgEl) tgEl.textContent=String(tg);
+}
 function renderProgressPanel(){
+  if(daily && daily.date!==todayStr()){ daily.date=todayStr(); daily.count=0; daily.mods={}; saveDaily(); }
   const dc=document.getElementById('dailyCount'); if(dc) dc.textContent=daily.count;
   const dg=document.getElementById('dailyGoal'); if(dg) dg.textContent=daily.goal;
   const dgi=document.getElementById('dailyGoalInput'); if(dgi && String(dgi.value)!==String(daily.goal)) dgi.value=daily.goal;
@@ -9296,6 +9401,7 @@ function renderProgressPanel(){
   const edi=document.getElementById('examDateInput'); if(edi && examDate && edi.value!==examDate) edi.value=examDate;
   if(ec){ if(!examDate){ ec.textContent='未设置'; } else { const d=daysUntilExam(); if(d===null){ ec.textContent='日期无效'; } else if(d>0){ ec.textContent='距考试 '+d+' 天'; } else if(d===0){ ec.textContent='🎯 今天考试！'; } else { ec.textContent='已过 '+(-d)+' 天'; } } }
   const wc=document.getElementById('wrongCount'); if(wc) wc.textContent=wrongCount();
+  renderDailyModuleProgress();
   // 添加今日刷题重置按钮
   const ppCard = document.querySelector('#progressPanel .pp-card');
   if (ppCard && !ppCard.querySelector('.daily-reset-btn')) {
@@ -9308,6 +9414,7 @@ function renderProgressPanel(){
       showConfirm('确定要重置今日刷题计数吗？', function() {
         daily.count = 0;
         daily.date = todayStr();
+        daily.mods = {};
         saveDaily();
         renderProgressPanel();
       });
@@ -17479,7 +17586,7 @@ function selectOption(key, letter, event){
   recordNormalAttempt(activeZone, key, correct);
   recordQuestionAnswerTime(item);
   recordAnswerTiming();
-  incDaily();
+  incDaily(item);
   item._answered=letter;
   if(typeof window.recordQuestionAttempt==='function') window.recordQuestionAttempt(key);
   const questionEl=document.getElementById('q-'+key);
@@ -17540,7 +17647,7 @@ function submitMultipleChoice(key){
   recordNormalAttempt(activeZone, key, isCorrect);
   recordQuestionAnswerTime(item);
   recordAnswerTiming();
-  incDaily();
+  incDaily(item);
   const questionEl = document.getElementById('q-'+key);
   if(questionEl){
     const correctLetters = normalizeAnswerLetters(getCorrectLetter(item));
@@ -30518,7 +30625,7 @@ function selectJudgeOption(key, value){
   recordQuestionAnswerTime(item);
   if(known){ try{ recordNormalAttempt(activeZone, key, correct); }catch(e){} }
   try{ recordAnswerTiming(); }catch(e){}
-  try{ incDaily(); }catch(e){}
+  try{ incDaily(item); }catch(e){}
   item._answered = value;
   if(typeof window.recordQuestionAttempt === 'function') window.recordQuestionAttempt(key);
 
