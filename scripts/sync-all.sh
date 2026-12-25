@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一键同步：本地 index.html + sounds/ 资产 → GitHub main → 腾讯云 turbo-1 / helium-d，并核对四方哈希
+# 一键同步：本地 index.html + sounds/ 资产 → GitHub main → 腾讯云 tiku-9k4m2，并核对各方哈希
 #
 #   ./scripts/sync-all.sh          推送 + 上传 + 核对
 #   ./scripts/sync-all.sh --check  只读核对，不改任何东西
@@ -48,22 +48,17 @@ EXTRA_FILES=(
 )
 GH_REPO="dongjunnan1-jpg/My-project-performance"
 ENV_ID="helium-d3gmru2j0ff7b83c3"
-DIRS=("turbo-1" "helium-d")
+DIRS=("tiku-9k4m2")
 URLS=(
-  "https://turbo-1-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
-  "https://helium-d-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
-  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/turbo-1/index.html"
-  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/helium-d/index.html"
+  "https://tiku-9k4m2-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/tiku-9k4m2/index.html"
 )
 ASSET_BASE_URLS=(
-  "https://turbo-1-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
-  "https://helium-d-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
-  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/turbo-1/"
-  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/helium-d/"
+  "https://tiku-9k4m2-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://helium-d3gmru2j0ff7b83c3-1487211746.tcloudbaseapp.com/tiku-9k4m2/"
 )
 CANON_BY_DIR=(
-  "https://turbo-1-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
-  "https://helium-d-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
+  "https://tiku-9k4m2-helium-d3gmru2j0ff7b83c3.webapps.tcloudbase.com/"
 )
 
 CHECK_ONLY=0
@@ -212,7 +207,7 @@ for u in "${URLS[@]}"; do
   if [ "$h" = "$LOCAL_SHA" ]; then ok "线上$i == 本地"; else bad "线上$i != 本地"; FAIL=1; fi
 done
 
-# 资产（sounds/*）：GitHub 与 4 个入口逐一核对
+# 资产（sounds/*）：GitHub 与各线上入口逐一核对
 say "资产核对"
 for f in "${EXTRA_FILES[@]}"; do
   ls="$(sha_file "$f")"
@@ -229,12 +224,12 @@ for f in "${EXTRA_FILES[@]}"; do
       bad "线上资产不一致：${base}${f}（${h:-读取失败}）"; fbad=1; FAIL=1
     fi
   done
-  [ "$fbad" = 0 ] && ok "资产一致：${f}（GitHub + 4 入口）"
+  [ "$fbad" = 0 ] && ok "资产一致：${f}（GitHub + 线上入口）"
 done
 
 say "结论"
 if [ "$FAIL" = 0 ]; then
-  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云 4 个入口同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
+  printf '  \033[32m全部一致\033[0m：本地 / GitHub / 腾讯云线上入口同哈希 %s（含 sounds/ 资产）\n' "${LOCAL_SHA:0:12}"
 else
   printf '  \033[31m存在不一致\033[0m，见上面标 ✗ 的项\n'
 fi
